@@ -79,6 +79,8 @@
 }
 .atlas-horizon { border-top: 1px solid var(--line, #324348); padding: .7rem 1rem; }
 .atlas-caption { color: #adbbbc; text-transform: uppercase; letter-spacing: .075em; }
+.atlas-layout, .atlas-station { position: relative; }
+.atlas-station .atlas-outpost { width: 100%; height: 100%; }
 .atlas-outposts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; margin-top: .45rem; }
 #world-atlas .atlas-outpost {
   display: flex; align-items: center; justify-content: flex-start; gap: .4rem;
@@ -138,27 +140,29 @@
   .atlas-planet { grid-area: 1 / 1 / -1 / -1; }
   .atlas-horizon, .atlas-outposts { display: contents; }
   .atlas-caption { display: none; }
-  #world-atlas .atlas-outpost {
-    position: relative;
+  .atlas-station {
     z-index: 1;
     justify-self: center;
+    width: min(10.5rem, calc(100% - .75rem));
+    margin-block: .28rem;
+  }
+  #world-atlas .atlas-outpost {
     display: flex;
     flex-direction: column;
     justify-content: center;
     align-items: center;
     gap: .45rem;
-    width: min(10.5rem, calc(100% - .75rem));
+    width: 100%;
     padding: .75rem .25rem;
-    margin-block: .28rem;
     border-radius: .5rem;
     background: #16292beb;
     text-align: center;
   }
   .atlas-outpost .atlas-glyph { width: clamp(2.5rem, 3.4cqw, 4.5rem); height: auto; }
-  .atlas-outpost[data-id="orbit"] { grid-area: 2 / 1; }
-  .atlas-outpost[data-id="moon"] { grid-area: 3 / 1; }
-  .atlas-outpost[data-id="farReaches"] { grid-area: 2 / 3; }
-  .atlas-outpost[data-id="transdimensional"] { grid-area: 3 / 3; }
+  .atlas-station[data-station="orbit"] { grid-area: 2 / 1; }
+  .atlas-station[data-station="moon"] { grid-area: 3 / 1; }
+  .atlas-station[data-station="farReaches"] { grid-area: 2 / 3; }
+  .atlas-station[data-station="transdimensional"] { grid-area: 3 / 3; }
 }
 
 @media (max-width: 650px) {
@@ -175,3 +179,17 @@
   content: ''; width: .52rem; height: .52rem; border: 2px solid; border-radius: 50%;
 }
 .atlas-key [data-trace-key="previous"]::before { border-width: 1px; border-style: dashed; }
+
+#world-atlas .atlas-wire-pin {
+  position: absolute; display: grid; place-items: center; transform: translate(-50%, -50%);
+  min-width: 0; min-height: 0; width: 18px; height: 18px; padding: 0;
+  background: transparent; border: 0; border-radius: 50%;
+}
+.atlas-wire-pin::before, .atlas-status-light.wire {
+  content: ''; width: 5px; height: 5px; box-sizing: border-box; border-radius: 50%;
+  background: #ff9b92; border: 1px solid #ffcdc3; box-shadow: 0 0 0 1px #442b31, 0 0 4px #ff9b927a;
+}
+.atlas-wire-pin::before { opacity: var(--wire-opacity, 1); }
+.atlas-wire-pin:is(:hover, :focus-visible)::before { opacity: 1; outline: 1px solid #ffe2d7; outline-offset: 2px; }
+.atlas-station-news { position: absolute; display: flex; right: 1px; top: 0; }
+#world-atlas .atlas-station-news .atlas-wire-pin { position: static; transform: none; }

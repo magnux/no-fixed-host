@@ -312,6 +312,58 @@ export const scores = {
       tune: [[0,54,60,.055,'noise',.1],[.055,62,62,.08,'sine',.15]],
     },
   },
+  'shadow-exchange': {
+    title: 'Last Train, Platform Nine', bpm: 130, beats: 16,
+    voices: [
+      { wave: 'triangle', gain: .13, release: .07, notes: measures(4, ...[42,40,38,37].map(root =>
+        [[0,root,.48],[.75,root+12,.18],[1.5,root+7,.33],[2.5,root,.32],[3,root+3,.28],[3.5,root+9,.22]])) },
+      { wave: 'square', gain: .047, attack: .025, notes: measures(4,
+        [[0,69,.4],[1,66,.6],[2.75,67,.65]], [[.5,64,.4],[1.75,67,.75],[3.25,71,.35]],
+        [[0,69,.45],[1,66,.55],[2.25,74,.8]], [[.5,73,.5],[1.5,67,.35],[2.5,65,1]]) },
+      { wave: 'noise', gain: .045, notes: repeatBar(4, [[.5,82,.05],[1,62,.13],[2.5,80,.05],[3,65,.12]],4) },
+    ],
+    effects: {
+      jump: [[0,53,69,.09,'triangle',.20]],
+      pulse: [[0,79,43,.07,'square',.10],[.02,67,48,.065,'noise',.07]],
+      pickup: [[0,71,73,.085,'triangle',.19],[.09,78,80,.11,'sine',.2]],
+      damage: [[0,56,32,.14,'sawtooth',.12],[.08,51,39,.10,'noise',.14]],
+    },
+  },
+  'toll-skimmer': {
+    title: 'Exact Change', bpm: 122, beats: 16,
+    voices: [
+      { wave: 'triangle', gain: .13, notes: measures(4, ...[45,50,47,52].map(root =>
+        [[0,root,.6],[1.5,root+7,.3],[2,root+12,.4],[3.25,root+7,.24]])) },
+      { wave: 'sine', gain: .13, attack: .02, notes: measures(4,
+        [[0,76,.42],[.75,73,.35],[1.5,69,.65],[3.25,71,.45]],
+        [[.5,74,.65],[1.75,78,.32],[2.5,81,.8]],
+        [[0,78,.42],[.75,74,.35],[1.5,71,.65],[3.25,73,.45]],
+        [[0,76,.65],[1.25,73,.32],[2.25,71,1.15]]) },
+      { wave: 'noise', gain: .038, notes: repeatBar(4, [[.5,87,.06],[1,54,.09],[2.75,85,.05],[3,66,.1]],4) },
+    ],
+    effects: {
+      lift: [[0,53,67,.13,'sawtooth',.09],[.09,66,73,.12,'triangle',.15]],
+      bank: [[0,63,69,.055,'triangle',.13]],
+      coin: [[0,79,79,.065,'sine',.23],[.06,86,86,.12,'sine',.18]],
+      mast: [[0,50,35,.14,'noise',.17],[.06,49,37,.12,'triangle',.17]],
+    },
+  },
+  'laser-constellation': {
+    title: 'Three Stars in Parallel', bpm: 72, beats: 24,
+    voices: [
+      { wave: 'sine', gain: .16, attack: .22, release: .3, notes: measures(6,
+        [[0,45,4.2]],[[0,43,4.5]],[[0,50,4.4]],[[0,47,2.7],[4,40,1.2]]) },
+      { wave: 'triangle', gain: .085, attack: .12, release: .27, notes: measures(6,
+        [[0,64,1.2],[2.5,69,.95],[4.8,71,.55]], [[1,62,1.25],[3.5,67,1.3]],
+        [[0,66,1.5],[2.2,69,.6],[4,74,1.2]], [[.5,64,1.45],[3,59,.8],[5.1,62,.5]]) },
+      { wave: 'sine', gain: .055, attack: .055, release: .22, notes: [[3.5,81,.5],[10,79,.65],[16,81,.6],[21.5,78,.9]] },
+    ],
+    effects: {
+      trim: [[0,73,58,.065,'noise',.13],[.025,55,60,.065,'triangle',.12]],
+      select: [[0,72,72,.07,'sine',.15]],
+      lock: [[0,71,71,.1,'sine',.21],[.1,78,78,.12,'sine',.17],[.24,83,83,.17,'sine',.17]],
+    },
+  },
   'ram-jam': {
     title: 'Little CRT Pasture', bpm: 116, beats: 24,
     voices: [

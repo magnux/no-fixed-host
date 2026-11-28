@@ -59,10 +59,13 @@ test('assign idle CPU to topics and resize their combined allocation proportiona
     return result;
   }
 
+  assert.equal(await page.locator('.command-dock input[type=range]').count(), 0);
   await tab.click();
   assert.equal(await unavailable.isChecked(), false);
   assert.equal(await page.locator('#view select').count(), 0);
-  await page.getByText('Compute tasks', { exact: true }).click();
+  const reserved = page.getByRole('region', { name: 'Reserved compute' });
+  assert.ok(await reserved.getByRole('slider', { name: 'Paid work', exact: true }).isVisible());
+  assert.ok(await reserved.getByRole('slider', { name: 'Research total', exact: true }).isVisible());
   const pool = page.getByRole('spinbutton', { name: 'Reserve for upkeep and construction (CPU)' });
   const jobs = page.getByRole('spinbutton', { name: 'Paid work (CPU)' });
   await pool.fill('0.5');
@@ -74,7 +77,6 @@ test('assign idle CPU to topics and resize their combined allocation proportiona
   assert.equal(Number(await slider.getAttribute('max')), 1.25);
   await pool.fill('0');
   await pool.press('Tab');
-  await page.getByText('Compute tasks', { exact: true }).click();
   assert.ok(await directory('stealth').isVisible());
   assert.equal(await directory('corporateIdentification').isVisible(), false);
   assert.ok(await master.isDisabled());

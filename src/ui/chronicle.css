@@ -31,3 +31,12 @@
 .developer-controls { margin-top: .5rem; }
 
 .chronicle-entry .icon { width: 1.05rem; height: 1.05rem; flex-shrink: 0; color: var(--quiet); }
+
+.news-events .news-headline {
+  display: inline; padding: 0; min-height: 0; border: 0; background: transparent;
+  color: inherit; font: inherit; text-align: start;
+}
+.news-events .news-headline:hover, .news-events .news-headline:focus-visible { text-decoration: underline; }
+.news-events .wire-assignment, .chronicle-actions .wire-assignment { color: #ffadac; }
+.news-events .wire-assignment { padding: .15rem 0; min-height: 0; }
+.news-events .wire-assignment:disabled, .chronicle-actions .wire-assignment:disabled { color: var(--quiet); }

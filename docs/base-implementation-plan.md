@@ -78,3 +78,5 @@ Version 0.9.0 adds [campaign spending and recovery](money-redesign-todo.md), inc
 For the minigames in these workstreams, the [prototype sequence](minigames.md#first-playable-sequence) starts with Hide, Soundings and Night Shift.
 
 Chapter titles, genre ideas and the original narrative notes are preserved in [development context](development.md). The release keeps every destination visible while these expeditions and their reveal rules are designed.
+
+Version 0.10.0 moves shared CPU controls into Research and adds fading news markers, seven playable campaign dispatches and three new arcade games. [Rewards and cooldowns](minigames.md)

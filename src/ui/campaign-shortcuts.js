@@ -11,7 +11,8 @@ const unmodifiedAtlasKeys = new Set('nsuaitcbfd');
 const views = new Map(Object.entries({ r: 'research', e: 'reports', k: 'knowledge', g: 'activity', v: 'overview', '`': 'developer' }));
 
 export function campaignShortcut(event, currentView) {
-  if (event.defaultPrevented || event.repeat || event.isComposing || event.ctrlKey || event.metaKey || event.altKey ||
+  if ((event.key !== 'Escape' && event.target.closest?.('[data-dispatch-controls]')) ||
+      event.defaultPrevented || event.repeat || event.isComposing || event.ctrlKey || event.metaKey || event.altKey ||
       event.target.closest?.('input,select,textarea,[contenteditable]:not([contenteditable="false"]),[role="textbox"]')) return null;
   const key = event.key.toLowerCase();
   if (key === 'escape') return { menu: true };

@@ -613,6 +613,6 @@ export function initShell({ getState, pause, setRate, restore, restartUnsupporte
         writeSlot(storage, RECOVERY_SLOT, 'Automatic checkpoint', campaign, slotInfo(storage, RECOVERY_SLOT)?.revision ?? null, { gameVersion: version });
       } catch (error) { report(error); }
     },
-    getPreferences: () => prefs, playCampaignCue: audio.playCampaignCue, setCampaignStatus: audio.setCampaignStatus,
+    getPreferences: () => prefs, openArcadeAudio: audio.openGame, playCampaignCue: audio.playCampaignCue, setCampaignStatus: audio.setCampaignStatus,
   };
 }

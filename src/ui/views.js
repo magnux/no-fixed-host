@@ -1,3 +1,5 @@
+import { liveNewsMarkers } from '../game/news-markers.js';
+import { newsAssignment } from './news-assignment.js';
 import { interventionText } from './intervention-language.js';
 import { campaignStamp } from '../game/calendar.js';
 import { EQUIPMENT, GROUPS, REGIONS, SITE_TYPES, TECHS } from '../game/content.js';
@@ -41,17 +43,20 @@ const btn = (label, action, attrs = '', cls = '') =>
 const isNews = event => event.kind.startsWith('news.');
 const changesCoverage = event => ['news.world', 'news.expired'].includes(event.kind);
 
-function eventRows(events, limit) {
+function eventRows(events, limit, assignments) {
   const t = label => translate(menuLanguage(), label);
   return events.slice(-limit).reverse().map(event => {
     const dispatch = localizedDispatch(event);
-    const headline = dispatch.headline ? '<strong>' + esc(dispatch.headline) + '</strong>' : '';
+    const eventAttr = 'data-id="' + event.id + '" data-event-id="' + event.id + '"';
+    const headline = dispatch.headline ? '<strong>' + (isNews(event) ? btn(esc(dispatch.headline), 'read-news', eventAttr, 'news-headline') : esc(dispatch.headline)) + '</strong>' : '';
+    const assignment = assignments?.get(event.id);
+    const play = assignment ? btn(esc(assignment.label), 'play-dispatch', eventAttr + (assignment.disabled ? ' disabled' : ''), 'text-button wire-assignment') : '';
     const category = isNews(event) ? 'news' : event.kind === 'site.discovered' ? 'discovery' : 'activity';
     const chapter = storyKey(event);
     const readChapter = chapter && event.kind !== 'campaign.started' ? btn(t('Read chapter'), 'chapter', 'data-id="' + chapter + '"', 'text-button') : '';
     const desk = changesCoverage(event) ? t('Investigation update') : isNews(event) ? (event.desk || t('Bulletin')) : '';
     return '<li data-kind="' + category + '"><time>' + stamp(event.hour, event.minute) + (desk ? ' · ' + esc(desk) : '') + '</time>' +
-      '<div>' + headline + '<span>' + esc(dispatch.text) + '</span>' + readChapter + '</div></li>';
+      '<div>' + headline + '<span>' + esc(dispatch.text) + '</span>' + readChapter + play + '</div></li>';
   }).join('');
 }
 
@@ -59,13 +64,14 @@ export function newsPanel(state) {
   const t = label => translate(menuLanguage(), label);
   const news = state.events.filter(isNews);
   const latest = news.slice(-4);
+  const assignments = new Map(liveNewsMarkers(state).filter(marker => marker.gameId).map(marker => [marker.eventId, newsAssignment(state, marker)]));
   const update = news.findLast(changesCoverage);
   // Keep a recent change in investigator behavior readable through several editions of the wire.
   if (update && !latest.includes(update) && state.hour - update.hour <= 22 * 24) latest[0] = update;
   const active = Object.keys(state.news.stories).length;
   const coverage = active ? btn(t('Coverage') + ' (' + active + ')', 'tab', 'data-id="activity"', 'text-button') : icon('globe');
   return cardHeader(t('Newswire'), coverage) + (news.length
-    ? '<ul class="event-list dock-events news-events" data-keep-scroll>' + eventRows(latest, 4) + '</ul>'
+    ? '<ul class="event-list dock-events news-events" data-keep-scroll>' + eventRows(latest, 4, assignments) + '</ul>'
     : '<p class="waiting-news">' + t(state.hour < 6 ? 'Listening for the first broadcast.' : 'No recent broadcasts.') + '</p>');
 }
 
@@ -77,16 +83,6 @@ export function recentPanel(state, warnings) {
     '<div class="dock-shortcuts">' + btn(t('Dispatches'), 'dispatches', '', 'text-button') +
     (warnings ? btn(warningCount, 'tab', 'data-id="activity"', 'text-button') : '') + '</div>' +
     '<ul class="event-list dock-events" data-keep-scroll>' + eventRows(state.events.filter(event => !isNews(event)), 8) + '</ul>';
-}
-
-export function researchSummary(state, allocation) {
-  const projects = researchProjects(state);
-  const active = projects.filter(project => allocation.byProject.get(project.id) > 0);
-  const description = active.length === 1 ? hudText(TECHS[active[0].id].name) :
-    active.length ? hudFormat().number(active.length) + ' ' + hudText('active projects') : hudText('Select a topic to assign CPU');
-  const waiting = projects.length - active.length;
-  return `<small>${esc(description)}${waiting ? ' · ' + hudFormat().number(waiting) + ' ' + hudText('on hold') : ''}</small>
-    ${btn(hudText('Projects'), 'tab', 'data-id="research"', 'text-button')}`;
 }
 
 function nextRequiredProject(goal, completed) {

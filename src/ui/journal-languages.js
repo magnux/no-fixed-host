@@ -1,6 +1,12 @@
 // Shared labels for the operation log, incident reports and playback warnings.
 const columns = ["es", "de", "fr", "gd", "it", "pt", "ru", "sv"];
 const labels = {
+  "News signal": ["Señal de noticias", "Nachrichtensignal", "Signal d’actualité", "Comharra naidheachd", "Segnale di notizie", "Sinal de notícias", "Сигнал новостей", "Nyhetssignal"],
+  "Filing bureau": ["Redacción", "Redaktion", "Bureau de presse", "Deasg naidheachd", "Redazione", "Redação", "Бюро новостей", "Nyhetsbyrå"],
+  "Play": ["Jugar", "Spielen", "Jouer", "Cluich", "Gioca", "Jogar", "Играть", "Spela"],
+  "Assignment played": ["Encargo jugado", "Auftrag gespielt", "Mission jouée", "Misean air a chluich", "Incarico giocato", "Missão jogada", "Задание сыграно", "Uppdrag spelat"],
+  "On cooldown": ["En recarga", "Abklingzeit", "En recharge", "A’ feitheamh", "In ricarica", "Em recarga", "Перезарядка", "På återhämtning"],
+  "Unavailable": ["No disponible", "Nicht verfügbar", "Indisponible", "Chan eil ri fhaighinn", "Non disponibile", "Indisponível", "Недоступно", "Ej tillgängligt"],
   "Activity log": ["Registro de actividad", "Aktivitätsprotokoll", "Journal d’activité", "Leabhar-ghnìomhan", "Registro attività", "Registro de atividades", "Журнал действий", "Aktivitetslogg"],
   "Active world stories": ["Noticias en curso", "Aktuelle Weltmeldungen", "Actualités en cours", "Naidheachdan làithreach", "Notizie in corso", "Notícias em andamento", "Действующие мировые события", "Aktuella världsnyheter"],
   "Event types": ["Tipos de eventos", "Ereignistypen", "Types d’événements", "Seòrsaichean tachartais", "Tipi di evento", "Tipos de evento", "Типы событий", "Händelsetyper"],

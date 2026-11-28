@@ -146,7 +146,7 @@ test('the title screen opens the tester on a narrow display and keyboard exit re
   assert.equal(await saved(page), saveAtEntry);
 });
 
-test('all fourteen tester entries launch independently, retry with fresh controls, and return to the same campaign', async t => {
+test('all seventeen tester entries launch independently, retry with fresh controls, and return to the same campaign', async t => {
   const page = await fresh(t, 375);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -154,7 +154,7 @@ test('all fourteen tester entries launch independently, retry with fresh control
   const tester = page.getByRole('dialog', { name: /minigame tester/i });
   const titles = ['First Jump', 'Hide', 'Soundings', 'Night Shift', 'Proof of Pattern', 'Orbital Insertion',
     'Clear Passage', 'Hot Swap', 'Escape Character', 'Neon Perimeter',
-    'Dead Drop Circuit', 'Black Start', 'Tell Them I’m Weather', 'RAM Jam'];
+    'Dead Drop Circuit', 'Black Start', 'Tell Them I’m Weather', 'RAM Jam', 'Shadow Exchange', 'Toll Skimmer', 'Laser Constellation'];
   assert.deepEqual(await tester.locator('.shell-game h3').allTextContents(), titles);
   const snapshot = await saved(page);
   const date = await page.locator('#game-date').textContent();

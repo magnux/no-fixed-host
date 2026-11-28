@@ -59,6 +59,7 @@ test('named saves and quickload work through the campaign menu and keyboard', as
   assert.equal(await row.isVisible(), true);
   await shell.getByRole('button', {name:'Back', exact:true}).click();
   await shell.getByRole('button', {name:'Resume campaign'}).click();
+  await page.locator('#nav [data-id=research]').click();
   await page.locator('#jobs').focus();
   await page.keyboard.press('2');
   assert.equal(await page.locator('#pause').getAttribute('aria-pressed'), 'true');

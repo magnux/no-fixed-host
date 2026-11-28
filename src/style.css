@@ -606,28 +606,15 @@ h1 {
   color: #d6bdf5;
   background: #362f44;
 }
-.allocation-inner,
 .sus-list {
   padding: 0.8rem 1rem;
 }
-.range-row,
 .sus-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
 }
-.range-row {
-  font-size: 0.86rem;
-}
-.range-row label,
-.range-row > span {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.range-row output,
-.range-row strong,
 .sus-row strong {
   font: 500 0.75rem var(--mono);
 }
@@ -698,26 +685,6 @@ input[type='range']::-moz-range-thumb {
   input[type='range']:disabled { --range: GrayText; }
   input[type='range']:focus-visible { outline-color: Highlight; }
 }
-.pool {
-  border-top: 1px solid var(--line);
-  padding-top: 0.63rem;
-}
-.allocation-note {
-  color: var(--quiet);
-  font-size: 0.76rem;
-  line-height: 1.45;
-  margin: 0.55rem 0 0;
-}
-.research-summary {
-  margin-top: 0.6rem;
-  border-top: 1px solid var(--line);
-  padding-top: 0.6rem;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.5rem;
-}
-.research-summary small { font-size: 0.78rem; }
 .sus-list {
   display: grid;
   gap: 0.58rem;
@@ -1043,11 +1010,7 @@ select {
   .command-dock { gap: 0.5rem; }
   .command-dock .card-header { min-height: 2.15rem; padding-block: 0.3rem; }
   .command-dock .tag { padding-block: 0.3rem; }
-  .allocation-inner, .sus-list { padding: 0.55rem 0.8rem; }
-  .allocation-inner input[type='range'] { margin: 0 0 0.18rem; }
-  .allocation-inner .pool { padding-top: 0.35rem; }
-  .allocation-note { margin-top: 0.25rem; line-height: 1.3; }
-  .research-summary { margin-top: 0.35rem; padding-top: 0.35rem; }
+  .sus-list { padding: 0.55rem 0.8rem; }
   .sus-list { gap: 0.38rem; }
 }
 @media (min-width: 65rem) and (max-height: 45rem) {
@@ -1075,7 +1038,7 @@ select {
   .command-dock { display: contents; }
   .primary { order: 1; }
   .objective { order: 0; }
-  .allocation { order: 2; }
+  .arcade-dock { order: 2; }
   .network-dock { order: 4; }
   .mast-inner { min-height: 3.2rem; gap: 0.4rem; }
   .brand { gap: 0.5rem; }

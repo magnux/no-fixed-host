@@ -433,6 +433,7 @@ export default function mount(api) {
   const clear = () => { keys.clear(); touches.clear(); tapUntil = 0; };
   window.addEventListener('keyup', release);
   window.addEventListener('blur', clear);
+  api.onSuspend?.(clear);
   document.addEventListener('visibilitychange', clear);
   api.onCleanup(() => {
     window.removeEventListener('keyup', release); window.removeEventListener('blur', clear);

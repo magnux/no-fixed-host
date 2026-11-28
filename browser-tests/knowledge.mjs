@@ -93,12 +93,11 @@ test('research controls, safety and funding status use the selected language wit
     await page.locator('#nav [data-id=research]').click();
     const label = key => dossierLabel(key,language);
     const message = dossierFormat(language).message;
-    await page.getByText(label('Compute tasks'), {exact:true}).click();
+    assert.ok(await page.getByRole('region', {name:label('Reserved compute')}).isVisible(), language);
     assert.ok(await page.getByRole('spinbutton',{name:label('Paid work (CPU)'),exact:true}).isVisible(), language);
     assert.ok(await page.getByRole('spinbutton',{name:label('Reserve for upkeep and construction (CPU)'),exact:true}).isVisible(), language);
     const jobs = await page.locator('[data-field=taskInfo]').innerText();
     assert.ok(jobs.includes(label('Menial jobs')) && !jobs.includes('per CPU-day'), language);
-    await page.getByText(label('Compute tasks'), {exact:true}).click();
     await page.locator('[data-tech-id=stealth]').click();
     assert.ok(await page.getByRole('slider',{name:message('CPU allocation for {topic}',{topic:label('Stealth')}),exact:true}).isVisible(), language);
     assert.ok((await page.locator('#research-allocation-note').innerText()).includes(label('Waiting for project funds.')), language);

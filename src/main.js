@@ -1,5 +1,5 @@
 import { campaignDate, campaignDay, dateLabel, timeLabel as utcLabel, utcMinuteOfDay } from './game/calendar.js';
-import { advanceMinutes, campaignMinutes, command, createGame, hasGrace, overview, researchAllocation, researchResizeLimit } from './game/engine.js';
+import { advanceMinutes, campaignMinutes, command, createGame, hasGrace, overview } from './game/engine.js';
 import {
   CAMPAIGN_STORAGE_KEY,
   decodeCampaign,
@@ -12,12 +12,12 @@ import { icon } from './ui/icons.js';
 import { GROUPS, REGIONS } from './game/content.js';
 import { regionAvailable } from './game/geography.js';
 import { networkThreat } from './game/threat.js';
-import { bindHudLabels, hudText, hudFormat, hudReading } from './ui/hud-translations.js';
+import { bindHudLabels, hudText, hudFormat } from './ui/hud-translations.js';
 import { catalogLabel, menuLanguage, translate } from './ui/localization.js';
 import { localizedDispatch, survivingHostsText, translatedGroup } from './ui/dispatch-translations.js';
 import { treasuryBalance } from './game/treasury.js';
 import { siteHardware } from './game/equipment.js';
-import { taskReservations } from './game/research-tasks.js';
+import { createArcadeDock } from './ui/arcade-dock.js';
 import { renderResearch, focusResearch } from './ui/research.js';
 import { updateAtlas, updateAtlasTime } from './ui/atlas.js';
 import { FAST_RATES, MinuteClock, nextFastRate } from './ui/clock.js';
@@ -39,7 +39,6 @@ import {
   objectivePanel,
   recentPanel,
   stamp,
-  researchSummary,
   suspicionPanel,
 } from './ui/views.js';
 
@@ -80,19 +79,23 @@ let menuHoldingPlayback = element('menu').open;
 let lastDashboard = 0;
 let lastSaved = 0;
 let unsaved = false;
-let editingAllocation = false;
 let saveUnavailable = false;
 const htmlCache = new Map();
 element('game-date').innerHTML = icon('calendar') + '<b></b><span></span>';
 const dayLabel = element('game-date').querySelector('b');
 const timeLabel = element('game-date').querySelector('span');
 const updateHudLabels = bindHudLabels(document.querySelectorAll(
-  '.skip,.briefing h1,.allocation h2,.allocation label,.range-row.pool span,.allocation-note,' +
-  '#research,#pause,#run,#step,#stats,.command-dock,#nav,#view,.network-dock,#newswire',
+  '.skip,.briefing h1,#pause,#run,#step,#stats,.command-dock,#nav,#view,.network-dock,#newswire',
 ));
 let hudLanguage;
 
 
+const arcadeDock = createArcadeDock(element('arcade-dock'), {
+  getState: () => state,
+  getRate: () => clock.rate,
+  onCommand: doCommand,
+  openAudio: (id, library) => shell?.openArcadeAudio(id, library),
+});
 const updateAvatar = createAvatarPanel(element('ai-avatar'));
 const threatIndicator = element('threat-indicator');
 const threatLabel = threatIndicator.querySelector('.threat-label');
@@ -218,23 +221,6 @@ function metric(glyph, label, value, detail, unit = '', condition = '') {
     '</small></div>'
   );
 }
-const cpuNumber = value => hudFormat().number(Math.round(value * 100) / 100);
-function allocationValues(activeCpu, reservations, jobsPercent, researchCpu, researchLimit) {
-  const researchBar = element('research');
-  researchBar.max = researchLimit;
-  researchBar.value = researchCpu;
-  researchBar.style.setProperty('--position', (researchLimit ? 100 * researchCpu / researchLimit : 0) + '%');
-  const researchLabel = cpuNumber(researchCpu) + ' CPU';
-  researchBar.setAttribute('aria-valuetext', researchLabel);
-  element('research-value').value = researchLabel;
-  element('jobs').value = jobsPercent;
-  element('jobs').style.setProperty('--position', jobsPercent + '%');
-  const jobCpu = reservations.jobs;
-  const jobLabel = hudReading(String(Math.round(jobsPercent * 100) / 100) + '%') + ' · ' + cpuNumber(jobCpu) + ' CPU';
-  element('jobs-value').value = jobLabel;
-  element('jobs').setAttribute('aria-valuetext', jobLabel);
-  element('pool-value').textContent = cpuNumber(Math.max(0, activeCpu - jobCpu - researchCpu)) + ' CPU';
-}
 function renderDate() {
   const elapsed = campaignMinutes(state);
   const date = dateLabel(elapsed, menuLanguage());
@@ -314,19 +300,6 @@ function render() {
   const threat = networkThreat(state, o.grace);
   renderThreat(threat);
   updateHtml('suspicion', suspicionPanel(threat));
-  const research = researchAllocation(state, o);
-  const limit = researchResizeLimit(state, o);
-  updateHtml('research-summary', researchSummary(state, research));
-  element('cpu-total').textContent = cpuNumber(o.activeCpu) + ' CPU';
-  if (!editingAllocation) {
-    const reservations = taskReservations(state, o);
-    const share = state.allocations.jobsCpu === undefined ? state.allocations.jobs :
-      o.activeCpu ? 100 * reservations.jobs / o.activeCpu : 0;
-    allocationValues(o.activeCpu, reservations, share, research.budget, limit);
-  }
-  const locked = state.status !== 'running' || tab === 'developer';
-  element('jobs').disabled = locked;
-  element('research').disabled = locked || !limit;
   element('ending').hidden = state.status === 'running';
   if (state.status !== 'running')
     updateHtml(
@@ -341,6 +314,7 @@ function render() {
     );
   renderTip(state);
   renderIncident();
+  arcadeDock.update();
   if (graceChapterPending && !document.querySelector('dialog[open]')) {
     graceChapterPending = false;
     openStory('grace', readerOptions(interruptedRate));
@@ -348,7 +322,7 @@ function render() {
     const event = pendingDispatch;
     pendingDispatch = null;
     const records = reportsAt(state.events, event);
-    openDispatches(state, records, readerOptions(interruptedRate), records.indexOf(event));
+    openDispatches(state, records, readerOptions(interruptedRate, interruptedRate), records.indexOf(event));
   } else if (endingChapterPending && !document.querySelector('dialog[open]')) {
     const chapter = endingChapterPending;
     endingChapterPending = null;
@@ -416,10 +390,14 @@ function selectSite(id) {
   render();
 }
 
-function readerOptions(resumeRate = clock.rate || 1) {
+function readerOptions(resumeRate = clock.rate || 1, arcadeRate = clock.rate) {
   return {
     onPause: () => setSpeed(0),
     onContinue: state.status === 'running' ? () => setSpeed(resumeRate, true) : undefined,
+    onPlayDispatch: async eventId => {
+      const launched = await arcadeDock.start(eventId);
+      if (launched && arcadeRate && !document.querySelector('dialog[open]')) setSpeed(arcadeRate, true);
+    },
     onRegion: openRegion,
     onTab: id => changeView(id, true),
     warningSettings: shell?.getPreferences().warnings,
@@ -491,7 +469,7 @@ function advancePlayback(minutes) {
   const discoveryId = state.lastDiscovery?.id;
   const previousResearch = state.completed.length;
   const protectedBefore = !state.freePlay && hasGrace(state);
-  const options = { stopOnDiscovery: true, stopOnGrace: true, stopOnWorldNews: true, stopOnLoss: true,
+  const options = { stopOnDiscovery: true, stopOnGrace: true, stopOnWorldNews: !state.dispatch.active, stopOnLoss: true,
     stopOnCompletion: shell?.getPreferences().pauseOnCompletion, onDayEnd: shell?.saveRecoveryCheckpoint };
   advanceMinutes(state, minutes, options);
   unsaved = true;
@@ -579,11 +557,11 @@ function requestNewCampaign() {
 function restoreCampaign(restored) {
   stopPlayback(performance.now());
   state = restored;
+  arcadeDock.reset('restore');
   pendingDispatch = endingChapterPending = null;
   graceChapterPending = false;
   selectedSite = null;
   region = 'europe';
-  editingAllocation = false;
   candidate = null;
   tab = 'overview';
   mountedTab = null;
@@ -695,6 +673,14 @@ document.addEventListener('click', (event) => {
         openStory(storyKey(ending) ?? (state.status === 'won' ? 'victory' : 'lastHost'), readerOptions());
         break;
       }
+      case 'read-news': {
+        const story = state.events.find(event => event.id === Number(button.dataset.eventId));
+        if (story) openDispatches(state, [story], readerOptions());
+        break;
+      }
+      case 'play-dispatch':
+        void arcadeDock.start(Number(button.dataset.eventId));
+        break;
       case 'dispatches':
         openDispatches(state, undefined, readerOptions());
         break;
@@ -742,38 +728,6 @@ document.addEventListener('change', async (event) => {
     event.target.value = '';
   }
 });
-for (const id of ['jobs', 'research']) {
-  const input = element(id);
-  input.addEventListener('input', () => {
-    editingAllocation = true;
-    const economy = overview(state);
-    const jobs = Number(element('jobs').value);
-    const previewState = id === 'jobs'
-      ? { allocations: { jobs, poolCpu: state.allocations.poolCpu } } : state;
-    const reservations = taskReservations(previewState, economy);
-    const researchBar = element('research');
-    const requested = id === 'jobs' ? researchAllocation(state, economy).budget : Number(researchBar.value);
-    // Preview a drag using the live portfolio; the release commits a single resize.
-    allocationValues(economy.activeCpu, reservations, jobs, Math.min(reservations.researchLimit, requested), Number(researchBar.max));
-  });
-  input.addEventListener('change', () => {
-    editingAllocation = false;
-    if (state.status !== 'running' || tab === 'developer') { render(); return; }
-    try {
-      if (id === 'jobs') doCommand({ type: 'allocate', jobs: Number(input.value) });
-      else doCommand({ type: 'resize-research', cpu: Math.min(Number(input.value), researchResizeLimit(state)) });
-    } catch (error) {
-      notify(error.message);
-      render();
-    }
-  });
-  input.addEventListener('blur', () => {
-    if (editingAllocation) {
-      editingAllocation = false;
-      render();
-    }
-  });
-}
 // A pending decision remains open until the player explicitly chooses its outcome.
 element('tip-dialog').addEventListener('cancel', event => event.preventDefault());
 element('incident-dialog').addEventListener('cancel', (event) => {
@@ -827,7 +781,6 @@ window.addEventListener('storage', (event) => {
     candidate = null;
     mountedTab = null;
     unsaved = false;
-    editingAllocation = false;
     render();
   } catch (error) {
     if (error instanceof UnsupportedCampaignError) restartUnsupported(error);
@@ -853,6 +806,7 @@ shell = initShell({
   onImport: () => element('file').click(),
   canOpen: () => !document.querySelector('dialog[open]'),
 });
+arcadeDock.reset('startup');
 document.addEventListener('campaign-preferences', render);
 // A final loss may have an incident or upkeep report to read before its chapter.
 document.addEventListener('close', () => { if (endingChapterPending) render(); }, true);

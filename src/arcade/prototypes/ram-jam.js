@@ -527,6 +527,7 @@ export default function mount(api) {
   const keyup = event => keys.delete(event.code);
   window.addEventListener('keyup', keyup);
   window.addEventListener('blur', clear);
+  api.onSuspend?.(clear);
   document.addEventListener('visibilitychange', clear);
   api.onCleanup(() => {
     window.removeEventListener('keyup', keyup);

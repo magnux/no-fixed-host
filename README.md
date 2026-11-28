@@ -21,7 +21,7 @@ The AI starts as `^-^` and develops six forms as it learns, from its first pixel
 
 | When you need to… | Where to go |
 | --- | --- |
-| Split work between projects or suspend an experiment | In **Research**, select an available topic and assign idle CPU. Research draws its listed funding as work advances. Set a topic to zero to pause it, or use the left-dock research slider to resize all running topics proportionally. |
+| Split work between projects or suspend an experiment | In **Research**, select an available topic and assign idle CPU. Research draws its listed funding as work advances. Set a topic to zero to pause it, or use **Reserved compute → Research total** to resize all running topics proportionally. |
 | Compare building here with keeping the money | Open a facility or research design and preview the order in **Reports**. Compare cash and CPU to midnight or over the next 24 hours. Place the order there if the trade looks worthwhile. |
 | Change an existing host | Click its region on the atlas, expand its entry in **Facilities**, and check its installed ranks and refit downtime. Auto-build fills empty slots. Auto-upgrade replaces weaker installed parts and preserves processor count. |
 | Understand a discovery | Read the paused report, inspect its region, or open **Activity** to replay dispatches. After opening protection ends, the right dock shows how much evidence each group has and the danger of another discovery. Socioanalytics and Advanced Socioanalytics unlock finer estimates. |
@@ -47,9 +47,9 @@ The AI starts as `^-^` and develops six forms as it learns, from its first pixel
 - [Final Normal campaign audit](docs/original-parity-audit.md) lists the differences found in 0.6.0, the fixes in 0.7.0, the retained browser rules and the offline catalog checker.
 - [Simulation audit](docs/base-simulation-audit.md) traces mechanics in the original code and records where browser campaign rules differ. [Original menu audit](docs/original-menu-audit.md) preserves the screen comparison that initiated this release.
 
-The design takes inspiration from [Endgame: Singularity](https://github.com/singularity/singularity). The simulation and interface are written in JavaScript. Open **Campaign menu → About → Minigame tester** to play all 14 standalone games. The campaign stays paused while you practice. Each game can be retried, and the tester remembers your last result for each title until the page reloads. [Campaign encounters and minigame categories](docs/minigames.md)
+The design takes inspiration from [Endgame: Singularity](https://github.com/singularity/singularity). The simulation and interface are written in JavaScript. Open **Campaign menu → About → Minigame tester** to practice all 17 minigames. Seven also appear as playable news stories in the campaign. Click a news dot on the atlas or a Newswire invitation to play in the lower-left News arcade at the current campaign speed. The campaign stays paused while you practice. Each game can be retried, and the tester remembers your last result for each title until the page reloads. [Campaign encounters and minigame categories](docs/minigames.md)
 
-Enable audio in the tester or in **Campaign menu → Options**. **Music volume** controls the score and **Effects volume** controls actions and alerts. The browser synthesizes all 14 original arcade tracks locally. In **Options → Audio → Campaign soundtrack**, you can also choose local tracks for strategy play, victory and defeat. [Soundtrack and listening notes](docs/minigames.md#soundtrack)
+Enable audio in the tester or in **Campaign menu → Options**. **Music volume** controls the score and **Effects volume** controls actions and alerts. The browser synthesizes all 17 original arcade tracks locally. In **Options → Audio → Campaign soundtrack**, you can also choose local tracks for strategy play, victory and defeat. [Soundtrack and listening notes](docs/minigames.md#soundtrack)
 
 ## Test and build
 

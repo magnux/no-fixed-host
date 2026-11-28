@@ -30,12 +30,29 @@
 .research-toolbar { padding: .55rem 1rem; display: flex; align-items: baseline; flex-wrap: wrap; gap: .45rem 1rem; border-bottom: 1px solid var(--line); }
 .research-toolbar label { display: inline-flex; align-items: center; gap: .4rem; font-size: .82rem; }
 .research-toolbar input[type="checkbox"] { accent-color: var(--mint); margin: 0; }
-.research-capacity summary { cursor: pointer; font-size: .8rem; color: var(--quiet); }
-.research-capacity p { color: var(--quiet); font-size: .78rem; margin: .4rem 0 0; }
-.research-capacity [role=status]:empty { display: none; }
-.task-reservations { display: flex; align-items: end; flex-wrap: wrap; gap: .5rem 1rem; margin-top: .6rem; }
-.research-toolbar .task-reservations label { display: grid; gap: .2rem; }
-.task-reservations input { width: 7rem; }
+/* Keep shared reservations in view as the project directory and dossier scroll. */
+.reserved-compute {
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel) 90%, var(--mint));
+  padding: .55rem .85rem;
+  font-variant-numeric: tabular-nums;
+}
+.reserved-compute header { display: flex; align-items: baseline; flex-wrap: wrap; gap: .2rem 1rem; }
+.reserved-compute h3 { display: inline-flex; align-items: center; gap: .36rem; margin: 0 auto 0 0; font-size: .95rem; }
+.reserved-compute h3 .icon { color: var(--mint); width: 1rem; height: 1rem; }
+.compute-reading, .reserve-readings { color: var(--quiet); font-size: .74rem; }
+.compute-reading strong { color: #e9eff0; white-space: nowrap; }
+.reserve-controls { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .22rem 1.2rem; margin-top: .5rem; }
+.reserve-slider { display: grid; grid-template-columns: 1fr auto; align-content: start; min-width: 0; }
+.reserve-slider label, .reserve-count { font-size: .8rem; }
+.reserve-slider output { text-align: right; align-self: end; font: .75rem/1.3 var(--mono); }
+.reserve-slider input[type=range] { grid-column: 1 / -1; margin: 0; }
+.reserve-count { display: flex; justify-content: space-between; align-items: center; gap: .4rem; color: var(--quiet); }
+.reserve-count input { width: 5.25rem; max-width: 42%; font: .79rem/1.3 var(--mono); padding: .24rem .32rem; }
+.reserve-readings { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .1rem .7rem; margin-top: .35rem; }
+.reserve-readings span:last-child { font-family: var(--mono); }
+.reserve-feedback { font-size: .79rem; margin: .25rem 0 0; color: #f3cf87; }
+.reserve-feedback:empty { display: none; }
 .research-directory [data-tech-id] { position: relative; }
 .research-directory [data-tech-id]::after { content: ''; position: absolute; left: 0; bottom: 0; width: var(--completed, 0%); height: 2px; background: var(--mint); }
 .research-costs dd + dd { color: var(--quiet); font-variant-numeric: tabular-nums; }
@@ -64,9 +81,9 @@
   #view[data-view="research"] { display: grid; grid-template-rows: minmax(0, 1fr); overflow: hidden; }
   #view[data-view="research"] .research-console {
     display: grid;
-    grid-template-rows: auto fit-content(50%) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) fit-content(42%);
   }
-  #view[data-view="research"] .research-toolbar { min-height: 0; overflow-y: auto; }
+  #view[data-view="research"] .reserved-compute { min-height: 0; overflow-y: auto; scrollbar-width: thin; overscroll-behavior: contain; }
   #view[data-view="research"] .research-columns {
     align-items: stretch;
     grid-template-rows: minmax(0, 1fr);

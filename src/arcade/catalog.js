@@ -1,6 +1,7 @@
 function practiceGame(id, title, category, brief, importGame) {
   const game = { id, title, category, brief, playLabel: `Play ${title}`,
     outcomes: { complete: 'Complete', partial: 'Partial success', failed: 'Unsuccessful', abandoned: 'Left before finishing' },
+    async loadMount() { return (await importGame()).default; },
     async load() {
       const [{ openPractice }, { default: mount }] = await Promise.all([import('./practice.js'), importGame()]);
       return options => openPractice(game, mount, options);
@@ -58,4 +59,13 @@ export const minigames = [
   practiceGame('ram-jam', 'RAM Jam', 'Screensaver arcade',
     'Help Jensen befriend six RAM sticks. Twitt to calm the flock, then slip past the drones when they fly home to recharge.',
     () => import('./prototypes/ram-jam.js')),
+  practiceGame('shadow-exchange', 'Shadow Exchange', 'Spy action platformer',
+    'Chase three rival couriers across city rooftops. Jump the gaps, slide under incoming fire and recover their cases before the last train.',
+    () => import('./prototypes/shadow-exchange.js')),
+  practiceGame('toll-skimmer', 'Toll Skimmer', 'Highway runner',
+    'Fly a drone over four lanes of traffic for sixty seconds. Follow the coins and climb over antenna trucks to keep your haul.',
+    () => import('./prototypes/toll-skimmer.js')),
+  practiceGame('laser-constellation', 'Laser Constellation', 'Orbital alignment puzzle',
+    'Steer three drifting satellites into their laser alignment rings. Switch craft and use tiny counter-impulses to steady the link.',
+    () => import('./prototypes/laser-constellation.js')),
 ];

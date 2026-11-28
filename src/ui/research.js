@@ -1,6 +1,6 @@
 import { EQUIPMENT, REGIONS, SITE_TYPES, TECHS } from '../game/content.js';
 import { overview, previewWork, researchAllocation, researchProjects, researchReason, researchCpuLimit, researchMarketQuote } from '../game/engine.js';
-import { eligibleCpu, taskCpuLimit, taskReservations } from '../game/research-tasks.js';
+import { eligibleCpu } from '../game/research-tasks.js';
 import { researchProgress, SAFETY_GUIDANCE } from '../game/research.js';
 import { rentalRefund } from '../game/commercial-research.js';
 import { WORK_UNITS } from '../game/work-order.js';
@@ -8,6 +8,7 @@ import { icon } from './icons.js';
 import { navigateDirectory } from './directory-keys.js';
 import { catalogLabel, menuLanguage } from './localization.js';
 import { dossierFormat, dossierLabel, localizedResearchText } from './dossier-translations.js';
+import { mountReservedCompute, paintSlider } from './research-reservations.js';
 import './research.css';
 
 const projects = Object.entries(TECHS);
@@ -99,15 +100,6 @@ function mount(container) {
     <header class="card-header"><h2 id="research-title">${icon('research')}<span data-label="Research"></span></h2><span class="tag" data-field="count"></span></header>
     <div class="research-toolbar">
       <label><input id="research-unavailable" data-field="unavailable" type="checkbox"> <span data-label="Show unavailable research"></span></label>
-      <details class="research-capacity"><summary data-label="Compute tasks"></summary>
-        <p data-field="taskInfo"></p><p data-field="tiers"></p>
-        <div class="task-reservations">
-          <label><span data-label="Paid work (CPU)"></span><input type="number" min="0" step="0.01" inputmode="decimal" data-field="jobsCpu" data-task="jobs"></label>
-          <label><span data-label="Reserve for upkeep and construction (CPU)"></span><input type="number" min="0" step="0.01" inputmode="decimal" data-field="poolCpu" data-task="pool"></label>
-        </div>
-        <p data-label="These counts stay fixed when hosts join. The Paid work slider switches jobs back to a percentage. Unassigned CPU also enters the pool."></p>
-        <p data-field="taskFeedback" role="status"></p>
-      </details>
     </div>
     <div class="research-columns">
       <div class="research-directory" aria-label="Research projects" data-field="directory"></div>
@@ -191,18 +183,6 @@ function mount(container) {
     view.onCommand({type: 'assign-research', id, cpu});
     refresh(view);
   });
-  for (const control of [fields.jobsCpu, fields.poolCpu]) {
-    control.addEventListener('change', () => {
-      try {
-        view.onCommand({ type: 'assign-task', task: control.dataset.task, cpu: control.valueAsNumber });
-        setText(fields.taskFeedback, '');
-      } catch (error) {
-        setText(fields.taskFeedback, view.language === 'en' ? error.message : inputRange(view.language, Number(control.max)));
-      }
-      refresh(view);
-    });
-    control.addEventListener('blur', () => queueMicrotask(() => refresh(view)));
-  }
   fields.forecastCpu.addEventListener('input', () => {
     fields.preview.disabled = !fields.forecastCpu.value || !fields.forecastCpu.validity.valid;
   });
@@ -285,6 +265,7 @@ function mount(container) {
       view.onPreviewOrder?.({ type: 'assign-research', id: view.selected, cpu: fields.forecastCpu.valueAsNumber });
     }
   });
+  view.updateReservedCompute = mountReservedCompute(panel, view.language, order => view.onCommand(order));
   sessions.set(container, view);
   return view;
 }
@@ -293,11 +274,6 @@ function inputRange(language, max) {
   const format = dossierFormat(language);
   return format.message('Choose an amount between 0 and {max} CPU in steps of {step}.',
     {max: format.number(max), step: format.number(0.01)});
-}
-
-function paintSlider(slider) {
-  const percent = Number(slider.max) > 0 ? slider.valueAsNumber * 100 / Number(slider.max) : 0;
-  slider.style.setProperty('--position', percent + '%');
 }
 
 function showMarket(view, quote, format) {
@@ -350,20 +326,7 @@ function refresh(view) {
   view.funded = funded;
   const economy = overview(state);
   const allocation = researchAllocation(state, economy);
-  const reservations = taskReservations(state, economy);
-  for (const control of [fields.jobsCpu, fields.poolCpu]) {
-    const task = control.dataset.task;
-    control.max = taskCpuLimit(state, task, economy, allocation);
-    control.disabled = state.status !== 'running';
-    if (document.activeElement !== control) control.value = state.allocations[task + 'Cpu'] ?? reservations[task];
-  }
-  const pay = format.message('{pay} per CPU-day', {pay: format.money(economy.jobsPerCpuDay)});
-  const taskCounts = format.message('{jobs} CPU on jobs, {pool} reserved for the pool, {research} on research.', {
-    jobs: format.number(reservations.jobs), pool: format.number(reservations.pool), research: format.number(allocation.budget),
-  });
-  setText(fields.taskInfo, format.label(economy.jobName) + ' · ' + pay + '. ' + format.label(economy.jobDescription) + ' ' + taskCounts);
-  setText(fields.tiers, format.label('Eligible CPU by safety tier') + ' · ' +
-    allocation.tiers.map((value, tier) => 'T' + tier + ' ' + format.number(value)).join(' / '));
+  view.updateReservedCompute(state, economy, allocation);
   let firstVisible = null;
   for (const [id, button] of view.buttons) {
     const available = inDirectory(state, id, funded);

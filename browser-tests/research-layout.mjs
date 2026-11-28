@@ -78,7 +78,7 @@ function readLayout() {
   });
   return {
     panes,
-    frame: ['.research-console', '.research-directory', '.research-dossier', '.clock-controls'].map(rect),
+    frame: ['.research-console', '.research-directory', '.research-dossier', '.reserved-compute', '.clock-controls'].map(rect),
     contents: ['.research-progress', '.research-costs', '.research-links'].map(rect),
     work: document.querySelector('[data-field="workLeft"]').innerText,
     progress: document.querySelector('.research-progress progress').value,
@@ -122,7 +122,7 @@ test('completing the selected topic preserves the frame and the ends of the chan
   advanceMinutes(campaign, 360 * 60 - 2);
   const page = await researchPage(t, campaign, {width:1200, height:720});
   await page.locator('[data-tech-id=intrusion]').click();
-  await page.locator('.research-capacity summary').click();
+  assert.ok(await page.getByRole('region', {name: 'Reserved compute'}).isVisible());
   await page.locator('.research-directory, .research-dossier').evaluateAll(panes => {
     for (const pane of panes) pane.scrollTop = pane.scrollHeight;
   });

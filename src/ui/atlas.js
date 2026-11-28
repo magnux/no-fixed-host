@@ -1,5 +1,7 @@
 import { facilityText, localizeFacilityMarkup } from './facility-language.js';
-import { catalogLabel, menuLanguage } from './localization.js';
+import { liveNewsMarkers, NEWS_LIFETIME } from '../game/news-markers.js';
+import { localizedDispatch } from './dispatch-translations.js';
+import { catalogLabel, menuLanguage, translate } from './localization.js';
 import { regionAvailable } from '../game/geography.js';
 import { REGIONS, TECHS } from '../game/content.js';
 import { siteHardware } from '../game/equipment.js';
@@ -44,10 +46,13 @@ function showHint(view) {
   const hint = view.hint;
   hint.hidden = !button;
   if (!button) return;
-  view.hintName.textContent = catalogLabel(REGIONS[button.dataset.id].name);
+  const news = button.dataset.action === 'read-news';
+  view.hintName.textContent = news ? button.dataset.headline : catalogLabel(REGIONS[button.dataset.id].name);
   view.hintDetail.textContent = button.dataset.detail;
-  view.hintPlaces.textContent = regionPlaces[button.dataset.id]?.join(', ') || '';
-  const map = view.chart.getBoundingClientRect();
+  view.hintPlaces.textContent = news ? '' : regionPlaces[button.dataset.id]?.join(', ') || '';
+  const bounds = view.chart.contains(button) ? view.chart : view.layout;
+  if (hint.parentElement !== bounds) bounds.append(hint);
+  const map = bounds.getBoundingClientRect();
   const pin = button.getBoundingClientRect();
   const center = (pin.left + pin.right) / 2 - map.left;
   const above = pin.top - map.top - hint.offsetHeight - 3;
@@ -55,6 +60,26 @@ function showHint(view) {
   const top = above >= 4 ? above : Math.min(pin.bottom - map.top + 3, map.height - hint.offsetHeight - 4);
   hint.style.left = Math.round(left) + 'px';
   hint.style.top = Math.max(4, Math.round(top)) + 'px';
+}
+
+function attachHint(view, button) {
+  button.addEventListener('pointerenter', event => {
+    if (event.pointerType === 'touch') return;
+    view.hovered = button;
+    showHint(view);
+  });
+  button.addEventListener('pointerleave', () => {
+    if (view.hovered === button) view.hovered = null;
+    showHint(view);
+  });
+  button.addEventListener('focus', () => {
+    view.focused = button.matches(':focus-visible') ? button : null;
+    showHint(view);
+  });
+  button.addEventListener('blur', () => {
+    view.focused = null;
+    showHint(view);
+  });
 }
 
 const views = new WeakMap();
@@ -75,7 +100,7 @@ function mount(container) {
       <div class="atlas-hint" aria-hidden="true" hidden><strong></strong><span></span><small></small></div>
     </div></div></div>
     <div class="atlas-horizon" role="group" aria-label="${catalogLabel('Off-world sites')}"><span class="atlas-caption">${catalogLabel('Off-world sites')}</span>
-      <div class="atlas-outposts">${regions.filter(id => !earthMarkers[id]).map(destination).join('')}</div>
+      <div class="atlas-outposts">${regions.filter(id => !earthMarkers[id]).map(id => '<div class="atlas-station" data-station="' + id + '">' + destination(id) + '<div class="atlas-station-news"></div></div>').join('')}</div>
     </div>
     </div></div>
     <footer class="atlas-key"><select class="atlas-picker" aria-label="${openRegion}"><option value="">${catalogLabel('Regions')}</option></select>
@@ -84,6 +109,7 @@ function mount(container) {
       <span><i class="atlas-status-light asleep"></i>Asleep</span>
       <span class="atlas-pending-key" hidden><i class="atlas-status-light pending"></i>Awaiting CPU</span>
       <span><i class="atlas-status-light"></i>Unoccupied</span><span><i class="atlas-status-light locked"></i>${catalogLabel('Locked')}</span>
+      <span class="atlas-wire-key" hidden><i class="atlas-status-light wire"></i>${translate(menuLanguage(), 'News signal')}</span>
       <span data-trace-key="latest" hidden>Latest discovery</span><span data-trace-key="previous" hidden>Previous discovery</span></footer>
   </section>`;
   const atlas = container.querySelector('#world-atlas');
@@ -97,6 +123,10 @@ function mount(container) {
     paint: createSunlightRenderer(atlas.querySelector('canvas')),
     buttons: [...atlas.querySelectorAll('button[data-id]')],
     minute: null,
+    newsPins: new Map(),
+    wireKey: atlas.querySelector('.atlas-wire-key'),
+    layout: atlas.querySelector('.atlas-layout'),
+    stations: new Map([...atlas.querySelectorAll('[data-station]')].map(slot => [slot.dataset.station, slot.querySelector('.atlas-station-news')])),
   };
   view.chart = atlas.querySelector('.atlas-pins');
   view.hint = view.chart.querySelector('.atlas-hint');
@@ -104,23 +134,7 @@ function mount(container) {
   view.hintDetail = view.hint.querySelector('span');
   view.hintPlaces = view.hint.querySelector('small');
   for (const button of view.chart.querySelectorAll('.atlas-pin')) {
-    button.addEventListener('pointerenter', event => {
-      if (event.pointerType === 'touch') return;
-      view.hovered = button;
-      showHint(view);
-    });
-    button.addEventListener('pointerleave', () => {
-      if (view.hovered === button) view.hovered = null;
-      showHint(view);
-    });
-    button.addEventListener('focus', () => {
-      view.focused = button.matches(':focus-visible') ? button : null;
-      showHint(view);
-    });
-    button.addEventListener('blur', () => {
-      view.focused = null;
-      showHint(view);
-    });
+    attachHint(view, button);
     // Locked destinations remain focusable for reading their prerequisites.
     button.addEventListener('click', event => {
       if (!button.hasAttribute('aria-disabled')) return;
@@ -132,11 +146,11 @@ function mount(container) {
     });
   }
   view.chart.addEventListener('pointerdown', event => {
-    if (event.target.closest('.atlas-pin')) return;
+    if (event.target.closest('.atlas-pin,.atlas-wire-pin')) return;
     view.focused = null;
     showHint(view);
   });
-  view.chart.addEventListener('keydown', event => {
+  view.layout.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || view.hint.hidden) return;
     event.preventDefault();
     event.stopPropagation();
@@ -178,6 +192,65 @@ function status(region) {
   return ['empty', 'Unoccupied'];
 }
 
+function removeNewsPin(view, id, pin) {
+  if (view.focused === pin) view.focused = null;
+  if (view.hovered === pin) view.hovered = null;
+  pin.remove();
+  view.newsPins.delete(id);
+}
+
+function fadeNews(view, minute) {
+  for (const [id, pin] of view.newsPins) {
+    const remaining = Number(pin.dataset.expires) - minute;
+    if (remaining <= 0) removeNewsPin(view, id, pin);
+    else pin.style.setProperty('--wire-opacity', (.24 + .76 * remaining / NEWS_LIFETIME).toFixed(3));
+  }
+  view.wireKey.hidden = view.newsPins.size === 0;
+  if (!view.hovered && !view.focused) view.hint.hidden = true;
+}
+
+function syncNews(view, state) {
+  const markers = liveNewsMarkers(state);
+  const surviving = new Set();
+  const offsets = new Map();
+  for (const marker of markers) {
+    const { eventId, region, event } = marker;
+    surviving.add(eventId);
+    let pin = view.newsPins.get(eventId);
+    if (!pin) {
+      pin = document.createElement('button');
+      pin.type = 'button';
+      pin.className = 'atlas-wire-pin';
+      pin.dataset.action = 'read-news';
+      pin.dataset.eventId = eventId;
+      attachHint(view, pin);
+      view.newsPins.set(eventId, pin);
+    }
+    const slot = view.stations.get(region) || view.chart;
+    if (pin.parentElement !== slot) slot.append(pin);
+    if (earthMarkers[region]) {
+      const [lon, lat] = earthMarkers[region];
+      const index = offsets.get(region) || 0;
+      offsets.set(region, index + 1);
+      // The visible dot is smaller than a facility but has its own hit area.
+      // Fan simultaneous reports around their filing region; leave the host pin clear.
+      const angle = (-42 + 92 * index) * Math.PI / 180;
+      const radius = 17 + 7 * Math.floor(index / 4);
+      pin.style.left = `calc(${(lon + 180) / 3.6}% + ${Math.round(radius * Math.cos(angle))}px)`;
+      pin.style.top = `calc(${(90 - lat) / 1.8}% + ${Math.round(radius * Math.sin(angle))}px)`;
+    }
+    const dispatch = localizedDispatch(event, view.language);
+    pin.dataset.expires = marker.expiresAt;
+    pin.dataset.headline = dispatch.headline || translate(view.language, 'Bulletin');
+    const desk = translate(view.language, marker.bureau ? 'Filing bureau' : 'News signal');
+    pin.dataset.detail = desk + ' · ' + catalogLabel(REGIONS[region].name);
+    pin.setAttribute('aria-label', pin.dataset.headline + ' · ' + pin.dataset.detail);
+  }
+  for (const [id, pin] of view.newsPins) if (!surviving.has(id)) removeNewsPin(view, id, pin);
+  fadeNews(view, state.hour * 60 + (state.minute || 0));
+  if (view.focused || view.hovered) showHint(view);
+}
+
 export function updateAtlasTime(container, state) {
   const view = views.get(container);
   if (!view || view.atlas.parentElement !== container) return;
@@ -189,6 +262,7 @@ export function updateAtlasTime(container, state) {
     view.showLight = showLight;
     view.date.textContent = sun.label;
     view.minute = minute;
+    fadeNews(view, minute);
   }
 }
 
@@ -196,6 +270,7 @@ export function updateAtlas(container, state) {
   let view = views.get(container);
   if (!view || view.language !== menuLanguage() || view.atlas.parentElement !== container) view = mount(container);
   updateAtlasTime(container, state);
+  syncNews(view, state);
   let hasPending = false;
   const presence = occupancy(state);
   const advanced = state.completed.includes('advancedSocioanalytics');

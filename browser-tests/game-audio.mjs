@@ -126,7 +126,7 @@ test('every tester entry produces music with the effects fader down; hiding paus
   await openTesterFromCampaign(page);
   const tester = page.locator('#campaign-shell');
   const entries = await tester.locator('[data-minigame]').all();
-  assert.equal(entries.length, 14);
+  assert.equal(entries.length, 17);
   for (const entry of entries) {
     const id = await entry.getAttribute('data-minigame');
     await clearNotes(page);
@@ -210,7 +210,7 @@ test('the weather radio can be heard with master sound off, then muted and close
   await staysSilent(page, 'the opt-in never enables the campaign soundtrack');
 });
 
-test('all 14 minigames produce action effects with the music fader down', async t => {
+test('all 17 minigames produce action effects with the music fader down', async t => {
   const page = await fresh(t);
   await options(page, false, true);
   await openTesterFromCampaign(page);
@@ -220,6 +220,7 @@ test('all 14 minigames produce action effects with the music fader down', async 
     'night-shift': ['Jump'], 'proof-of-pattern': ['Rotate ↻'], 'orbital-insertion': [/Transfer burn/],
     'clear-passage': ['Start escort'], 'hot-swap': [/Enter Foundry/, 'Fire'],
     'escape-character': ['Jump'], 'neon-perimeter': [/^Pulse/], 'dead-drop-circuit': ['Dispatch courier'],
+    'shadow-exchange': ['Jump'], 'toll-skimmer': ['Launch drone'], 'laser-constellation': ['Right impulse (D)'],
     'black-start': ['Plunger'], 'tell-them-im-weather': ['Tune in'], 'ram-jam': ['Start meadow', /Twitt/],
   };
   for (const entry of await tester.locator('[data-minigame]').all()) {

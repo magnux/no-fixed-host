@@ -50,9 +50,9 @@ test('the journal combines filters, reopens grouped reports, pauses or resumes, 
   let reader = page.getByRole('dialog', {name:'Dispatches'});
   assert.equal(await reader.isVisible(),true);
   assert.equal(await page.locator('#clock-mode').innerText(),'Paused');
-  assert.match(await reader.innerText(), /2 \/ 3/);
+  assert.match(await reader.innerText(), /3 \/ 4/);
   await reader.getByRole('button', {name:'Next',exact:true}).click();
-  assert.match(await reader.innerText(), /3 \/ 3/);
+  assert.match(await reader.innerText(), /4 \/ 4/);
   await reader.getByRole('button', {name:'Keep paused'}).click();
   assert.equal(await page.locator('#clock-mode').innerText(),'Paused');
   await journal.getByRole('button', {name:'Select all'}).click();

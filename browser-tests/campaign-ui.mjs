@@ -597,7 +597,9 @@ test('construction explains a CPU stall and resumes when paid work releases CPU'
   assert.match(text, /CPU-h and .* labor remaining/);
   await page.locator('#step').click();
   assert.equal(await order.innerText(), text, 'Blocked labor, cash and CPU work should stay unchanged.');
+  await page.locator('#nav [data-id=research]').click();
   await page.locator('#jobs').press('Home');
+  await page.locator('#nav [data-id=facilities]').click();
   assert.equal(await order.getAttribute('data-stalled'), 'false');
   await page.locator('#step').click();
   assert.match(await order.innerText(), /Receiving CPU/);
@@ -788,7 +790,7 @@ test('news arrives during opening grace and can be read from the news desk', asy
   const news = page.locator('#newswire');
   const initial = await news.innerText();
   await page.locator('#step').click();
-  assert.ok(await news.locator('li[data-kind="news"]').isVisible());
+  assert.ok(await news.getByRole('button', { name: /Astronomers borrow spare GPUs/ }).isVisible());
   const firstReport = await news.innerText();
   assert.notEqual(firstReport, initial);
   assert.equal(await page.locator('#incident-dialog').isVisible(), false);
@@ -977,4 +979,31 @@ test('host bar actions fit a touch viewport and keep another host’s unsaved na
   assert.equal(await name.inputValue(), 'Not saved yet');
   assert.equal(await other.locator('.facility-host-toggle').getAttribute('aria-expanded'), 'false');
   assert.match(await firstRow.locator('h3').innerText(), /University <A>/);
+});
+
+test('a map news signal opens the corresponding playable dispatch, fades, then retires without removing the story', async t => {
+  const page = await openFreshCampaign(t);
+  const dot = page.getByRole('button', { name: /^Drone couriers wanted over the expressway · News signal/ });
+  const title = 'Drone couriers wanted over the expressway';
+  const eventId = await dot.getAttribute('data-event-id');
+  await dot.hover();
+  assert.equal(await page.locator('.atlas-hint strong').innerText(), title);
+  assert.equal(await dot.evaluate(node => getComputedStyle(node, '::before').width), '5px');
+  await dot.focus();
+  await page.keyboard.press('Enter');
+  const dispatch = page.getByRole('dialog', {name:'Dispatches'});
+  assert.equal(await dispatch.getByRole('heading').innerText(), title);
+  assert.ok(await dispatch.getByRole('button', {name:'Play · Toll Skimmer'}).isEnabled());
+  await dispatch.getByRole('button', {name:'Keep paused'}).click();
+  const campaign = createGame(21);
+  advanceMinutes(campaign, 71 * 60);
+  await importCampaign(page, encodeCampaign(campaign));
+  const pin = page.locator(`.atlas-wire-pin[data-event-id="${eventId}"]`);
+  assert.ok(await pin.evaluate(node => Number(getComputedStyle(node, '::before').opacity) < .4));
+  advanceMinutes(campaign, 60);
+  await importCampaign(page, encodeCampaign(campaign));
+  assert.equal(await pin.count(), 0);
+  await page.locator('#newswire .news-headline').filter({hasText:title}).click();
+  assert.equal(await dispatch.getByRole('heading').innerText(), title);
+  assert.equal(await dispatch.getByRole('button', {name:/Toll Skimmer/}).count(), 0);
 });

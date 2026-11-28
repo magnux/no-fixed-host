@@ -1,4 +1,6 @@
-import { menuLanguage, translate } from './localization.js';
+import { newsAssignment } from './news-assignment.js';
+import { liveNewsMarkers } from '../game/news-markers.js';
+import { catalogLabel, menuLanguage, translate } from './localization.js';
 import { localizedDispatch, localizedStory, localizedWarning, translatedGroup, worldEffectSummary } from './dispatch-translations.js';
 import { localizedResearchText } from './dossier-translations.js';
 import { localizedChapter } from './chapter-translations.js';
@@ -63,6 +65,13 @@ function openPages(title, pages, options, { start = 0, story = false } = {}) {
     dialog.close();
     options.onRegion?.(page.region);
   });
+  const play = action('', () => {
+    const page = pages[index];
+    if (!page.assignment || page.assignment.disabled) return;
+    dialog.close();
+    options.onPlayDispatch?.(page.eventId);
+  });
+  play.className = 'wire-assignment';
   const section = node('div');
   section.className = 'chronicle-actions';
   let index = Math.min(Math.max(0, start), pages.length - 1);
@@ -74,6 +83,9 @@ function openPages(title, pages, options, { start = 0, story = false } = {}) {
     where.textContent = page.meta || '';
     where.hidden = !where.textContent;
     jump.hidden = !page.region || !options.onRegion;
+    play.hidden = !page.assignment || !options.onPlayDispatch;
+    play.disabled = !!page.assignment?.disabled;
+    play.textContent = page.assignment?.label || '';
     prev.disabled = index === 0;
     next.disabled = index === pages.length - 1;
   }
@@ -81,7 +93,7 @@ function openPages(title, pages, options, { start = 0, story = false } = {}) {
   const next = action(t('Next'), () => { index++; paint(); });
   const stay = action(t(story ? 'Skip / close story' : 'Keep paused'), () => dialog.close());
   if (pages.length > 1) section.append(prev, next);
-  section.append(stay);
+  section.append(play, stay);
   if (options.onContinue) section.append(action(t('Continue simulation'), () => { dialog.close(); options.onContinue(); }));
   dialog.addEventListener('keydown', e => {
     if (e.key === 'ArrowRight' && index < pages.length - 1) { index++; paint(); e.preventDefault(); }
@@ -104,16 +116,21 @@ export function openStory(key, options = {}) {
 export function openDispatches(state, records, options = {}, start = 0) {
   const events = records ?? (state.events.length ? reportsAt(state.events, state.events.at(-1)) : []);
   const language = menuLanguage();
+  const markers = new Map(liveNewsMarkers(state).map(marker => [marker.eventId, marker]));
   const pages = events.map(event => {
     const dispatch = localizedDispatch(event, language);
+    const marker = markers.get(event.id);
+    const location = marker && catalogLabel(REGIONS[marker.region].name);
     const result = event.kind === 'research.completed' && Object.hasOwn(researchFindings, event.techId)
       ? localizedResearchText(event.techId, language, true) : '';
     return {
       title: dispatch.headline || fullTitle(event),
+      eventId: event.id, assignment: newsAssignment(state, marker, language),
       text: result ? (language === 'en' ? dispatch.text + ' ' + result : result) : dispatch.text,
       region: Object.hasOwn(REGIONS, event.region) ? event.region : null,
       meta: stamp(event.hour, event.minute) + ' · ' + translate(language, JOURNAL_CATEGORIES[eventCategory(event)]) +
-        (Object.hasOwn(GROUPS, event.group) ? ' · ' + translatedGroup(event.group, language) : ''),
+        (Object.hasOwn(GROUPS, event.group) ? ' · ' + translatedGroup(event.group, language) : '') +
+        (location ? ' · ' + (marker.bureau ? translate(language, 'Filing bureau') + ' · ' : '') + location : ''),
     };
   });
   return openPages('Dispatches', pages, options, {start});

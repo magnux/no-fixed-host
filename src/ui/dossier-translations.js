@@ -9,6 +9,8 @@ import { SAFETY_GUIDANCE } from '../game/research.js';
 // Only the words around those values vary by language.
 const languages = ['es','de','fr','gd','it','pt-BR','ru','sv'];
 const rows = [
+  ['Reserved compute', 'Cómputo reservado', 'Reservierte Rechenleistung', 'Calcul réservé', 'Cumhachd glèidhte', 'Calcolo riservato', 'Computação reservada', 'Резерв вычислений', 'Reserverad kapacitet'],
+  ['Upkeep and construction', 'Mantenimiento y obras', 'Unterhalt und Bau', 'Entretien et travaux', 'Cumail suas is togail', 'Manutenzione e cantieri', 'Manutenção e construção', 'Содержание и стройка', 'Underhåll och byggande'],
   ['Saves about {n} h at {cpu} CPU', 'Ahorra unas {n} h a {cpu} CPU', 'Spart bei {cpu} CPU etwa {n} h', 'Gain estimé de {n} h à {cpu} CPU', 'Mu {n} u air an sàbhaladh aig {cpu} CPU', 'Risparmio stimato di {n} h con {cpu} CPU', 'Economiza cerca de {n} h com {cpu} CPU', 'Экономия около {n} ч при {cpu} CPU', 'Sparar cirka {n} h med {cpu} CPU'],
   ['${rate}/CPU-h delivered. Unused funds return to the treasury.', '${rate}/CPU-h entregada. Se devuelve el importe sin utilizar.', '${rate}/gelieferter CPU-h. Restguthaben wird erstattet.', '${rate}/CPU-h fournie. Le solde inutilisé est remboursé.', '${rate}/CPU-h air a solarachadh. Thèid airgead nach deach a chleachdadh a thilleadh.', '${rate}/CPU-h fornita. Il saldo inutilizzato viene rimborsato.', '${rate}/CPU-h entregue. O saldo não utilizado é devolvido.', '${rate} за CPU-ч работы. Неиспользованные средства возвращаются.', '${rate} per levererad CPU-h. Oanvända pengar återbetalas.'],
   ['{n} refundable', '{n} reembolsables', '{n} erstattbar', '{n} remboursables', '{n} ri thilleadh', '{n} rimborsabili', '{n} reembolsáveis', '{n} к возврату', '{n} återbetalas'],

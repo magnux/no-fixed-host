@@ -1,3 +1,4 @@
+import { recurringAssignment } from './news-markers.js';
 import { campaignDay, utcMinuteOfDay } from './calendar.js';
 // Original No Fixed Host broadcasts. The desk never draws investigative dice or sets world effects.
 const DAY = 1440;
@@ -56,7 +57,12 @@ function publish(state, log, storyId, [desk, headline, text]) {
   log(state, 'news.bulletin', text, { storyId, desk, headline });
 }
 
-function publishNetworkBrief(state, minute, log) {
+export function publishOpeningDispatch(state, log) {
+  log(state, 'news.bulletin', 'A toll reader spilled a case of transit tokens over the expressway. The road crew is paying drone couriers for every token they bring back before traffic clears.',
+    { storyId: 'tollTokens', desk: 'Transit desk', headline: 'Drone couriers wanted over the expressway', region: state.sites[0].region });
+}
+
+function publishNetworkBrief(state, minute, log, edition) {
   const completed = state.events.filter(event => event.hour * 60 + (event.minute || 0) > minute - 4 * DAY &&
     ['site.discovered', 'site.failed', 'research.completed', 'site.online', 'equipment.installed'].includes(event.kind));
   const hosts = state.sites || [];
@@ -66,7 +72,7 @@ function publishNetworkBrief(state, minute, log) {
   const text = completed.length ? completed.length + (completed.length === 1 ? ' change entered' : ' changes entered') +
     ' the operations log in four days. The latest entry reads “' + completed.at(-1).text + '” ' + footprint :
     'Four days of listening without a new site, equipment delivery, research result or reported loss. ' + footprint;
-  log(state, 'news.digest', text, { desk: 'Private network brief', headline: 'Network log · day ' + campaignDay(minute) });
+  log(state, 'news.digest', text, { desk: 'Private network brief', headline: 'Network log · day ' + campaignDay(minute), ...recurringAssignment(state, edition) });
 }
 
 export function updateNewsDesk(state, minute, log) {
@@ -82,7 +88,7 @@ export function updateNewsDesk(state, minute, log) {
   if (time === DAY / 2 && daysElapsed >= 5 && (daysElapsed - 5) % 4 === 0) {
     const edition = (daysElapsed - 5) / 4;
     if (edition < EDITIONS.length) publish(state, log, 'edition-' + (edition + 1), EDITIONS[edition]);
-    else publishNetworkBrief(state, minute, log);
+    else publishNetworkBrief(state, minute, log, edition - EDITIONS.length);
   }
   if (time === 15 * 60) {
     const covered = state.news.followups ?? [];

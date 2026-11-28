@@ -1,0 +1,34 @@
+.arcade-dock { min-width: 0; overflow: hidden; }
+.arcade-dock .card-header { display:flex; align-items:center; justify-content:space-between; gap:.6rem; }
+.arcade-dock-lamp { width:.46rem; height:.46rem; border-radius:50%; background:#9eb4b4; }
+.arcade-dock[data-arcade-state="playing"] .arcade-dock-lamp { background:#ffe19b; }
+.arcade-dock-body { display:grid; gap:.55rem; padding:.7rem .8rem; min-width:0; }
+.arcade-dock-body h3 { color:inherit; font-size:.95rem; line-height:1.15; margin:0; }
+.arcade-dock-body p { margin:0; }
+.arcade-dock-caption, .arcade-round-help { color:var(--quiet); font-size:.77rem; line-height:1.45; }
+.arcade-offers { display:grid; gap:.3rem; }
+.arcade-offers:empty { display:none; }
+.arcade-dock .arcade-offer { display:grid; gap:.16rem; text-align:left; width:100%; min-height:2.8rem; padding:.42rem .55rem;
+  border:1px solid var(--line); border-left:2px solid #f2c783; }
+.arcade-offer:has(.arcade-offer-preview) { grid-template-columns: minmax(2.6rem, 24%) minmax(0, 1fr); align-items:center; gap:.54rem; }
+.arcade-offer-preview { width:100%; height:2.2rem; object-fit:cover; border-radius:.16rem; }
+.arcade-offer-copy { display:grid; gap:.15rem; min-width:0; }
+.arcade-offer strong { font-size:.86rem; }
+.arcade-offer small, .arcade-dock-effect small { color:var(--quiet); font-size:.72rem; font-weight:400; line-height:1.3; }
+.arcade-offer:disabled { opacity:.7; border-left-color:var(--line); }
+.arcade-dock-result, .arcade-dock-effect { font-size:.8rem; line-height:1.4; }
+.arcade-dock-effect { display:grid; border-inline-start:2px solid #81cdb4; padding-inline-start:.5rem; }
+.arcade-round-head { display:flex; align-items:center; gap:.45rem; justify-content:space-between; }
+.arcade-dock .arcade-leave { min-height:1.7rem; font-size:.74rem; padding:.22rem .5rem; }
+.arcade-round-area { display:grid; gap:.45rem; min-width:0; }
+.arcade-round-stage { background:#0b141a; width:100%; overflow:hidden; border:1px solid #47606b; border-radius:.3rem; }
+.arcade-round-stage:focus-visible { outline:2px solid #9ae2ce; outline-offset:1px; }
+.arcade-round-stage canvas { display:block; width:100%; height:auto; }
+.arcade-round-controls { display:flex; flex-wrap:wrap; gap:.24rem; }
+.arcade-round-controls button { flex:1 1 auto; min-width:0; min-height:1.7rem; padding:.24rem .36rem; line-height:1.15; font-size:.74rem; touch-action:manipulation; }
+.arcade-round-controls .practice-primary { border-color:#69998e; }
+.arcade-round-controls [hidden], .arcade-round-hold[hidden], .arcade-round-hud:empty { display:none; }
+.arcade-round-hud { font:.72rem/1.32 var(--mono,monospace); color:inherit; overflow-wrap:anywhere; }
+.arcade-round-help summary { cursor:pointer; padding:.1rem 0; }
+.arcade-round-help p { margin-top:.3rem; }
+.arcade-round-hold { color:#f6cb88; font:.78rem var(--mono,monospace); }

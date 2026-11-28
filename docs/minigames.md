@@ -1,6 +1,20 @@
 # Minigames in the campaign
 
-Open **Campaign menu → About → Minigame tester** or enter from the title screen. All 14 games are playable here. You can go straight to the genre you want to try, retry a run, or leave early. Results belong to this playtest session. The campaign clock stays paused and campaign encounters and rewards are deferred until after player feedback.
+A fresh campaign opens with a local highway dispatch. Select its news marker on the world map, or find the same story in the Newswire. Choose **Play** to open the game in the lower-left dock. The campaign keeps its selected speed. Research, income and construction continue while you play. A discovery or another decision that needs your attention interrupts play.
+
+Seven games award campaign benefits. A dispatch permits one attempt. Accepting it starts a **three-game-day cooldown for that game** across all stories. Completing another game is possible during that cooldown. Timed effects begin when you win and expire on the campaign clock. Pausing the strategy clock is still the player’s choice. Skipping every dispatch preserves the ordinary strategy campaign.
+
+| Game | What a win earns |
+| --- | --- |
+| Toll Skimmer | Recover tokens from a four-lane aerial toll route. A successful 60-second flight pays $100–$2,000 according to performance. |
+| RAM Jam | 10% extra usable compute on awake, owned processors for six game hours. |
+| Neon Perimeter | 15% lower discovery risk from the Public and the Press for twelve game hours. Existing evidence stays on the record. |
+| Shadow Exchange | 15% lower Intelligence discovery risk for twelve game hours. Jump, slide and exchange fire as rival couriers cross the city. |
+| Escape Character | Recover up to 5% of the compute needed by one available, unstarted research topic, capped at six hours of eligible processing. Funding and fieldwork still have to be supplied. |
+| Clear Passage | 20% faster compute work and assembly on Far Reaches facility builds and refits for twelve game hours. |
+| Laser Constellation | Align drifting satellites using small WASD impulses. A win gives twelve game hours of 20% faster compute work and assembly on orbital and lunar builds and refits. |
+
+Open **Campaign menu → About → Minigame tester** or enter from the title screen to practice any of the 17 games. Tester runs pause the strategy clock and can be retried freely. Only a run accepted through campaign news can earn a reward.
 
 ## Soundtrack
 
@@ -21,6 +35,9 @@ Tick **Enable audio** in the tester to hear each game’s score. You can adjust 
 | Dead Drop Circuit | Last Tram to the Quay | Offbeat chords mark the ride, with a pickup sound when the parcel changes hands. |
 | Black Start | Flywheel in Three | A mechanical triple meter. Each breaker bank latches on its own pitch. |
 | Tell Them I’m Weather | The Quiet Carrier | A sparse 120 BPM accompaniment leaves space for the notes on the four weather channels. |
+| Shadow Exchange | Last Train, Platform Nine | A clipped chase theme with distinct jump, slide and fire cues. |
+| Toll Skimmer | Exact Change | Listen for separate accents on collection, climbing and contact with a mast. |
+| Laser Constellation | Three Stars in Parallel | A quiet orbital score leaves room to hear small impulses and satellites locking in place. |
 | RAM Jam | Little CRT Pasture | A pastoral waltz, a modem whistle and a little greeting for each new friend. |
 
 The [score collection](../src/arcade/audio/scores.js) contains the notes and action effects. The [player](../src/arcade/audio/player.js) schedules them on the Web Audio clock. The built game includes everything needed to play them.
@@ -48,7 +65,7 @@ The [score collection](../src/arcade/audio/scores.js) contains the notes and act
 
 Crosscheck, Witness and Clearing House were retired after the first playtest. A future character encounter could follow one recurring human ally through several calls. For example, the player might have time to keep a researcher on the line or warn their colleague at a second site. A later call could come from the person the player helped. This is an idea for the narrative backlog.
 
-## Proposed campaign encounters
+## Proposed encounters beyond the news arcade
 
 | Campaign moment | Game and player action | What changes in the campaign |
 | --- | --- | --- |

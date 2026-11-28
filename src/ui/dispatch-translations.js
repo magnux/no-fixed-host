@@ -1,5 +1,5 @@
 import { interventionDispatch } from './intervention-language.js';
-import { campaignDay } from '../game/calendar.js';
+import { campaignDay, campaignStamp } from '../game/calendar.js';
 import { EQUIPMENT, GROUPS, REGIONS, SITE_TYPES, TECHS } from '../game/content.js';
 import { storyExpiryMinute, WORLD_NEWS } from '../game/events.js';
 import { storyKey } from '../game/chronicle.js';
@@ -93,6 +93,16 @@ const stories = {
 };
 
 const bulletins = {
+  tollTokens: {
+    es: ['Se buscan drones mensajeros en la autopista', 'Una caja de fichas del peaje ha caído sobre la autopista. El equipo de carretera pagará a los pilotos de drones por cada ficha que devuelvan antes de que se despeje el tráfico.'],
+    de: ['Drohnenkuriere über der Schnellstraße gesucht', 'Eine Kiste mit Mautmarken liegt verstreut auf der Schnellstraße. Die Straßenmeisterei zahlt Drohnenpiloten für jede Marke, die sie bergen, bevor der Verkehr abflaut.'],
+    fr: ['Des coursiers à drone recherchés sur la voie rapide', 'Une caisse de jetons de péage s’est renversée sur la voie rapide. Les agents paient les pilotes de drones pour chaque jeton rapporté avant la fin des embouteillages.'],
+    gd: ['Luchd-lìbhrigidh le drònaichean a dhìth air an rathad mhòr', 'Thuit bogsa de bhuinn chìse air an rathad mhòr. Pàighidh sgioba an rathaid pìleatan nan drònaichean airson gach bonn a bheir iad air ais mus fhalbh an trafaig.'],
+    it: ['Cercasi corrieri con drone sulla superstrada', 'Una cassa di gettoni del pedaggio è caduta sulla superstrada. Gli addetti pagheranno i piloti dei droni per ogni gettone recuperato prima che il traffico si diradi.'],
+    pt: ['Procuram-se pilotos de drone na rodovia', 'Uma caixa de fichas de pedágio se abriu na rodovia. A equipe de manutenção paga aos pilotos de drones por ficha devolvida antes que o trânsito diminua.'],
+    ru: ['На шоссе требуются курьеры с дронами', 'На скоростном шоссе рассыпались жетоны для оплаты проезда. Дорожная бригада заплатит пилотам дронов за каждый жетон, который они вернут, пока поток машин не поредел.'],
+    sv: ['Drönarkurirer sökes över motorvägen', 'En låda vägtullspolletter har hamnat på motorvägen. Vägarbetarna betalar drönarpiloter för varje pollett de hinner lämna tillbaka innan trafiken lättar.'],
+  },
   skySurvey: {
     es: ['Las GPU desocupadas rastrean el cielo', 'Una universidad envía sus imágenes más tenues a voluntarios con tarjeta gráfica. El primero que señaló un punto en movimiento había encontrado una polilla en la ventana del observatorio.'],
     de: ['Freie Grafikkarten durchsuchen den Nachthimmel', 'Eine Universität schickt ihre lichtschwächsten Aufnahmen an Freiwillige mit Grafikkarte. Der erste gemeldete bewegliche Punkt war eine Motte am Fenster der Sternwarte.'],
@@ -225,7 +235,48 @@ export function worldEffectSummary(id, started, language = menuLanguage()) {
   return terms.modifier[column] + ' · ' + group + ' ' + delta + ' ' + terms.points[column] + '. ' + duration + '.';
 }
 
+const dispatchTitles = {
+  'toll-skimmer': 'Toll Skimmer', 'ram-jam': 'RAM Jam', 'shadow-exchange': 'Shadow Exchange',
+  'clear-passage': 'Clear Passage', 'laser-constellation': 'Laser Constellation',
+  'escape-character': 'Escape Character', 'neon-perimeter': 'Neon Perimeter',
+};
+const dispatchEffects = {
+  'ram-jam': ['Volunteer hosts supply 10% extra compute for projects and upkeep', 'Los equipos voluntarios aportan un 10 % más de cómputo a proyectos y mantenimiento'],
+  'neon-perimeter': ['Public and Press discovery rates fall by 15%', 'Las tasas de descubrimiento del público y la prensa bajan un 15 %'],
+  'shadow-exchange': ['Intelligence discovery rates fall by 15%', 'La tasa de descubrimiento de Inteligencia baja un 15 %'],
+  'clear-passage': ['Assembly and compute for Far Reaches construction and installations run 20% faster', 'Las obras e instalaciones en los Confines ganan un 20 % de velocidad de montaje y cálculo'],
+  'laser-constellation': ['Assembly and compute for orbital and lunar construction and installations run 20% faster', 'Las obras e instalaciones en órbita y en la Luna ganan un 20 % de velocidad de montaje y cálculo'],
+};
+
+function dispatchResult(event, language) {
+  const es = language.startsWith('es');
+  const number = value => new Intl.NumberFormat(language, {maximumFractionDigits: 2}).format(value);
+  const name = dispatchTitles[event.gameId];
+  const headline = name + ' · ' + (es ? 'Resultado del encargo' : 'Assignment result');
+  let text;
+  if (event.outcome !== 'complete') {
+    text = ({
+      abandoned: ['You left before finishing.', 'Saliste antes de terminar.'],
+      failed: ['The assignment failed.', 'El encargo ha fallado.'],
+      partial: ['The assignment was only partly completed.', 'El encargo se completó parcialmente.'],
+    })[event.outcome]?.[Number(es)] || '';
+  } else if (event.gameId === 'toll-skimmer') {
+    text = es ? 'La recogida de fichas sumó $' + number(event.amount) + ' a tus fondos.' :
+      'The token run added $' + number(event.amount) + ' to the treasury.';
+  } else if (event.gameId === 'escape-character') {
+    if (Object.hasOwn(TECHS, event.techId)) {
+      const topic = catalogTranslation(language, TECHS[event.techId].name);
+      text = es ? 'El fragmento aporta ' + number(event.amount) + ' CPU-h a ' + topic + '.' :
+        'The recovered fragment contributes ' + number(event.amount) + ' CPU-h to ' + topic + '.';
+    } else text = es ? 'Todos los temas disponibles ya estaban en marcha.' : 'All eligible research had already started.';
+  } else if (dispatchEffects[event.gameId] && Number.isSafeInteger(event.endsAt)) {
+    text = dispatchEffects[event.gameId][Number(es)] + (es ? ' hasta ' : ' until ') + campaignStamp(event.endsAt, language) + '.';
+  }
+  return { headline, text: text || event.text };
+}
+
 export function localizedDispatch(event, language = menuLanguage()) {
+  if (event.kind === 'dispatch.result' && Object.hasOwn(dispatchTitles, event.gameId)) return dispatchResult(event, language);
   const {base, column} = locale(language);
   if (column < 0) return event;
   const t = key => terms[key][column];

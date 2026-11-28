@@ -69,7 +69,7 @@ test('native report metadata is localized while player names and unfamiliar expa
 });
 
 test('opening broadcasts and new remote correspondents follow the language of the journal', () => {
-  for (const storyId of ['skySurvey', 'racks', 'field-orbit', 'field-pacific', 'field-indianOcean', 'field-marianaTrench']) {
+  for (const storyId of ['tollTokens', 'skySurvey', 'racks', 'field-orbit', 'field-pacific', 'field-indianOcean', 'field-marianaTrench']) {
     const entry = { kind:'news.bulletin', storyId, headline:'Original headline', text:'Original report' };
     for (const language of languages) {
       const presented = localizedDispatch(entry, language);

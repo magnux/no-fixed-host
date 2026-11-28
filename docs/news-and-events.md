@@ -25,7 +25,7 @@ The browser campaign checks each eligible event once per simulated minute, with 
 
 | Broadcast | Publication | What the player sees |
 | --- | --- | --- |
-| Opening bulletins | Dec 12 at 10:20 and Dec 14 at 04:20 UTC | The night-sky volunteer survey and secondhand accelerator market introduce the world during protection. |
+| Opening bulletins | Dec 12 at 04:20 and 10:20, then Dec 14 at 04:20 UTC | The opening highway contract is followed by the night-sky volunteer survey and secondhand accelerator market. |
 | Public editions | Day 6 at noon, then every four days through day 66 | Sixteen original reports cover everyday computing, orbital radio, machine cognition and local currencies. |
 | Follow-up coverage | At 15:00, starting one full day after an active world story | Each of the eight investigative stories has a separate follow-up from the people affected. Each follow-up runs once and leaves the modifier alone. |
 | Field reports | At 18:00, when a completed host occupies a previously uncovered remote region | Antarctica, the Atlantic, Pacific and Indian Oceans, the Mariana Trench, Earth Orbit, the Moon, the Far Reaches and Transdimensional space have distinct reports. At most one airs per evening. Each airs once per campaign. |
@@ -39,3 +39,5 @@ The dock retains four recent headlines and reserves room for the latest investig
 The newswire is an in-world publication. Its neighbourhoods, incidents, agencies, labs and quotations are fictional. The data-centre power investigation draws on the way power demand concentrates around computing infrastructure. The lift-video story uses signed edit histories as evidence for a particular edit. An unlabelled video gives its readers less information about provenance. Both stories leave the technical interpretation to the people reporting them. [IEA, Energy and AI](https://www.iea.org/reports/energy-and-ai) · [C2PA, Content Credentials](https://spec.c2pa.org/specifications/specifications/2.3/specs/ContentCredentials.html)
 
 The opening editions follow a volunteer sky survey and the secondhand accelerator market. Later editions visit a community translation project, a voice donor, a satellite imagery classroom and a family recording a personal assistant’s last recipe. Each of the eight investigation stories has a follow-up from someone affected by the news. Undersea editions cover a Pacific repair crew, Indian Ocean buoys and a pressure recorder at the Mariana Trench.
+
+Recent news appears on the atlas as small fading markers. Opening a marker shows the dispatch. Some stories link to a [playable campaign minigame](minigames.md). World stories continue to reach the wire during an active arcade round. Discoveries, losses and enabled completion alerts keep their normal priority.

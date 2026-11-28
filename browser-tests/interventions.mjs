@@ -62,7 +62,7 @@ test('the investigation desk quotes independent cooldowns and retains a reviewed
   assert.ok(await page.locator('#study-case').isDisabled());
   assert.ok(await campaign.isDisabled());
   await page.locator('#view [data-id="activity"]').click();
-  await page.getByRole('button', { name: 'Estudio científico encargado' }).waitFor();
+  await page.locator('.chronicle-console').getByRole('button', { name: 'Estudio científico encargado' }).waitFor();
 });
 
 test('fast-forward holds an unfiled tip at the discovery minute through reload and resolution', async t => {
