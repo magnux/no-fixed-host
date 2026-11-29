@@ -205,6 +205,12 @@
   background: #79ccff; border: 1px solid #dcf1ff; border-radius: 1px;
   box-shadow: 0 0 0 1px #132c42, 0 0 5px #74beff80;
 }
+#world-atlas .atlas-arcade-pin { width:24px; height:24px; }
+.atlas-arcade-pin::before { position:absolute; width:14px; height:14px; background:#203f57; border-color:#8ed3ff; }
+.atlas-arcade-marks { position:relative; display:grid; place-items:center; color:#e4f6ff; pointer-events:none; }
+.atlas-arcade-marks .icon { width:12px; height:12px; stroke-width:2; }
+.atlas-arcade-marks .arcade-rank { position:absolute; left:calc(100% + 1px); top:-3px; width:7px; height:13px;
+  color:#bce6ff; stroke-width:2.7; filter:drop-shadow(0 1px 1px #0b1f2a) drop-shadow(0 0 1px #0b1f2a); }
 .atlas-arcade-pin:is(:hover,:focus-visible)::before { outline: 1px solid #d4ecff; outline-offset: 2px; }
 .atlas-arcade-pin i {
   position: absolute; pointer-events: none; z-index: -1; left: 50%; top: 50%;

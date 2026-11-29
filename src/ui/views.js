@@ -164,23 +164,12 @@ export function objectivePanel(s) {
     id = next || 'research';
     cta = 'Explore research';
   }
-  return (
-    '<div class="objective-label">' +
-    icon('target') +
-    hudText('Current objective') + '</div><h2>' +
-    esc(hudText(title)) +
-    '</h2><p>' +
-    esc(hudText(desc)) +
-    '</p>' +
-    (action
-      ? btn(
-          esc(hudText(cta)) + icon('arrow'),
-          action,
-          'data-id="' + id + '"',
-          'objective-link',
-        )
-      : '')
-  );
+  const actionLabel = cta && esc(hudText(cta));
+  const shortcut = action ? btn(icon('arrow'), action,
+    `data-id="${id}" aria-label="${actionLabel}" title="${actionLabel}"`, 'objective-link') : '';
+  return `<div class="objective-lead"><div>
+    <div class="objective-label">${icon('target')}${esc(hudText('Current objective'))}</div>
+    <h2>${esc(hudText(title))}</h2></div>${shortcut}</div><p>${esc(hudText(desc))}</p>`;
 }
 export function suspicionPanel({ level, cause, rows, insight }) {
   const actions = btn(interventionText('Interventions', menuLanguage()), 'tab', 'data-id="interventions"', 'text-button');

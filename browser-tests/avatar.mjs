@@ -138,18 +138,29 @@ test('the embodied avatar shows each research part and progresses to its victory
   assert.match(await guide.innerText(), /Next form[\s\S]*Ascendant · Apotheosis/);
   assert.match(await guide.innerText(), /Voice waveform[\s\S]*Voice Synthesis/);
   assert.equal(await guide.locator('li[data-unlocked="true"]').count(), 6);
+  const part = guide.getByRole('button', {name: /Show on portrait · Fusion core/});
+  await part.press('Enter');
+  assert.equal(await part.getAttribute('aria-pressed'), 'true');
+  assert.equal(await portrait.locator('.avatar-stage').getAttribute('data-inspect'), 'core');
+  assert.equal(await portrait.locator('.avatar-inspection').innerText(), 'Fusion core');
+  assert.match(await portrait.locator('.avatar-core').evaluate(el => getComputedStyle(el).filter), /drop-shadow/);
+  await part.press('Space');
+  assert.equal(await part.getAttribute('aria-pressed'), 'false');
+  await part.press('Enter');
   await portrait.getByRole('button', {name: /Avatar development/}).click();
   assert.equal(await guide.isVisible(), false);
+  assert.equal(await portrait.locator('.avatar-stage').getAttribute('data-inspect'), null);
   state.completed.push('apotheosis');
   state.freePlay = true;
   await page.evaluate(([key, save]) => localStorage.setItem(key, save), [CAMPAIGN_STORAGE_KEY, encodeCampaign(state)]);
   await page.reload();
   await page.locator('#ai-avatar[data-form="ascendant"]').waitFor();
   assert.ok(await portrait.locator('.avatar-corona').isVisible());
+  assert.equal(await portrait.getByRole('meter', {name:'Current form'}).getAttribute('aria-valuenow'), '6');
   for (const [width, height] of [[375, 768], [1280, 720], [1366, 768], [2560, 1080]]) {
     await page.setViewportSize({width, height});
     const stage = await portrait.locator('.avatar-stage').boundingBox();
-    for (const selector of ['.avatar-body', '.avatar-core', '.avatar-corona', '.avatar-fins', '.avatar-voice', '.avatar-optics']) {
+    for (const selector of ['.avatar-body', '.avatar-core', '.avatar-corona', '.avatar-fins', '.avatar-voice', '.avatar-optics', '.avatar-antennas', '.avatar-spacetime']) {
       const box = await portrait.locator(selector).boundingBox();
       assert.ok(box.x >= stage.x && box.x + box.width <= stage.x + stage.width &&
         box.y >= stage.y - 1 && box.y + box.height <= stage.y + stage.height + 1, selector + ' at ' + width);
@@ -188,4 +199,22 @@ test('the avatar names its unlocked form, parts and source research in the selec
   assert.match(await parts.innerText(), /Antenas de enlace/);
   assert.match(await parts.locator('[data-unlocked="true"]').innerText(), /[Rr]ed/);
   assert.match(await portrait.locator('.avatar-stage').getAttribute('aria-label'), /Presencia.*Antenas de enlace/);
+});
+
+
+test('the larger opening portrait leaves the objective and arcade offer in view at desktop sizes', async t => {
+  const page = await openCampaign(t, createGame(0));
+  for (const [width,height,minStage] of [[1280,720,135],[1366,768,150],[2560,1080,220]]) {
+    await page.setViewportSize({width, height});
+    const [stage,objective,offer,dock] = await Promise.all(['.avatar-stage','#objective','.arcade-offer','.command-dock']
+      .map(selector => page.locator(selector).first().boundingBox()));
+    assert.ok(stage.height >= minStage, 'portrait height at ' + width);
+    assert.ok(objective.height < 110, 'opening objective height at ' + width);
+    assert.ok(offer.y + offer.height <= dock.y + dock.height + 1, 'opening invitation visible at ' + width);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight));
+  }
+  const panel = page.locator('#objective');
+  assert.match(await panel.getByRole('heading').innerText(), /Build a second host/);
+  await panel.getByRole('button', {name:'Plan a relay'}).press('Enter');
+  await page.locator('.facility-console').waitFor();
 });

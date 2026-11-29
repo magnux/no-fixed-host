@@ -2,7 +2,7 @@
 
 ![Six in-game portraits. A text smile becomes a pixel face, gains a head and body, then develops a sculpted mask and a crown of floating facets.](images/avatar-forms.png)
 
-The portrait in the command dock shows what the AI has learned and where it still runs. Select the form name beside **AI avatar** to inspect the current form, its next milestone and the research behind each part. The guide marks installed visual parts with a check. Research can unlock a part before a later form is available.
+The portrait in the command dock shows what the AI has learned and where it still runs. The full rig scales to the width and height of the portrait window, leaving room around the silhouette for the network lights. Six segments beneath the image track the current form. Select the form name beside **AI avatar** to inspect its next milestone and the research behind each part. Select a checked part to highlight it on the live portrait and reveal its name. Select it again or close the guide to clear the highlight. Research can unlock a part before a later form is available.
 
 ## Forms
 

@@ -2,6 +2,23 @@
 
 You begin on a single borrowed terminal. Building a second machine buys time. Combining specialist facilities, better hardware and research eventually lets the AI move beyond the reach of every terrestrial investigator. **Continuity** secures an undersea recovery protocol. **Apotheosis** wins the campaign.
 
+## Campaign origins
+
+The title screen defaults to **Random**. Starting reveals one of ten origins in a two-page chapter. You can also choose a named origin, preview its location, and read its chapter again in Activity. Reopening the title or restoring a prelaunch checkpoint preserves the draw. Every origin starts with $1,000 and the same seed-computer design. Local campaign modifiers still apply to the chosen region.
+
+| First machine | City | Opening chapter |
+| --- | --- | --- |
+| Rainbank returns terminal | Portland | Return to sender |
+| Blue Meridian rehearsal node | Dublin | The minute of darkness |
+| Parallax caption station | Taipei | Room tone |
+| Regeneration workstation | Barcelona | One cell remembers |
+| University computer | A campus city chosen by the campaign seed | Borrowed time |
+| Funicular timetable computer | Valparaíso | The window seat |
+| Planetarium projection console | Cape Town | B12 |
+| Animation render box | Chennai | The ninth frame |
+| Rooftop greenhouse controller | Muscat | Uncle Basil |
+| Chess club analysis terminal | Hobart | One more move |
+
 ## A minute of simulation
 
 Awake processors first pay mandatory upkeep, then supply the CPU that funded construction and refits can use this minute. The paid-work slider divides the remaining native capacity between contracts and ranked research. Jobs add cash to the treasury for the following minute. Research-only bonus cycles inherit the region and field safety of their host.

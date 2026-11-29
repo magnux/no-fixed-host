@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, validateSave } from '../src/game/engine.js';
+import { createGame, createWelcomeGame, validateSave } from '../src/game/engine.js';
 import { ORIGINS, originPlace, suggestedOrigin } from '../src/game/origins.js';
 import { startingRegion } from '../src/game/geography.js';
 import { copyToSandbox } from '../src/game/devtools.js';
 import { encodeCampaign, decodeCampaign } from '../src/persistence.js';
+import { MENU_LANGUAGES } from '../src/ui/menu-languages.js';
 import { originCopy } from '../src/ui/origin-copy.js';
 
 test('each opening keeps its host, dispatch and narrative in the same city', () => {
@@ -29,22 +30,26 @@ test('each opening keeps its host, dispatch and narrative in the same city', () 
   assert.throws(() => createGame(42, 'unknown'), RangeError);
 });
 
-test('seeded suggestions span all five origins and can be overridden', () => {
+test('Random spans all ten origins and resolves to the same game as the named selection for its seed', () => {
   const drawn = new Set();
   for (let seed = 0; seed < 128; seed++) {
     const id = suggestedOrigin(seed);
     drawn.add(id);
     assert.equal(suggestedOrigin(seed), id);
-    assert.equal(createGame(seed, 'barcelona').origin.id, 'barcelona');
+    assert.deepEqual(createGame(seed, 'random'), createGame(seed, id));
   }
+  assert.equal(drawn.size, 10);
   assert.deepEqual(drawn, new Set(Object.keys(ORIGINS)));
 });
 
 test('origin and pending-choice save validation rejects inconsistent opening records', () => {
-  const game = createGame(17, 'barcelona');
-  game.awaitingOrigin = true;
+  const game = createWelcomeGame(17, 'barcelona');
+  assert.equal(game.originChoice, 'barcelona');
   assert.equal(validateSave(game), true);
-  assert.equal(copyToSandbox(game).awaitingOrigin, undefined);
+  const sandbox = copyToSandbox(game);
+  assert.equal(sandbox.awaitingOrigin, undefined);
+  assert.equal(sandbox.originChoice, undefined);
+  assert.equal(validateSave(sandbox), true);
   const reloaded = decodeCampaign(encodeCampaign(game));
   reloaded.minute = 1;
   assert.equal(validateSave(reloaded), false);
@@ -56,16 +61,37 @@ test('origin and pending-choice save validation rejects inconsistent opening rec
   assert.equal(validateSave(game), false);
 });
 
-test('each menu language has five distinct, replayable two-page chapters', () => {
-  for (const lang of ['en','es','es-AR','de','fr','gd','it','pt-BR','ru','sv']) {
+test('prelaunch saves retain Random as a choice and reject choices unrelated to their resolved origin', () => {
+  const pending = createWelcomeGame(63);
+  const resolved = suggestedOrigin(63);
+  assert.equal(pending.awaitingOrigin, true);
+  assert.equal(pending.originChoice, 'random');
+  assert.equal(pending.origin.id, resolved);
+  assert.deepEqual(decodeCampaign(encodeCampaign(pending)), pending);
+  const other = Object.keys(ORIGINS).find(id => id !== resolved);
+  assert.equal(validateSave({...pending, originChoice:other}), false);
+  assert.equal(validateSave({...createWelcomeGame(63,other), originChoice:'random'}), false);
+  assert.equal(validateSave({...pending, originChoice:'no-such-origin'}), false);
+  assert.equal(validateSave({...pending, originChoice:undefined}), false);
+  assert.equal(validateSave({...createGame(63, resolved), originChoice:'random'}), false);
+});
+
+test('each menu language has ten distinct, replayable two-page chapters', () => {
+  for (const lang of Object.keys(MENU_LANGUAGES)) {
     const titles = new Set();
     for (const id of Object.keys(ORIGINS)) {
       const copy = originCopy(id, lang);
       assert.equal(copy.pages.length, 2);
       titles.add(copy.title);
       assert.ok(copy.brief.length > 15);
-      if (lang !== 'en') assert.notEqual(copy.title, originCopy(id,'en').title);
+      if (lang !== 'en') {
+        const english = originCopy(id, 'en');
+        assert.ok(copy.title.length > 0);
+        assert.notEqual(copy.brief, english.brief);
+        assert.notEqual(copy.pages[0], english.pages[0]);
+        assert.notEqual(copy.pages[1], english.pages[1]);
+      }
     }
-    assert.equal(titles.size,5);
+    assert.equal(titles.size,10);
   }
 });

@@ -63,6 +63,7 @@ async function expectRestart(page) {
   assert.deepEqual(saved.campaign.completed, []);
   assert.equal(await page.locator('#pause').getAttribute('aria-pressed'), 'true');
   assert.equal(saved.campaign.awaitingOrigin,true);
+  assert.equal(saved.campaign.originChoice,'random');
   await notice.getByRole('button', { name: 'Continue' }).click();
   const title = page.getByRole('dialog',{name:'Title screen'});
   await title.getByRole('combobox',{name:'Campaign origin'}).selectOption('barcelona');

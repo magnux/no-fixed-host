@@ -1,6 +1,6 @@
 import { localizedDispatch } from './ui/dispatch-translations.js';
 import { campaignDate, campaignDay, dateLabel, timeLabel as utcLabel, utcMinuteOfDay } from './game/calendar.js';
-import { advanceMinutes, campaignMinutes, command, createGame, hasGrace, overview } from './game/engine.js';
+import { advanceMinutes, campaignMinutes, command, createGame, createWelcomeGame, hasGrace, overview } from './game/engine.js';
 import {
   CAMPAIGN_STORAGE_KEY,
   decodeCampaign,
@@ -40,7 +40,7 @@ import {
   suspicionPanel,
 } from './ui/views.js';
 
-import { suggestedOrigin } from './game/origins.js';
+import { RANDOM_ORIGIN } from './game/origins.js';
 import { mountOriginPicker } from './ui/origin-picker.js';
 
 const element = (id) => document.getElementById(id);
@@ -53,15 +53,10 @@ const tabs = {
   knowledge: 'Knowledge',
 };
 const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
-function welcomeCampaign(seed = newSeed(), originId = suggestedOrigin(seed)) {
-  const game = createGame(seed, originId);
-  game.awaitingOrigin = true;
-  return game;
-}
 let resetSeed;
 let startupError;
 const savedCampaign = loadCampaign(error => { startupError = error; });
-let state = savedCampaign ?? welcomeCampaign();
+let state = savedCampaign ?? createWelcomeGame(newSeed());
 let tab = 'overview';
 let region = 'europe';
 let selectedSite = null;
@@ -593,7 +588,7 @@ function requestNewCampaign() {
   if (state.interventions.tip) return;
   resetSeed = newSeed();
   const picker = element('reset-origin');
-  mountOriginPicker(picker, resetSeed, suggestedOrigin(resetSeed), menuLanguage());
+  mountOriginPicker(picker, resetSeed, RANDOM_ORIGIN, menuLanguage());
   element('reset-dialog').showModal();
 }
 function restoreCampaign(restored) {
@@ -618,7 +613,7 @@ function showVersionNotice(error) {
 }
 
 function restartUnsupported(error) {
-  restoreCampaign(welcomeCampaign());
+  restoreCampaign(createWelcomeGame(newSeed()));
   const dialog = element('version-dialog');
   dialog.addEventListener('close', () => {
     if (state.awaitingOrigin) shell.showWelcome();
@@ -842,7 +837,7 @@ shell = initShell({
   welcome: state.awaitingOrigin ? { incompatible: startupError instanceof UnsupportedCampaignError } : null,
   onChooseOrigin: originId => {
     if (state.awaitingOrigin) {
-      state = welcomeCampaign(state.regionSeed, originId);
+      state = createWelcomeGame(state.regionSeed, originId);
       persist();
     }
   },

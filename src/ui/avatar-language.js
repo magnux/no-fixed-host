@@ -9,6 +9,7 @@ const rows = [
   ['Simulacrum', 'Simulacro', 'Simulakrum', 'Simulacre', 'Ìomhaigh bheò', 'Simulacro', 'Simulacro', 'Симулякр', 'Simulakrum'],
   ['Ascendant', 'Ascendente', 'Aufgestiegen', 'Ascendant', 'Dìreadh', 'Asceso', 'Ascendente', 'Вознесение', 'Uppstigen'],
   ['Avatar development', 'Evolución del avatar', 'Avatarentwicklung', 'Évolution de l’avatar', 'Fàs an avatar', 'Evoluzione dell’avatar', 'Evolução do avatar', 'Развитие аватара', 'Avatarens utveckling'],
+  ['Show on portrait', 'Mostrar en el retrato', 'Im Porträt hervorheben', 'Montrer sur le portrait', 'Seall air an dealbh', 'Mostra sul ritratto', 'Destacar no retrato', 'Выделить на портрете', 'Visa i porträttet'],
   ['Current form', 'Forma actual', 'Aktuelle Form', 'Forme actuelle', 'Cruth làithreach', 'Forma attuale', 'Forma atual', 'Текущая форма', 'Aktuell form'],
   ['Next form', 'Siguiente forma', 'Nächste Form', 'Forme suivante', 'An ath chruth', 'Prossima forma', 'Próxima forma', 'Следующая форма', 'Nästa form'],
   ['Research and parts', 'Investigación y piezas', 'Forschung und Bauteile', 'Recherches et pièces', 'Rannsachadh agus pàirtean', 'Ricerche e componenti', 'Pesquisas e peças', 'Исследования и детали', 'Forskning och delar'],

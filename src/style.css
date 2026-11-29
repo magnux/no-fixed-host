@@ -544,48 +544,55 @@ h1 {
   background: #60727b;
 }
 .objective {
-  position: relative;
-  padding: 0.95rem 1rem 0.78rem;
-  background: linear-gradient(125deg, #213a35, #162923);
+  padding: .55rem .72rem .58rem;
   border-color: #355b4b;
+  border-inline-start: 3px solid #82cba8;
+  background: linear-gradient(105deg, #1d332e, #162621);
 }
-.objective::before {
-  content: '';
-  position: absolute;
-  width: 3px;
-  background: #8de4b9;
-  left: 0;
-  top: 1.24rem;
-  bottom: 1.24rem;
-  border-radius: 3px;
-}
-.objective-label {
-  color: var(--mint);
+.objective-lead {
   display: flex;
   align-items: center;
-  gap: 0.48rem;
+  justify-content: space-between;
+  gap: .4rem;
 }
+.objective-label {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  color: var(--mint);
+  font-size: .65rem;
+  line-height: 1.1;
+}
+.objective-label .icon { width: .86rem; height: .86rem; }
 .objective h2 {
-  margin: 0.68rem 0 0.36rem;
-  font-size: 1.32rem;
-  line-height: 1.15;
+  margin: .25rem 0 0;
+  font-size: 1.04rem;
+  line-height: 1.14;
 }
-.objective p,
+.objective p {
+  margin: .32rem 0 0;
+  color: #b6c8c1;
+  font-size: .81rem;
+  line-height: 1.31;
+}
 .option p {
   color: #afc1bd;
-  font-size: 0.88rem;
+  font-size: .88rem;
   line-height: 1.48;
 }
 .objective-link {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2rem;
+  min-height: 2rem;
+  padding: 0;
+  border: 1px solid #466a59;
+  border-radius: .35rem;
   color: var(--mint);
-  background: transparent;
-  padding: 0.35rem 0;
-  border: 0;
-  margin-top: 0.55rem;
+  background: #192d25;
 }
-.objective-link:hover {
-  background: transparent !important;
-}
+.objective-link:hover { background: #284335; }
 .tag {
   font: 0.69rem/1 var(--mono);
   border-radius: 0.24rem;
@@ -980,10 +987,6 @@ select {
   .command-dock { overflow-y: auto; scrollbar-width: thin; overscroll-behavior: contain; }
   .command-dock > section { flex: none; }
   .command-dock .card-header { gap: 0.4rem; padding-inline: 0.8rem; }
-  .objective { padding: 0.75rem 0.85rem 0.58rem; }
-  .objective h2 { font-size: 1.14rem; margin: 0.38rem 0 0.3rem; }
-  .objective p { line-height: 1.35; }
-  .objective-link { margin-top: 0.24rem; }
   .dock-events { overflow: auto; scrollbar-width: thin; overscroll-behavior: contain; }
   #newswire { max-height: 32%; flex: 0 1 auto; }
   #recent-activity { flex: 1; min-height: 4rem; }

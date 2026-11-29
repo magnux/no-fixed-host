@@ -4,6 +4,7 @@ import { minigames } from '../arcade/catalog.js';
 import { dispatchQuote } from '../game/dispatches.js';
 import { placeById } from '../game/places.js';
 import { arcadeRole } from '../game/arcade-roles.js';
+import { categoryIcon, rankGlyph, rankLabel } from './arcade-badges.js';
 import { datelineText } from './news-copy.js';
 import { localizedDispatch } from './dispatch-translations.js';
 import { catalogLabel, menuLanguage, translate } from './localization.js';
@@ -258,13 +259,13 @@ function separateRegionPins(view) {
   for (const pin of arcade) {
     const [cx, cy] = position(pin);
     let dx = 0, dy = 0;
-    if (!clear(cx,cy,occupied,21) || cx < 10 || cy < 10 || cx > width-10 || cy > height-10) {
-      outer: for (const radius of [22, 32, 44, 58, 76]) {
+    if (!clear(cx,cy,occupied,25) || cx < 13 || cy < 13 || cx > width-13 || cy > height-13) {
+      outer: for (const radius of [26, 36, 48, 62, 78]) {
         for (let i = 0; i < 12; i++) {
           const x = Math.round(radius * Math.cos(i * Math.PI / 6));
           const y = Math.round(radius * Math.sin(i * Math.PI / 6));
-          if (cx+x < 10 || cx+x > width-10 || cy+y < 10 || cy+y > height-10) continue;
-          if (clear(cx+x,cy+y,occupied,21)) { dx=x; dy=y; break outer; }
+          if (cx+x < 13 || cx+x > width-13 || cy+y < 13 || cy+y > height-13) continue;
+          if (clear(cx+x,cy+y,occupied,25)) { dx=x; dy=y; break outer; }
         }
       }
     }
@@ -302,9 +303,15 @@ function syncArcade(view, state) {
       pin.dataset.placeId = place.id;
       pin.dataset.expires = offer.expiresAt;
       pin.dataset.headline = gameNames.get(offer.gameId);
-      pin.dataset.detail = datelineText(offer,view.language) + ' · ' + arcadeRole(offer.gameId,view.language).reward;
+      const role = arcadeRole(offer.gameId, view.language, offer.rank);
+      pin.dataset.rank = offer.rank;
+      pin.dataset.rewardCategory = role.category;
+      pin.dataset.detail = [role.categoryLabel, rankLabel(offer.rank, view.language), role.reward, datelineText(offer, view.language)].join(' · ');
       pin.setAttribute('aria-label', (view.language.startsWith('es') ? 'Jugar a ' : 'Play ') + pin.dataset.headline + ' · ' + pin.dataset.detail);
-      pin.append(document.createElement('i'));
+      const marks = document.createElement('span');
+      marks.className = 'atlas-arcade-marks';
+      marks.innerHTML = categoryIcon(role.category) + rankGlyph(offer.rank);
+      pin.append(document.createElement('i'), marks);
       attachHint(view,pin);
       positionSignal(view,pin,place);
       view.arcadePins.set(offer.eventId,pin);

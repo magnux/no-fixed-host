@@ -92,7 +92,9 @@ export function issueAttention(state, ids, event = null, thin = false) {
   if (!c) return;
   const eventId = d.nextId++;
   const place = offerLocation(state, c.target, c.seed);
-  const offer = { eventId, gameId:c.gameId, seed:c.seed, issuedAt:minute, expiresAt:minute + 3 * DAY,
+  // A separate keyed draw cannot influence the chosen game, location or simulation RNG.
+  const rank = 1 + geographyRoll(state.regionSeed, 'arcade-rank/' + eventId) % 3;
+  const offer = { eventId, rank, gameId:c.gameId, seed:c.seed, issuedAt:minute, expiresAt:minute + 3 * DAY,
     ...c.target, region:place.region, placeId:place.id };
   // Keep one eligible offer per pair, including offers triggered by building.
   // The unissued slot stays in rotation so a missed offer does not immediately

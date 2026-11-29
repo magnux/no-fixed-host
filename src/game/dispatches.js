@@ -1,6 +1,6 @@
 // Only campaign opportunities can change the simulation. Tester rounds have no commands.
 import { placeById } from './places.js';
-import { ARCADE_ROLES } from './arcade-roles.js';
+import { ARCADE_ROLES, rewardScore } from './arcade-roles.js';
 import { attentionTargetAlive } from './attention.js';
 import { REGIONS, TECHS } from './content.js';
 import { eligibleCpu, newResearchProject, researchProjects, trackResearch } from './research-tasks.js';
@@ -14,6 +14,7 @@ const now = state => state.hour * 60 + state.minute;
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const integer = n => Number.isSafeInteger(n) && n >= 0;
 const positive = n => integer(n) && n > 0;
+const validRank = n => Number.isInteger(n) && n >= 1 && n <= 3;
 const validScore = n => Number.isFinite(n) && n >= 0 && n <= 1;
 const ordinaryGame = id => Object.hasOwn(ARCADE_ROLES,id) && id !== 'hot-swap';
 
@@ -58,7 +59,7 @@ function unstartedTopics(state, economy, projects) {
     TECHS[id].work > 0 && TECHS[id].requires.every(req => state.completed.includes(req)) && eligibleCpu(economy,TECHS[id]) > 0);
 }
 
-function creditProject(state, result, getEconomy, bankAllowed) {
+function creditProject(state, result, earned, getEconomy, bankAllowed) {
   const economy = getEconomy(state);
   const projects = researchProjects(state);
   const proof = result.gameId === 'proof-of-pattern';
@@ -71,9 +72,10 @@ function creditProject(state, result, getEconomy, bankAllowed) {
     // fragment waiting for an unlock chooses from the newly eligible set.
     if (result.techId) id = candidates.includes(result.techId) ? result.techId : null;
     else id = candidates.length ? candidates[result.seed % candidates.length] : null;
-    if (!id && bankAllowed) {
+    if (!id && bankAllowed && earned > 0) {
       const previous = state.dispatch.fragment;
-      if (!previous || previous.score < result.score) state.dispatch.fragment = { seed:result.seed, score:result.score };
+      if (!previous || previous.score < earned) state.dispatch.fragment = { seed:result.seed, score:earned };
+      else result.keptFragment = true;
       result.banked = true;
     }
   }
@@ -82,7 +84,7 @@ function creditProject(state, result, getEconomy, bankAllowed) {
   if (!tech || !eligibleCpu(economy,tech)) return;
   const remaining = tech.work - (project?.work || 0);
   const maximum = Math.min(tech.work * role.researchShare, eligibleCpu(economy,tech) * role.productionHours);
-  const units = Math.min(Math.floor(remaining * WORK_UNITS + 1e-8), Math.floor(maximum * result.score * WORK_UNITS + 1e-8));
+  const units = Math.min(Math.floor(remaining * WORK_UNITS + 1e-8), Math.floor(maximum * earned * WORK_UNITS + 1e-8));
   if (!units) return;
   if (!project) {
     project = newResearchProject(id);
@@ -96,7 +98,7 @@ function creditProject(state, result, getEconomy, bankAllowed) {
 export function redeemAttentionFragment(state, getEconomy, log) {
   if (!state.dispatch.fragment) return;
   const claim = { ...state.dispatch.fragment, gameId:'escape-character' };
-  creditProject(state,claim,getEconomy,false);
+  creditProject(state,claim,claim.score,getEconomy,false);
   if (claim.amount) {
     state.dispatch.fragment = null;
     log(state,'research.fragment','A banked archive fragment supplied ' + claim.amount.toFixed(2) + ' CPU-h to ' + TECHS[claim.techId].name + '.',{techId:claim.techId,amount:claim.amount});
@@ -116,19 +118,20 @@ export function endDispatch(state, { eventId, outcome, performance }, getEconomy
   if (!run || run.eventId !== eventId || !outcomes.has(outcome) || !validScore(performance)) throw new Error('Invalid arcade result.');
   const minute = now(state), id = run.gameId;
   const score = state.status === 'running' ? performance : 0;
-  const result = {eventId,gameId:id,minute,outcome,score,seed:run.seed,region:run.region,placeId:run.placeId};
+  const earned = rewardScore(score,run.rank);
+  const result = {eventId,gameId:id,minute,outcome,score,rank:run.rank,seed:run.seed,region:run.region,placeId:run.placeId};
   if (score > 0) {
     const role = ARCADE_ROLES[id];
     if (role.cashCap) {
-      const dollars = Math.round(score * role.cashCap);
+      const dollars = Math.round(earned * role.cashCap);
       result.amount = dollars - creditTreasury(state,dollars);
     } else if (role.researchShare) {
       if (run.techId) result.techId = run.techId;
-      creditProject(state,result,getEconomy,true);
-    } else if (['first-jump','clear-passage','laser-constellation'].includes(id) || attentionTargetAlive(state,run)) {
+      creditProject(state,result,earned,getEconomy,true);
+    } else if (earned > 0 && (['first-jump','clear-passage','laser-constellation'].includes(id) || attentionTargetAlive(state,run))) {
       result.endsAt = minute + role.hours * 60;
       // A broadcast or press story has a city of origin but its reward is global.
-      d.effects[id] = { score, endsAt:result.endsAt, region:run.siteId ? run.region : null, siteId:run.siteId || null, orderId:run.orderId || null };
+      d.effects[id] = { score:earned, endsAt:result.endsAt, region:run.siteId ? run.region : null, siteId:run.siteId || null, orderId:run.orderId || null };
     }
   }
   d.active = null;
@@ -242,7 +245,7 @@ const escapeStages = ['factory','office','depot','orbit'];
 const hasSeed = value => integer(value.seed) && value.seed <= 0xffffffff;
 
 function validOffer(offer, nextId, minute) {
-  return record(offer) && ordinaryGame(offer.gameId) && hasSeed(offer) &&
+  return record(offer) && ordinaryGame(offer.gameId) && hasSeed(offer) && validRank(offer.rank) &&
     positive(offer.eventId) && offer.eventId < nextId && integer(offer.issuedAt) && offer.issuedAt <= minute &&
     offer.expiresAt === offer.issuedAt + 3 * DAY && (offer.used === undefined || offer.used === true) &&
     (Object.hasOwn(REGIONS,offer.region) && placeById(offer.placeId)?.region === offer.region) &&
@@ -253,6 +256,8 @@ function validOffer(offer, nextId, minute) {
 
 function validActive(active, dispatch, minute) {
   if (!validOffer(active,dispatch.nextId,minute) || !active.used || !validScore(active.score)) return false;
+  const original = dispatch.offers.find(offer => offer.eventId === active.eventId);
+  if (original && (!original.used || original.rank !== active.rank || original.gameId !== active.gameId)) return false;
   if (active.gameId === 'escape-character' && !escapeStages.includes(active.variant)) return false;
   return integer(active.startedAt) && active.issuedAt <= active.startedAt && active.startedAt < active.expiresAt &&
     active.startedAt <= minute && dispatch.cooldowns[active.gameId] === active.startedAt + DISPATCH_COOLDOWN;
@@ -283,7 +288,7 @@ export function validDispatchState(state) {
   if (!Object.entries(d.effects).every(([id,e]) => validEffect(id,e,minute))) return false;
   if (d.fragment !== null && !(record(d.fragment) && hasSeed(d.fragment) && validScore(d.fragment.score) && d.fragment.score > 0)) return false;
   const r = d.lastResult;
-  return r === null || (record(r) && ordinaryGame(r.gameId) && positive(r.eventId) && r.eventId < d.nextId &&
+  return r === null || (record(r) && ordinaryGame(r.gameId) && validRank(r.rank) && positive(r.eventId) && r.eventId < d.nextId &&
     Object.hasOwn(REGIONS,r.region) && placeById(r.placeId)?.region === r.region &&
     r.eventId !== d.active?.eventId && hasSeed(r) && outcomes.has(r.outcome) && validScore(r.score) &&
     integer(r.minute) && r.minute <= minute && (r.amount === undefined || (Number.isFinite(r.amount) && r.amount >= 0)) &&

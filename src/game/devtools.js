@@ -13,6 +13,7 @@ export function validSandbox(value) {
 export function copyToSandbox(source) {
   const copy = structuredClone(source);
   delete copy.awaitingOrigin;
+  delete copy.originChoice;
   copy.sandbox = { analysis: 'none', detection: true };
   return copy;
 }

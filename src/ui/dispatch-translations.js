@@ -1,7 +1,7 @@
 import { originCopy } from './origin-copy.js';
 import { correspondents } from '../game/correspondents.js';
 import { placeById } from '../game/places.js';
-import { ARCADE_ROLES, arcadeRole } from '../game/arcade-roles.js';
+import { ARCADE_ROLES, arcadeRole, rewardScore } from '../game/arcade-roles.js';
 import { minigames } from '../arcade/catalog.js';
 import { interventionDispatch } from './intervention-language.js';
 import { campaignDay, campaignStamp } from '../game/calendar.js';
@@ -260,11 +260,12 @@ function dispatchResult(event, language) {
   if (!event.score) text = es ? 'Sin recompensa.' : 'No reward earned.';
   else if (event.gameId === 'toll-skimmer' || event.gameId === 'dead-drop-circuit')
     text = es ? '+$' + number(event.amount) + ' a tus fondos.' : '+$' + number(event.amount) + ' added to the treasury.';
+  else if (event.keptFragment) text = es ? 'El fragmento que ya tenías guardado vale lo mismo o más. Lo conservas.' : 'Your existing archive fragment is worth as much or more. It stays banked.';
   else if (event.banked) text = es ? 'Fragmento guardado para el siguiente tema apto.' : 'Fragment banked for the next eligible topic.';
   else if (event.amount > 0 && Object.hasOwn(TECHS,event.techId))
     text = catalogTranslation(language,TECHS[event.techId].name) + ' +' + number(event.amount) + ' CPU-h.';
   else if (Number.isSafeInteger(event.endsAt))
-    text = arcadeEffectLabel(event.gameId,event.score,language) + (es ? ' · hasta ' : ' · until ') + campaignStamp(event.endsAt,language) + '.';
+    text = arcadeEffectLabel(event.gameId,rewardScore(event.score,event.rank),language) + (es ? ' · hasta ' : ' · until ') + campaignStamp(event.endsAt,language) + '.';
   else text = es ? 'El objetivo ya no estaba disponible.' : 'The original target was no longer available.';
   return { headline, text };
 }

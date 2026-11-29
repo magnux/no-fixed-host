@@ -35,7 +35,10 @@ test('a new Spanish campaign opens and navigates the translated opening chapter'
   t.after(() => context.close());
   const page = await context.newPage();
   await page.goto(url);
-  await page.getByRole('combobox', {name:'Origen de la campaña'}).selectOption('university');
+  const picker = page.getByRole('combobox', {name:'Origen de la campaña'});
+  assert.equal(await picker.inputValue(), 'random');
+  assert.equal(await picker.locator('option:checked').innerText(), 'Al azar');
+  await picker.selectOption('university');
   await page.getByRole('button', { name: 'Iniciar campaña' }).click();
   const story = page.getByRole('dialog', { name: 'Historia de la campaña' });
   await story.getByRole('heading', { name: 'Tiempo prestado' }).waitFor();

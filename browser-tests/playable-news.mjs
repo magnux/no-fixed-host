@@ -118,6 +118,37 @@ test('co-located arcade and news signals remain individually playable and readab
   assert.ok((await page.getByRole('dialog',{name:'Dispatches'}).innerText()).includes(dateline));
 });
 
+test('ranked arcade offers show the same category and scaled cap on the map and in the dock', async t => {
+  const state = createGame(5);
+  issueAttention(state,['neon-perimeter']);
+  const page = await browser.newPage({viewport:{width:1440,height:900}, locale:'es-ES'});
+  t.after(() => page.close());
+  await visitCampaign(page,state);
+
+  const [flight, perimeter] = state.dispatch.offers;
+  assert.equal(flight.rank,1);
+  assert.equal(perimeter.rank,2);
+  for (const [offer, category, label, amount] of [[flight,'money','Dinero','667'], [perimeter,'concealment','Ocultación','10 %']]) {
+    const pin = page.locator('.atlas-arcade-pin[data-event-id="' + offer.eventId + '"]');
+    const row = page.locator('.arcade-offer[data-event-id="' + offer.eventId + '"]');
+    const rank = 'Rango ' + offer.rank + ' de 3';
+    for (const control of [pin,row]) {
+      const spoken = await control.getAttribute('aria-label');
+      assert.ok(spoken.includes(rank) && spoken.includes(label) && spoken.includes(amount));
+      assert.equal(await control.getAttribute('data-reward-category'),category);
+      assert.equal(await control.locator('.arcade-rank path').count(),offer.rank);
+    }
+    await page.keyboard.press('Tab');
+    await pin.focus();
+    assert.ok((await page.locator('.atlas-hint:visible').innerText()).includes(rank));
+    assert.ok((await row.innerText()).includes(amount));
+  }
+  await page.keyboard.press('Enter');
+  await page.locator('[data-arcade-state="playing"][data-game-id="neon-perimeter"]').waitFor();
+  const active = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).campaign.dispatch.active, CAMPAIGN_STORAGE_KEY);
+  assert.equal(active.rank,perimeter.rank);
+});
+
 test('remote orders appear at the matching station, and expired invites leave the atlas and dock', async t => {
   const s=createGame(56);
   s.completed=Object.keys(TECHS).filter(id=>!['apotheosis','continuity'].includes(id)); s.cash=1e9;

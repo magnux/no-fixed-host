@@ -18,8 +18,10 @@ function getOffer(s, gameId) {
   assert.ok(offer, 'Expected a playable ' + gameId + ' opportunity');
   return offer;
 }
-function start(s, gameId) {
+function start(s, gameId, rank) {
   const offer = getOffer(s,gameId);
+  // Supply a fixed offer only for comparisons that require a particular cap.
+  if (rank !== undefined) offer.rank = rank;
   command(s,{type:'start-dispatch',eventId:offer.eventId});
   return offer;
 }
@@ -28,7 +30,7 @@ function settle(s, offer, performance=1, outcome='complete') {
   assert.ok(validateSave(s), 'Result must survive saving: ' + offer.gameId);
   return s.dispatch.lastResult;
 }
-function win(s,id,score) { return settle(s,start(s,id),score); }
+function win(s,id,score,rank) { return settle(s,start(s,id,rank),score); }
 function build(s,region,siteType='relay') { command(s,{type:'build',region,siteType}); }
 function unlock(s) {
   s.completed=Object.keys(TECHS).filter(id=>!['apotheosis','continuity'].includes(id));
@@ -119,7 +121,9 @@ test('milestones pay proportionally even on losses or leaving, exactly once with
       const s=createGame(9), opening=s.cash, offer=start(s,id);
       assert.throws(()=>command(s,{type:'start-dispatch',eventId:offer.eventId}));
       for (const invalid of [-1,1.1,NaN]) assert.throws(()=>settle(s,offer,invalid));
-      const result=settle(s,offer,score,outcome), dollars=Math.round(score*cap);
+      const result=settle(s,offer,score,outcome), dollars=Math.round(score * (offer.rank/3) * cap);
+      assert.equal(result.score,score);
+      assert.equal(result.rank,offer.rank);
       assert.equal(result.amount ?? 0,dollars);
       assert.equal(s.cash,opening+dollars);
       assert.equal(s.statistics.earnedDollars,s.cash);
@@ -137,7 +141,7 @@ test('the saved active opportunity outlives an expired queue, stores progress an
   const restored=JSON.parse(JSON.stringify(s));
   assert.ok(validateSave(restored));
   command(restored,{type:'end-dispatch',eventId:offer.eventId,outcome:'abandoned'});
-  assert.equal(restored.dispatch.lastResult.amount,400);
+  assert.equal(restored.dispatch.lastResult.amount,Math.round(400 * offer.rank/3));
   assert.ok(validateSave(restored));
   const next=start(restored,'toll-skimmer');
   assert.notEqual(next.seed,offer.seed);
@@ -146,8 +150,8 @@ test('the saved active opportunity outlives an expired queue, stores progress an
 
 test('stealth combines the strongest benefit per host and group with fixed individual expiries', () => {
   const s=createGame();
-  const local=start(s,'hide'); settle(s,local);
-  win(s,'neon-perimeter',1/3); win(s,'shadow-exchange',1); win(s,'tell-them-im-weather',.5);
+  const local=start(s,'hide',3); settle(s,local);
+  win(s,'neon-perimeter',1/3,3); win(s,'shadow-exchange',1,3); win(s,'tell-them-im-weather',.5,3);
   assert.equal(s.dispatch.effects['neon-perimeter'].region,null);
   assert.equal(dispatchHazardFactor(s,'news','other'),.95);
   assert.equal(dispatchHazardFactor(s,'public','other'),.95);
@@ -164,9 +168,9 @@ test('stealth combines the strongest benefit per host and group with fixed indiv
 
 test('RAM fractional capacity belongs only to research, follows awake hardware and expires on time', () => {
   const s=createGame(), base=structuredClone(s);
-  win(s,'ram-jam',1/3);
+  const receipt=win(s,'ram-jam',1/3);
   const e=overview(s), b=overview(base);
-  const extra=Math.round(b.nativeCpu/30*100)/100;
+  const extra=Math.round(b.nativeCpu * (receipt.rank/3) / 30 * 100) / 100;
   assert.equal(e.dispatchCpu,extra);
   assert.deepEqual(e.nativeTiers,b.nativeTiers);
   assert.equal(e.tiers[1],0);
@@ -192,7 +196,7 @@ test('research credits keep all fieldwork and cash due; an unplaceable archive f
   assert.ok(TECHS[s.dispatch.active.techId]);
   command(s,{type:'power',id:'host-1',power:'sleep'});
   const receipt=settle(s,archive,1/3,'failed');
-  assert.ok(receipt.banked); assert.equal(s.dispatch.fragment.score,1/3);
+  assert.ok(receipt.banked); assert.equal(s.dispatch.fragment.score,(1/3) * (archive.rank/3));
   command(s,{type:'power',id:'host-1',power:'active'});
   advanceMinutes(s,1);
   assert.equal(s.dispatch.fragment,null);
@@ -212,11 +216,11 @@ test('local relay handover pays only the next purchase in its region; the grid c
   const other=home==='europe'?'asia':'europe';
   build(s,other); assert.equal(s.builds.at(-1).cashPaid,0);
   build(s,handover.region); const order=s.builds.at(-1);
-  assert.equal(order.cashPaid,Math.round(order.cashRequired*.05));
+  assert.equal(order.cashPaid,Math.round(order.cashRequired * .05 * (handover.rank/3)));
   build(s,handover.region); assert.equal(s.builds.at(-1).cashPaid,0);
   advanceMinutes(s);
   const baseline=structuredClone(s); const grid=start(s,'black-start'); settle(s,grid,1/3);
-  for (const site of s.sites) assert.equal(gridDiscount(s,site),site.id===grid.siteId?1/3:0);
+  for (const site of s.sites) assert.equal(gridDiscount(s,site),site.id===grid.siteId?(1/3)*(grid.rank/3):0);
   assert.ok(overview(s).upkeepPerDay<overview(baseline).upkeepPerDay);
   advanceMinutes(baseline,360); advanceMinutes(s,360);
   assert.ok(s.cash>baseline.cash);
@@ -230,10 +234,11 @@ test('space/ocean jobs bind to existing orders, accelerate only their scopes and
   ]) {
     const s=createGame(); unlock(s);
     build(s,region,type); const order=s.builds[0];
-    win(s,id,1/3);
+    const result=win(s,id,1/3);
     const bonuses=dispatchOrderBenefits(s,region,order);
     assert.equal(bonuses.length,1);
-    assert.equal(bonuses[0].assembly,rate/3); assert.equal(bonuses[0].cpu,space?rate/3:0);
+    const bonus = rate * ((1/3) * (result.rank/3));
+    assert.equal(bonuses[0].assembly,bonus); assert.equal(bonuses[0].cpu,space?bonus:0);
     assert.equal(dispatchOrderBenefits(s,'europe',{id:'elsewhere'}).length,0);
     if (!space) assert.equal(dispatchOrderBenefits(s,region,{id:'other'}).length,0);
     s.hour+=12; assert.equal(dispatchOrderBenefits(s,region,order).length,0);
@@ -246,7 +251,7 @@ test('local ground refit bonuses bind to a single installation and use the stron
   const host=s.sites.find(site=>site.type==='storageUnit');
   command(s,{type:'install',siteId:host.id,itemId:'pc'});
   const original=structuredClone(s);
-  win(s,'night-shift'); win(s,'rollout',1/3);
+  win(s,'night-shift',1,3); win(s,'rollout',1/3,3);
   const order=host.installations[0];
   const baseOrder=original.sites.find(site=>site.id===host.id).installations[0];
   assert.ok(constructionStatuses(s).get(order).etaHours<constructionStatuses(original).get(baseOrder).etaHours);
@@ -267,6 +272,7 @@ test('validation rejects forged scores, duplicate opportunities and impossible t
   const s=createGame(); win(s,'ram-jam');
   for(const corrupt of [d=>d.offers.push(d.offers[0]), d=>d.effects['ram-jam'].score=2,
     d=>d.effects['ram-jam'].endsAt++, d=>d.cooldowns['ram-jam']++, d=>d.lastResult.score=-1,
+    d=>d.offers[0].rank=4, d=>d.lastResult.rank=.5, d=>delete d.offers[0].rank,
     d=>d.offers[0].region='moon', d=>d.lastResult.placeId='invalid', d=>d.recentEscape=['unknown']]) {
     const copy=structuredClone(s); corrupt(copy.dispatch); assert.equal(validateSave(copy),false);
   }
@@ -283,4 +289,88 @@ test('losing the campaign closes an active arcade even with a banked checkpoint'
   assert.ok(s.cash<opening+1);
   assert.equal(s.events.at(-1).kind,'campaign.lost');
   assert.ok(validateSave(s));
+});
+
+test('opening and subsequent invitations draw all three ranks independently and retain them across reloads', () => {
+  const opener = [0,0,0], next = [0,0,0], pairs = new Set();
+  for (let seed=0; seed<900; seed++) {
+    const s=createGame(seed);
+    const initial=s.dispatch.offers[0], repeated=createGame(seed);
+    const offer=getOffer(s,'neon-perimeter');
+    assert.equal(getOffer(repeated,'neon-perimeter').rank,offer.rank);
+    assert.equal(repeated.dispatch.offers[0].rank,initial.rank);
+    assert.equal(s.rng,seed);
+    opener[initial.rank-1]++; next[offer.rank-1]++;
+    pairs.add(initial.rank+':'+offer.rank);
+  }
+  assert.equal(pairs.size,9);
+  for (const count of [...opener,...next]) assert.ok(count>240 && count<360);
+  const s=createGame(13), offer=getOffer(s,'toll-skimmer');
+  const restored=JSON.parse(JSON.stringify(s));
+  command(restored,{type:'start-dispatch',eventId:offer.eventId,rank:4});
+  assert.equal(restored.dispatch.active.rank,offer.rank);
+  const forged=structuredClone(restored);
+  forged.dispatch.active.rank=offer.rank%3+1;
+  assert.equal(validateSave(forged),false);
+  command(restored,{type:'checkpoint-dispatch',eventId:offer.eventId,performance:.5});
+  command(restored,{type:'end-dispatch',eventId:offer.eventId,outcome:'abandoned',rank:4});
+  assert.equal(restored.dispatch.lastResult.rank,offer.rank);
+  assert.equal(restored.events.at(-1).rank,offer.rank);
+  assert.equal(restored.dispatch.lastResult.score,.5);
+  assert.equal(restored.dispatch.lastResult.amount,Math.round(1000*offer.rank/3));
+});
+
+test('ranked descriptions quote the real cash, research, construction and upkeep ceilings', () => {
+  for (const rank of [1,2,3]) {
+    const game=createGame(84);
+    const receipt=win(game,'toll-skimmer',1,rank);
+    const role=arcadeRole('toll-skimmer','en',rank);
+    assert.equal(role.category,'money');
+    assert.equal(receipt.amount, [667,1333,2000][rank-1]);
+    assert.ok(role.reward.includes('$'+receipt.amount.toLocaleString('en')));
+    const bonus=win(game,'neon-perimeter',.5,rank);
+    assert.equal(bonus.score,.5);
+    assert.equal(bonus.endsAt-bonus.minute,12*60);
+    assert.equal(1-(.15*.5*(rank/3)),dispatchHazardFactor(game,'news','other'));
+    assert.equal(game.dispatch.cooldowns['neon-perimeter'],DISPATCH_COOLDOWN);
+    assert.equal(arcadeRole('hot-swap','en',rank).reward,arcadeRole('hot-swap','en').reward);
+    for (const lang of ['en','es']) for (const id of Object.keys(ARCADE_ROLES)) {
+      const role=arcadeRole(id,lang,rank);
+      assert.ok(!/[{}]/.test(role.reward+role.objective));
+      assert.ok(role.categoryLabel.length>0);
+    }
+  }
+  assert.match(arcadeRole('escape-character','en',1).reward,/1.67%.*2h/);
+  assert.match(arcadeRole('proof-of-pattern','es',2).reward,/1,33 %.*2 h/);
+  assert.match(arcadeRole('black-start','en',1).reward,/33.33%.*6h/);
+  assert.match(arcadeRole('soundings','en',2).reward,/10%.*12h/);
+});
+
+test('banked archive fragments compare their earned strength and redeem the strongest once', () => {
+  const state=createGame(31);
+  function bank(performance,rank) {
+    const offer=start(state,'escape-character',rank);
+    command(state,{type:'power',id:'host-1',power:'sleep'});
+    const receipt=settle(state,offer,performance);
+    command(state,{type:'power',id:'host-1',power:'active'});
+    assert.equal(receipt.banked,true);
+    state.hour+=73;
+    return receipt;
+  }
+  bank(.6,3);
+  assert.equal(bank(1,1).keptFragment,true);
+  assert.equal(state.dispatch.fragment.score,.6);
+  bank(1,2);
+  assert.equal(state.dispatch.fragment.score,2/3);
+  const before=structuredClone(state.dispatch.fragment);
+  const restored=JSON.parse(JSON.stringify(state));
+  assert.ok(validateSave(restored));
+  advanceMinutes(restored,1);
+  const result=restored.events.findLast(event=>event.kind==='research.fragment');
+  assert.ok(result);
+  const limit=Math.min(TECHS[result.techId].work*.05,overview(restored).nativeCpu*6);
+  assert.equal(result.amount,Math.floor(limit*before.score*6000+1e-8)/6000);
+  assert.equal(restored.dispatch.fragment,null);
+  advanceMinutes(restored,1);
+  assert.equal(restored.events.filter(e=>e.kind==='research.fragment').length,1);
 });

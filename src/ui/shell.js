@@ -1,4 +1,5 @@
 import { mountOriginPicker } from './origin-picker.js';
+import { categoryIcon, rankLabel } from './arcade-badges.js';
 import { arcadeRole } from '../game/arcade-roles.js';
 import { campaignDay, campaignStamp, dateLabel } from '../game/calendar.js';
 import { UnsupportedCampaignError } from '../persistence.js';
@@ -179,7 +180,8 @@ export function initShell({ getState, pause, setRate, restore, restartUnsupporte
         <div class="shell-game-info"><p class="shell-current">${t(game.category)}</p><h3>${escape(game.title)}</h3>
         <p class="shell-game-brief">${t(game.brief)}</p>
         <p class="shell-campaign-role"><strong>${es ? 'Uso en campaña' : 'Campaign use'}</strong> · ${escape(role.trigger)}<br>
-        ${es ? 'Puntuación' : 'Score'} · ${escape(role.objective)}<br>${escape(role.reward)}</p>
+        ${es ? 'Puntuación' : 'Score'} · ${escape(role.objective)}<br>
+        <span class="shell-reward-category">${categoryIcon(role.category)}${escape(role.categoryLabel)}</span> · ${game.id === 'hot-swap' ? '' : rankLabel(3, prefs.language) + ' · '}${escape(role.reward)}</p>
         <p class="shell-game-result" data-practice-result>${result ? t(result) : ''}</p>
         <button type="button" data-shell-action="play" data-minigame="${game.id}">${t(game.playLabel)}</button></div>
       </li>`;
@@ -335,7 +337,7 @@ export function initShell({ getState, pause, setRate, restore, restartUnsupporte
     const picker = body.querySelector('[data-title-origin]');
     if (picker) {
       const state = getState();
-      mountOriginPicker(picker, state.regionSeed, state.origin.id, prefs.language, onChooseOrigin);
+      mountOriginPicker(picker, state.regionSeed, state.originChoice, prefs.language, onChooseOrigin);
     }
     if (page === 'saves') { updateSlots(); renderConfirmation(false); }
     if (page === 'options') updatePreviewControl();

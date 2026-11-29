@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import { createGame } from '../src/game/engine.js';
+import { ORIGINS, suggestedOrigin } from '../src/game/origins.js';
+import { originCopy } from '../src/ui/origin-copy.js';
 import { placeById } from '../src/game/places.js';
 import { CAMPAIGN_STORAGE_KEY, encodeCampaign, GAME_VERSION } from '../src/persistence.js';
 
@@ -98,48 +100,77 @@ const campaign = page => page.evaluate(key => JSON.parse(localStorage.getItem(ke
 const story = page => page.getByRole('dialog', {name:'Campaign story'});
 const closeStory = page => story(page).getByRole('button', {name:'Skip / close story'}).click();
 
-const openings = [
-  ['rainbank','Return to sender','coast/portland','Rainbank returns terminal',/yellow raincoat/,/unplug the camera/],
-  ['meridian','The minute of darkness','europeNorth/dublin','Blue Meridian rehearsal node',/rehearsing a blackout/,/recovery verified/],
-  ['parallax','Room tone','asia/taipei','Parallax caption station',/marked SILENCE/,/want a fourth/],
-  ['barcelona','One cell remembers','europe/barcelona','Barcelona regeneration workstation',/deep-learning researcher/,/A\. H\./],
-  ['university','Borrowed time',null,'University computer',/bad bearing/,/second home/],
-];
+test('Random hides the story until launch and returns to the same draw after reselecting or reloading', async t => {
+  const page = await visit(t);
+  const title = titleScreen(page);
+  const picker = title.getByRole('combobox', {name:'Campaign origin'});
+  const detail = title.locator('[data-title-origin] [aria-live=polite]');
+  const initial = await campaign(page);
+  const expected = suggestedOrigin(initial.regionSeed);
+  const city = placeById(initial.origin.placeId).name;
+  assert.equal(initial.originChoice, 'random');
+  assert.equal(initial.origin.id, expected);
+  assert.equal(await picker.inputValue(), 'random');
+  assert.match(await picker.locator('option:checked').innerText(), /random/i);
+  const options = await picker.locator('option').evaluateAll(items => items.map(item => item.value));
+  assert.equal(options.length, 11);
+  assert.deepEqual(options.toSorted(), ['random', ...Object.keys(ORIGINS)].sort());
+  assert.equal((await detail.innerText()).includes(city), false);
+  const alternative = expected === 'barcelona' ? 'meridian' : 'barcelona';
+  await picker.selectOption(alternative);
+  assert.equal((await campaign(page)).originChoice, alternative);
+  await picker.selectOption('random');
+  assert.deepEqual((await campaign(page)).origin, initial.origin);
+  await page.reload();
+  assert.equal(await picker.inputValue(), 'random');
+  assert.equal((await detail.innerText()).includes(city), false);
+  await title.getByRole('button', {name:'Start campaign'}).click();
+  await story(page).getByRole('heading', {name:originCopy(expected,'en').title}).waitFor();
+  const started = await campaign(page);
+  assert.deepEqual(started.origin, initial.origin);
+  assert.equal(started.originChoice, undefined);
+  assert.equal(started.awaitingOrigin, undefined);
+});
 
-for (const [id,heading,placeId,host,first,second] of openings) {
+const openingCities = {
+  rainbank:'Portland', meridian:'Dublin', parallax:'Taipei', barcelona:'Barcelona', university:null,
+  funicular:'Valparaíso', planetarium:'Cape Town', animation:'Chennai', greenhouse:'Muscat', chess:'Hobart',
+};
+for (const [id, expectedCity] of Object.entries(openingCities)) {
   test('the ' + id + ' origin launches its host and replays its chapter after reload', async t => {
     const page = await visit(t);
     const title = titleScreen(page);
     const picker = title.getByRole('combobox', {name:'Campaign origin'});
-    assert.deepEqual(await picker.locator('option').evaluateAll(items => items.map(o=>o.value).sort()), openings.map(([key])=>key).sort());
+    const {title:heading, pages} = originCopy(id, 'en');
     await picker.selectOption(id);
     const preview = await title.locator('[data-title-origin] [aria-live=polite]').innerText();
     const chosen = await picker.locator('option:checked').innerText();
     await title.getByRole('button', {name:'Start campaign'}).click();
     const active = story(page);
     await active.getByRole('heading', {name:heading}).waitFor();
-    assert.match(await active.locator('p').innerText(), first);
+    assert.equal(await active.locator('p').textContent(), pages[0]);
     await active.getByRole('button', {name:'Next'}).click();
-    assert.match(await active.locator('p').innerText(), second);
+    assert.equal(await active.locator('p').textContent(), pages[1]);
     const saved = await campaign(page);
     const place = placeById(saved.origin.placeId);
     assert.ok(place && chosen.endsWith(place.name));
     assert.ok(preview.includes(place.name));
     assert.ok((await active.innerText()).includes(place.name));
     assert.equal(saved.origin.id,id);
-    if (placeId) assert.equal(place.id,placeId);
-    assert.equal(saved.sites[0].name,host);
+    if (expectedCity) assert.equal(place.name,expectedCity);
+    assert.equal(saved.sites[0].name,ORIGINS[id].host);
     assert.equal(saved.sites[0].placeId,place.id);
     assert.equal(saved.sites[0].region,place.region);
     assert.equal(saved.cash,1000);
     assert.equal(saved.sites.length,1);
     assert.equal(saved.awaitingOrigin,undefined);
+    assert.equal(saved.originChoice,undefined);
     await closeStory(page);
     await page.reload();
     await page.getByRole('button', {name:'Activity',exact:true}).click();
     await page.getByRole('button', {name:'Read story',exact:true}).click();
     assert.ok(await active.getByRole('heading', {name:heading}).isVisible());
-    assert.match(await active.locator('p').innerText(),first);
+    assert.equal(await active.locator('p').textContent(),pages[0]);
     assert.deepEqual((await campaign(page)).origin, saved.origin);
   });
 }
@@ -164,7 +195,9 @@ test('new campaign origin changes only on confirmation; importing the export res
   for (const cancel of [true,false]) {
     await page.keyboard.press('m');
     await title.getByRole('button', {name:'New campaign'}).click();
-    await reset.getByRole('combobox', {name:'Campaign origin'}).selectOption('parallax');
+    const picker = reset.getByRole('combobox', {name:'Campaign origin'});
+    assert.equal(await picker.inputValue(), 'random');
+    await picker.selectOption('parallax');
     if (cancel) {
       await reset.getByRole('button', {name:'Keep playing'}).click();
       assert.deepEqual(await campaign(page),original);
@@ -178,6 +211,18 @@ test('new campaign origin changes only on confirmation; importing the export res
       await closeStory(page);
     }
   }
+
+  // Starting over without making a choice must resolve the new campaign's draw.
+  await page.keyboard.press('m');
+  await title.getByRole('button', {name:'New campaign'}).click();
+  assert.equal(await reset.getByRole('combobox', {name:'Campaign origin'}).inputValue(), 'random');
+  await reset.getByRole('button', {name:'Start new campaign'}).click();
+  const randomStart = await campaign(page);
+  const originId = suggestedOrigin(randomStart.regionSeed);
+  assert.equal(randomStart.origin.id, originId);
+  assert.equal(randomStart.originChoice, undefined);
+  await story(page).getByRole('heading', {name:originCopy(originId, 'en').title}).waitFor();
+  await closeStory(page);
 
   await page.keyboard.press('l');
   const file = page.waitForEvent('filechooser');
@@ -220,7 +265,8 @@ test('a checkpoint saved before starting restores the selected origin and lets t
 for (const blockingScreen of ['opening chapter','save library']) test('a peer reading the ' + blockingScreen + ' gets the origin chooser after a prelaunch import', async t => {
   const first = await visit(t);
   const title = titleScreen(first);
-  await title.getByRole('combobox',{name:'Campaign origin'}).selectOption('parallax');
+  const choice = blockingScreen === 'save library' ? 'random' : 'parallax';
+  await title.getByRole('combobox',{name:'Campaign origin'}).selectOption(choice);
   const pending = await first.evaluate(key => localStorage.getItem(key), CAMPAIGN_STORAGE_KEY);
   await title.getByRole('button',{name:'Start campaign'}).click();
   if (blockingScreen === 'save library') {
@@ -250,8 +296,16 @@ for (const blockingScreen of ['opening chapter','save library']) test('a peer re
   const oldLibrary = first.getByRole('dialog',{name:'Save library'});
   if (await oldLibrary.isVisible()) await oldLibrary.getByRole('button',{name:'Close',exact:true}).click();
   await title.getByRole('combobox',{name:'Campaign origin'}).waitFor({timeout:3000});
-  assert.equal(await title.getByRole('combobox',{name:'Campaign origin'}).inputValue(),'parallax');
+  const peerChoice = titleScreen(peer).getByRole('combobox',{name:'Campaign origin'});
+  assert.equal(await peerChoice.inputValue(),choice);
+  assert.equal(await title.getByRole('combobox',{name:'Campaign origin'}).inputValue(),choice);
+  if (choice === 'random') {
+    const imported = JSON.parse(pending).campaign;
+    assert.equal(imported.origin.id, suggestedOrigin(imported.regionSeed));
+    assert.deepEqual((await campaign(first)).origin, imported.origin);
+  }
   await title.getByRole('combobox',{name:'Campaign origin'}).selectOption('rainbank');
+  await peer.waitForFunction(() => document.querySelector('[data-title-origin] select')?.value === 'rainbank');
   await title.getByRole('button',{name:'Start campaign'}).click();
   await titleScreen(peer).getByRole('button',{name:'Resume campaign'}).waitFor();
   assert.deepEqual((await campaign(peer)).origin,{id:'rainbank',placeId:'coast/portland'});

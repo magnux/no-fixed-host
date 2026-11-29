@@ -116,12 +116,31 @@ test('earned tokens bank a proportional payout on Leave while the campaign clock
   await dock.locator('[data-dispatch-leave]').click();
   const result=await save(page);
   assert.equal(result.dispatch.lastResult.outcome,'abandoned');
-  assert.equal(result.dispatch.lastResult.amount,Math.round(2000*4/35));
+  assert.equal(result.dispatch.lastResult.amount,Math.round(2000 * (4 / 35) * (active.rank / 3)));
   assert.ok(result.cash>=opening.cash+result.dispatch.lastResult.amount);
   assert.ok(60*result.hour+result.minute>60*opening.hour+opening.minute);
   await page.reload();
   assert.equal((await save(page)).dispatch.lastResult.amount,result.dispatch.lastResult.amount);
   assert.equal(await arcade(page).getByRole('button',{name:/Play Toll Skimmer/}).count(),0);
+});
+
+test('a completed ranked round keeps its performance grade while showing the earned effect strength', async t => {
+  const {createGame, command} = await import('../src/game/engine.js');
+  const {issueAttention} = await import('../src/game/attention.js');
+  const {encodeCampaign} = await import('../src/persistence.js');
+  const campaign = createGame(5);
+  issueAttention(campaign, ['neon-perimeter']);
+  const {eventId, rank} = campaign.dispatch.offers.at(-1);
+  assert.equal(rank,2);
+  command(campaign,{type:'start-dispatch',eventId});
+  command(campaign,{type:'end-dispatch',eventId,outcome:'partial',performance:0.6});
+  const page = await browser.newPage({locale:'en-US'});
+  t.after(() => page.close());
+  await page.addInitScript(([key,json]) => localStorage.setItem(key,json),[CAMPAIGN_STORAGE_KEY,encodeCampaign(campaign)]);
+  await page.goto(url);
+  const dock = arcade(page);
+  assert.match(await dock.locator('[data-dispatch-result]').innerText(), /Neon Perimeter · 60% · 6% lower Press/);
+  assert.match(await dock.locator('.arcade-dock-effect strong').innerText(), /^6% lower Press/);
 });
 
 test('every ordinary campaign role launches its seeded round from the dock; all 18 tester cards explain their role', async t => {
@@ -131,6 +150,7 @@ test('every ordinary campaign role launches its seeded round from the dock; all 
   const {TECHS} = await import('../src/game/content.js');
   const {encodeCampaign} = await import('../src/persistence.js');
   const {minigames} = await import('../src/arcade/catalog.js');
+  const {arcadeRole} = await import('../src/game/arcade-roles.js');
   const {page}=await fresh(t);
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
@@ -164,7 +184,15 @@ test('every ordinary campaign role launches its seeded round from the dock; all 
     await page.evaluate(([key,snapshot])=>localStorage.setItem(key,snapshot),[CAMPAIGN_STORAGE_KEY,encodeCampaign(state)]);
     await page.reload();
     const dock=arcade(page);
-    await dock.getByRole('button',{name:new RegExp('Play '+game.title)}).click({timeout:6000});
+    const offer = state.dispatch.offers.findLast(row => row.gameId === game.id);
+    const role = arcadeRole(game.id,'en',offer.rank);
+    const button = dock.getByRole('button',{name:new RegExp('Play '+game.title)});
+    assert.equal(await button.getAttribute('data-reward-category'),role.category);
+    assert.equal(await button.locator('.arcade-rank path').count(),offer.rank);
+    assert.equal(await button.locator('.arcade-offer-category .icon').count(),1);
+    assert.ok((await button.innerText()).includes(role.reward));
+    assert.ok((await button.getAttribute('aria-label')).includes('Rank ' + offer.rank + ' of 3'));
+    await button.click({timeout:6000});
     const playing=page.locator('#arcade-dock[data-arcade-state="playing"]');
     await playing.locator('[data-stage] > *').first().waitFor({state:'attached'});
     if (game.id==='tell-them-im-weather') assert.equal(await playing.getByRole('button',{name:/radio/i}).isEnabled(),true);
@@ -177,5 +205,8 @@ test('every ordinary campaign role launches its seeded round from the dock; all 
   const roles=page.locator('#campaign-shell .shell-campaign-role');
   assert.equal(await roles.count(),18);
   assert.ok((await roles.allTextContents()).every(role=>role.includes('Campaign use') && role.includes('Score') && role.includes('Up to')));
+  const cards = page.locator('#campaign-shell .shell-game');
+  assert.match(await cards.filter({has:page.getByRole('heading',{name:'Toll Skimmer',exact:true})}).innerText(), /Rank 3 of 3.*Up to \$2,000/);
+  assert.doesNotMatch(await cards.filter({has:page.getByRole('heading',{name:'Hot Swap',exact:true})}).innerText(), /Rank \d/);
   assert.deepEqual(errors,[]);
 });

@@ -198,7 +198,7 @@ function mount(root) {
       if (op === 'start' || op === 'fresh') {
         session.options.onPause?.();
         stop();
-        session.game = copyToSandbox(op === 'fresh' ? createGame(session.source.rng) : session.source);
+        session.game = copyToSandbox(op === 'fresh' ? createGame(session.source.rng, 'random') : session.source);
         if (session.game.status === 'won') {
           command(session.game, {type: 'free-play'});
         }

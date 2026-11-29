@@ -133,3 +133,5 @@ html[data-theme=amber] button:not(.primary-button), html[data-theme=amber] .menu
 
 .shell-campaign-role { margin:.35rem 0; color:var(--quiet); font-size:.78rem; line-height:1.4; }
 .shell-campaign-role strong { color:var(--ink); }
+.shell-reward-category { display:inline-flex; gap:.22rem; align-items:center; color:var(--ink); }
+.shell-reward-category .icon { width:.9rem; height:.9rem; }

@@ -36,8 +36,14 @@ function mount(container) {
           <div class="avatar-voice"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         </div>
       </div>
+      <span class="avatar-inspection" aria-hidden="true" hidden></span>
     </div>
-    <p class="avatar-caption"></p>
+    <footer class="avatar-readout">
+      <p class="avatar-caption"></p>
+      <div class="avatar-progression" role="meter" aria-valuemin="1" aria-valuemax="${AVATAR_FORMS.length}">
+        ${AVATAR_FORMS.map(() => '<i aria-hidden="true"></i>').join('')}
+      </div>
+    </footer>
     <section id="avatar-development" class="avatar-development" aria-labelledby="avatar-development-heading" hidden>
       <h3 id="avatar-development-heading"></h3><dl class="avatar-milestones"></dl>
       <h4 class="avatar-parts-heading"></h4><ul class="avatar-part-list"></ul>
@@ -45,12 +51,22 @@ function mount(container) {
   const find = selector => container.querySelector('.avatar-' + selector);
   const view = {
     heading: find('heading'), stage: find('stage'), form: find('form'), links: find('links'), nodes: find('nodes'),
-    echo: find('echo'), caption: find('caption'), development: find('development'), guideTitle: find('development').querySelector('h3'),
+    echo: find('echo'), inspection: find('inspection'), caption: find('caption'), progression: find('progression'), development: find('development'), guideTitle: find('development').querySelector('h3'),
     milestones: find('milestones'), partsHeading: find('parts-heading'), partList: find('part-list'),
   };
+  // Size the complete articulated rig, leaving a margin for lens, fins and network lights.
+  const resize = new ResizeObserver(([{ contentRect: { width, height } }]) => {
+    view.stage.style.setProperty('--rig-scale', Math.min(width / 156, height / 96));
+  });
+  resize.observe(view.stage);
   view.form.addEventListener('click', () => {
     view.development.hidden = !view.development.hidden;
     view.form.setAttribute('aria-expanded', String(!view.development.hidden));
+    if (view.development.hidden) inspectPart(view, null);
+  });
+  view.partList.addEventListener('click', event => {
+    const control = event.target.closest('button[data-part]');
+    if (control) inspectPart(view, control.getAttribute('aria-pressed') === 'true' ? null : control.dataset.part);
   });
   views.set(container, view);
   return view;
@@ -120,6 +136,17 @@ function labelElement(tag, value) {
   return element;
 }
 
+function inspectPart(view, part) {
+  if (part) view.stage.dataset.inspect = part;
+  else delete view.stage.dataset.inspect;
+  for (const control of view.partList.querySelectorAll('button[data-part]')) {
+    const selected = control.dataset.part === part;
+    control.setAttribute('aria-pressed', String(selected));
+    if (selected) view.inspection.textContent = control.querySelector('strong').textContent;
+  }
+  view.inspection.hidden = !part;
+}
+
 function describeDevelopment(view, form, model, t) {
   const milestone = (label, stage) => {
     const required = stage.research ? catalogLabel(TECHS[stage.research].name) : t(stage.origin);
@@ -127,18 +154,41 @@ function describeDevelopment(view, form, model, t) {
   };
   const next = AVATAR_FORMS[AVATAR_FORMS.indexOf(form) + 1];
   view.milestones.replaceChildren(...milestone('Current form', form), ...(next ? milestone('Next form', next) : []));
+  const focusedPart = view.partList.contains(document.activeElement) && document.activeElement.dataset.part;
   view.partList.replaceChildren(...AVATAR_PARTS.map(part => {
     const enabled = model.parts.includes(part.id);
     const row = document.createElement('li');
     row.dataset.unlocked = String(enabled);
     const status = labelElement('span', enabled ? '✓' : '○');
     status.setAttribute('aria-hidden', 'true');
-    const detail = document.createElement('div');
+    const detail = document.createElement('span');
     detail.append(labelElement('strong', t(part.name)), labelElement('small', catalogLabel(TECHS[part.research].name)));
-    row.append(status, detail);
-    row.setAttribute('aria-label', [t(part.name), t(enabled ? 'Unlocked' : 'Locked'), catalogLabel(TECHS[part.research].name)].join(' · '));
+    const label = [t(part.name), t(enabled ? 'Unlocked' : 'Locked'), catalogLabel(TECHS[part.research].name)].join(' · ');
+    if (enabled) {
+      const control = document.createElement('button');
+      control.type = 'button';
+      control.dataset.part = part.id;
+      control.setAttribute('aria-label', t('Show on portrait') + ' · ' + label);
+      control.title = t('Show on portrait');
+      control.append(status, detail);
+      row.append(control);
+    } else {
+      row.append(status, detail);
+      row.setAttribute('aria-label', label);
+    }
     return row;
   }));
+  const selected = view.stage.dataset.inspect;
+  inspectPart(view, model.parts.includes(selected) ? selected : null);
+  if (focusedPart) (view.partList.querySelector('[data-part="' + focusedPart + '"]') ?? view.form).focus({preventScroll:true});
+  const rank = AVATAR_FORMS.indexOf(form) + 1;
+  view.progression.setAttribute('aria-label', t('Current form'));
+  view.progression.setAttribute('aria-valuenow', rank);
+  view.progression.setAttribute('aria-valuetext', t(form.name) + ' · ' + rank + ' / ' + AVATAR_FORMS.length);
+  for (const [i, segment] of [...view.progression.children].entries()) {
+    segment.dataset.lit = String(i < rank);
+    segment.title = t(AVATAR_FORMS[i].name);
+  }
 }
 
 export function renderAvatar(container, model, reaction = null) {

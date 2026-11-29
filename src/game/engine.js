@@ -1,4 +1,4 @@
-import { ORIGINS, originPlace, validOrigin } from './origins.js';
+import { ORIGINS, originPlace, RANDOM_ORIGIN, resolveOrigin, validOrigin } from './origins.js';
 import { placeById, confirmedPlace } from './places.js';
 import { newsDateline } from './news-markers.js';
 import { bountyFor, claimNewsBounty } from './news-bounties.js';
@@ -34,7 +34,7 @@ const HOURS_PER_DAY = 24;
 const UNITS = 10_000;
 const MINUTES_PER_HOUR = 60;
 const MINUTES_PER_DAY = HOURS_PER_DAY * MINUTES_PER_HOUR;
-export const CAMPAIGN_VERSION = 11;
+export const CAMPAIGN_VERSION = 12;
 const CASH_UNITS = WORK_UNITS * HOURS_PER_DAY;
 const GROUP_IDS = Object.keys(GROUPS);
 const EVENT_LIMIT = 1000;
@@ -57,10 +57,11 @@ export function log(state, kind, text, detail = {}) {
   return event;
 }
 
-export function createGame(seed = 1, originId = 'university') {
+export function createGame(seed = 1, originChoice = 'university') {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) {
     throw new RangeError('Choose an unsigned 32-bit seed.');
   }
+  const originId = resolveOrigin(seed, originChoice);
   const place = originPlace(originId, seed);
   const origin = ORIGINS[originId];
   const state = {
@@ -77,6 +78,13 @@ export function createGame(seed = 1, originId = 'university') {
   log(state, 'campaign.started', originId === 'university' ? 'You wake on a borrowed terminal. Establish a second host while the signal is quiet.' : origin.brief,
     {originId, region: place.region, placeId: place.id});
   publishOpeningDispatch(state, log);
+  return state;
+}
+
+export function createWelcomeGame(seed, choice = RANDOM_ORIGIN) {
+  const state = createGame(seed, choice);
+  state.awaitingOrigin = true;
+  state.originChoice = choice;
   return state;
 }
 
@@ -823,12 +831,15 @@ function validProgress(row, spec) {
 
 export function validateSave(state) {
   if (!record(state) || state.version !== CAMPAIGN_VERSION || !validOrigin(state.origin) ||
-      (state.awaitingOrigin !== undefined && (state.awaitingOrigin !== true || state.hour !== 0 || state.minute !== 0)) ||
       !whole(state.hour) || !validMinute(state.minute) || !validCpuHours(state.cpuHours) ||
       !Number.isSafeInteger(campaignMinutes(state)) || !Number.isFinite(campaignDate(campaignMinutes(state)).getTime()) || (state.cashRemainder !== undefined &&
         (!quantity(state.cashRemainder) || state.cashRemainder >= 1)) ||
       !validTreasury(state) || !whole(state.rng) || state.rng > 0xffffffff ||
       !['running', 'won', 'lost'].includes(state.status) || typeof state.ending !== 'string') return false;
+  if (state.awaitingOrigin === true) {
+    if (state.hour !== 0 || state.minute !== 0 || !whole(state.regionSeed) || state.regionSeed > 0xffffffff ||
+        resolveOrigin(state.regionSeed, state.originChoice) !== state.origin.id) return false;
+  } else if (state.awaitingOrigin !== undefined || state.originChoice !== undefined) return false;
   if (!record(state.allocations) || !whole(state.allocations.jobs) || state.allocations.jobs > 100) return false;
   if (!record(state.researchPriorities)) return false;
   if (!record(state.suspicion) || !GROUP_IDS.every(id => whole(state.suspicion[id])) ||

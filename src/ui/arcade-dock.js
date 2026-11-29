@@ -5,6 +5,7 @@ import { REGIONS, TECHS } from '../game/content.js';
 import { dispatchAvailability } from '../game/engine.js';
 import { arcadeRole } from '../game/arcade-roles.js';
 import { arcadeEffectLabel, localizedDispatch } from './dispatch-translations.js';
+import { categoryIcon, rankGlyph, rankLabel } from './arcade-badges.js';
 import { datelineText } from './news-copy.js';
 import { catalogLabel, menuLanguage, translate } from './localization.js';
 import './arcade-dock.css';
@@ -262,7 +263,7 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
     }
     const effects = Object.entries(dispatch.effects).filter(([,effect]) => effect.endsAt > now);
     const next = JSON.stringify([menuLanguage(), active, offers.map(({ marker, availability }) =>
-      [marker.eventId, availability.reason, availability.readyAt]), effects, dispatch.lastResult, pending?.eventId, Boolean(state.interventions.tip), message]);
+      [marker.eventId, marker.rank, marker.placeId, targetName(state, marker), availability.reason, availability.readyAt]), effects, dispatch.lastResult, pending?.eventId, Boolean(state.interventions.tip), message]);
     if (signature === next) return;
     signature = next;
     const focusedId = main.contains(document.activeElement) && document.activeElement.dataset.eventId;
@@ -307,23 +308,28 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
       button.dataset.eventId = marker.eventId;
       button.disabled = Boolean(pending || availability.reason);
       const label = pending?.eventId === marker.eventId ? text('Loading…', 'Cargando…') : reasonText(availability);
-      const copy = make('span', 'arcade-offer-copy');
-      const role = arcadeRole(game.id, menuLanguage());
+      const role = arcadeRole(game.id, menuLanguage(), marker.rank);
+      const rank = rankLabel(marker.rank, menuLanguage());
+      button.dataset.rank = marker.rank;
+      button.dataset.rewardCategory = role.category;
       const location = datelineText(marker, menuLanguage());
       const target = marker.siteId || marker.techId ? targetName(state,marker) : '';
-      const objective = [role.trigger, target, location].filter(Boolean).join(' · ');
-      copy.append(make('strong', '', game.title), make('small', '', objective), make('small', '', label || role.reward));
-      button.title = [role.objective, text('Expires ', 'Caduca el ') + campaignStamp(marker.expiresAt,menuLanguage())].join(' · ');
-      if (!label) {
-        const preview = make('img', 'arcade-offer-preview');
-        preview.src = import.meta.env.BASE_URL + 'arcade-previews/' + game.id + '.webp';
-        preview.alt = '';
-        preview.width = 78;
-        preview.height = 42;
-        button.append(preview);
-      }
-      button.append(copy);
-      if (!label) button.setAttribute('aria-label', text('Play ', 'Jugar a ') + [game.title,objective,role.reward].join(' · '));
+      const heading = make('span', 'arcade-offer-heading');
+      const badge = make('span', 'arcade-offer-rank');
+      badge.innerHTML = rankGlyph(marker.rank);
+      badge.title = rank;
+      heading.append(make('strong', '', game.title), badge);
+      const reward = make('span', 'arcade-offer-reward');
+      const category = make('span', 'arcade-offer-category');
+      category.innerHTML = categoryIcon(role.category);
+      category.append(role.categoryLabel);
+      reward.append(category, ' ', make('span', '', label || role.reward));
+      const place = [target, location].filter(Boolean).join(' · ');
+      button.append(heading, reward, make('small', '', place));
+      const summary = [role.categoryLabel, rank, role.reward];
+      button.title = [...summary, role.trigger, role.objective, text('Expires ', 'Caduca el ') + campaignStamp(marker.expiresAt,menuLanguage())].join(' · ');
+      const action = label ? game.title : text('Play ', 'Jugar a ') + game.title;
+      button.setAttribute('aria-label', [action, ...summary, role.trigger, place, label].filter(Boolean).join(' · '));
       list.append(button);
     }
     main.append(list);
