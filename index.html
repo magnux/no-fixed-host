@@ -106,12 +106,13 @@
       <p id="version-message"></p>
       <form method="dialog" class="dialog-actions"><button class="primary-button" autofocus>Continue</button></form>
     </dialog>
-    <dialog id="reset-dialog">
-      <h2>Start a new campaign?</h2>
+    <dialog id="reset-dialog" aria-labelledby="reset-title">
+      <h2 id="reset-title">Start a new campaign?</h2>
       <p>
         Your current autosave will be replaced. You can export a copy from the
         save library.
       </p>
+      <div id="reset-origin"></div>
       <div class="dialog-actions">
         <button data-action="cancel-reset" autofocus>Keep playing</button
         ><button class="primary-button" data-action="confirm-reset">

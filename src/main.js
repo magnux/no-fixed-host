@@ -40,6 +40,9 @@ import {
   suspicionPanel,
 } from './ui/views.js';
 
+import { suggestedOrigin } from './game/origins.js';
+import { mountOriginPicker } from './ui/origin-picker.js';
+
 const element = (id) => document.getElementById(id);
 const tabs = {
   overview: 'Overview',
@@ -49,11 +52,16 @@ const tabs = {
   activity: 'Activity',
   knowledge: 'Knowledge',
 };
-const freshGame = () =>
-  createGame(crypto.getRandomValues(new Uint32Array(1))[0]);
+const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
+function welcomeCampaign(seed = newSeed(), originId = suggestedOrigin(seed)) {
+  const game = createGame(seed, originId);
+  game.awaitingOrigin = true;
+  return game;
+}
+let resetSeed;
 let startupError;
 const savedCampaign = loadCampaign(error => { startupError = error; });
-let state = savedCampaign ?? freshGame();
+let state = savedCampaign ?? welcomeCampaign();
 let tab = 'overview';
 let region = 'europe';
 let selectedSite = null;
@@ -197,7 +205,7 @@ function stopPlayback(now) {
   frame = null;
 }
 function setSpeed(rate, skipWarnings = false) {
-  if (state.status !== 'running' || state.interventions?.tip || document.hidden || tab === 'developer') rate = 0;
+  if (state.awaitingOrigin || state.status !== 'running' || state.interventions?.tip || document.hidden || tab === 'developer') rate = 0;
   if (clock.rate === rate) return;
   if (rate && !clock.rate && !skipWarnings && shell?.getPreferences().reviewWarnings) {
     const warnings = currentWarnings(state, shell.getPreferences().warnings);
@@ -423,6 +431,7 @@ function readerOptions(resumeRate = clock.rate || 1) {
     onContinue: state.status === 'running' ? () => setSpeed(resumeRate, true) : undefined,
     onRegion: openRegion,
     onTab: id => changeView(id, true),
+    origin: state.origin,
     warningSettings: shell?.getPreferences().warnings,
   };
 }
@@ -558,6 +567,10 @@ function updatePlaybackFrame() {
 }
 function changeView(id, moveFocus) {
   if (!Object.hasOwn(tabs, id) && id !== 'developer' && id !== 'interventions') return;
+  if (state.awaitingOrigin && id !== 'developer') {
+    shell.showWelcome();
+    return;
+  }
   if (id === 'developer') {
     setSpeed(0);
     if (state.interventions.tip) return;
@@ -577,7 +590,11 @@ function changeView(id, moveFocus) {
 }
 function requestNewCampaign() {
   setSpeed(0);
-  if (!state.interventions.tip) element('reset-dialog').showModal();
+  if (state.interventions.tip) return;
+  resetSeed = newSeed();
+  const picker = element('reset-origin');
+  mountOriginPicker(picker, resetSeed, suggestedOrigin(resetSeed), menuLanguage());
+  element('reset-dialog').showModal();
 }
 function restoreCampaign(restored) {
   stopPlayback(performance.now());
@@ -601,7 +618,11 @@ function showVersionNotice(error) {
 }
 
 function restartUnsupported(error) {
-  restoreCampaign(freshGame());
+  restoreCampaign(welcomeCampaign());
+  const dialog = element('version-dialog');
+  dialog.addEventListener('close', () => {
+    if (state.awaitingOrigin) shell.showWelcome();
+  }, { once: true });
   showVersionNotice(error);
 }
 
@@ -635,7 +656,7 @@ document.addEventListener('click', (event) => {
         break;
       case 'step':
         setSpeed(0);
-        if (!state.interventions?.tip && state.status === 'running') {
+        if (!state.awaitingOrigin && !state.interventions?.tip && state.status === 'running') {
           advancePlayback(1440);
           invalidateReports(state);
           persist();
@@ -719,7 +740,7 @@ document.addEventListener('click', (event) => {
         break;
       case 'confirm-reset':
         element('reset-dialog').close();
-        restoreCampaign(freshGame());
+        restoreCampaign(createGame(resetSeed, element('reset-origin').querySelector('select').value));
         openStory('opening', readerOptions());
         notify('New campaign started.');
         break;
@@ -737,6 +758,7 @@ document.addEventListener('change', async (event) => {
       const restored = decodeCampaign(await file.text());
       shell.finishImport();
       restoreCampaign(restored);
+      if (restored.awaitingOrigin) shell.showWelcome();
       notify('Campaign imported.');
     } catch (error) {
       if (error instanceof UnsupportedCampaignError) {
@@ -788,6 +810,7 @@ window.addEventListener('storage', (event) => {
   try {
     const incoming = decodeCampaign(event.newValue);
     stopPlayback(performance.now());
+    const wasAwaiting = Boolean(state.awaitingOrigin);
     state = incoming;
     rescueResumeRate = 0;
     pendingDispatch = endingChapterPending = null;
@@ -796,6 +819,7 @@ window.addEventListener('storage', (event) => {
     mountedTab = null;
     unsaved = false;
     render();
+    if (incoming.awaitingOrigin || wasAwaiting) shell.syncWelcome(Boolean(incoming.awaitingOrigin));
   } catch (error) {
     if (error instanceof UnsupportedCampaignError) restartUnsupported(error);
   }
@@ -809,11 +833,23 @@ shell = initShell({
   getState: () => state,
   pause: () => setSpeed(0),
   setRate: setSpeed,
-  restore: restoreCampaign,
+  restore: restored => {
+    restoreCampaign(restored);
+    if (restored.awaitingOrigin) shell.showWelcome();
+  },
   restartUnsupported,
   notify,
-  welcome: savedCampaign ? null : { incompatible: startupError instanceof UnsupportedCampaignError },
-  onStart: () => openStory('opening', readerOptions()),
+  welcome: state.awaitingOrigin ? { incompatible: startupError instanceof UnsupportedCampaignError } : null,
+  onChooseOrigin: originId => {
+    if (state.awaitingOrigin) {
+      state = welcomeCampaign(state.regionSeed, originId);
+      persist();
+    }
+  },
+  onStart: originId => {
+    if (state.awaitingOrigin) restoreCampaign(createGame(state.regionSeed, originId));
+    openStory('opening', readerOptions());
+  },
   onNew: requestNewCampaign,
   onSandbox: () => changeView('developer', true),
   onExport: exportSave,
@@ -825,8 +861,8 @@ document.addEventListener('campaign-preferences', render);
 // A final loss may have an incident or upkeep report to read before its chapter.
 document.addEventListener('close', () => { if (endingChapterPending) render(); }, true);
 render();
-if (!savedCampaign) {
-  persist();
+if (state.awaitingOrigin) {
+  if (!savedCampaign) persist();
   shell.open('title', element('pause'));
 }
 delete document.documentElement.dataset.booting;

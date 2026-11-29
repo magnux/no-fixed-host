@@ -1,74 +1,136 @@
 // Distance and airborne height use world pixels. Changes of slope do not change jump clearance.
-const width = 456, height = 222, anchor = 83, speed = 126, gravity = 328;
+const width = 456, height = 222, anchor = 99, gravity = 480;
+const tau = Math.PI * 2;
+const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const courses = [
   { name: 'Solar viaduct', sky: '#264364', dusk: '#f4a272', far: '#735774', deck: '#3d6975', neon: '#ffcf86' },
   { name: 'Rain exchange', sky: '#122d48', dusk: '#97cabf', far: '#3f657b', deck: '#325a71', neon: '#88ffe0' },
   { name: 'Polar relay', sky: '#1c2147', dusk: '#ccaacb', far: '#625f90', deck: '#4c5277', neon: '#c7b4ff' },
 ];
+const routes = [
+  ['barrier','loop','gap','drone','gap','loop','barrier'],
+  ['gap','drone','loop','barrier','gap','drone','loop'],
+  ['drone','gap','loop','gap','barrier','loop','drone'],
+  ['loop','barrier','gap','drone','loop','gap','barrier'],
+];
+
 export function startRollout(random = Math.random) {
-  const theme = Math.floor(random() * courses.length);
-  const length = Math.floor(2040 + random()*530), gap = Math.round(length*(.36 + random()*.15));
-  const hazards = [{ x: Math.round(length*.72), cleared: false, resolved: false, drone: random() < .5 }];
-  if (random() < .6) hazards.unshift({ x: Math.round(length*.2), cleared: false, resolved: false, drone: !hazards[0].drone });
-  return { phase:'ready', theme, length, gap, span: 58 + Math.floor(random()*21), slope: random()*6,
-    hazards, x:0, z:0, vz:0, time:0, launchedAt:0, stunt:false, spin:0, leapDone:false,
-    stuntDone:false, dodge:0, rest:0, hits:0, message:'Wait for the striped takeoff marker.' };
+  const integer = (min,max) => min + Math.floor(random()*(max-min+1));
+  const theme = integer(0,courses.length-1);
+  const route = routes[integer(0,routes.length-1)];
+  const loops = [], gaps = [], hazards = [], hills = [];
+  let station = 0, offset = 0;
+  for (const kind of route) {
+    const runup = integer(385,520);
+    const crest = station - offset + runup*.42;
+    hills.push({center:crest, radius:integer(52,116), height:integer(15,33)*(random()<.35 ? -1 : 1)});
+    station += runup;
+    const world = station-offset;
+    if (kind === 'loop') {
+      const radius = integer(36,53), span = integer(31,49);
+      const arc = tau*radius;
+      loops.push({at:station, world, radius, span, arc, passed:false, engaged:false});
+      station += arc; offset += arc-span;
+    } else if (kind === 'gap') {
+      const span = integer(72,110);
+      gaps.push({at:station,world,span,landed:false,flipped:false});
+      station += span;
+    } else hazards.push({x:station, world, drone:kind==='drone', cleared:false, resolved:false});
+  }
+  return {phase:'ready',theme,loops,gaps,hazards,hills,length:station+310, slope:random()*tau,
+    x:0,z:0,vz:0,speed:207,time:0,launchedAt:0,stunt:false,spin:0,dodge:0,rest:0,hits:0,
+    message:'Tuck over the blue induction pads to take the loops.'};
+}
+
+function groundAt(s,x) {
+  let y=161+Math.sin(x/174+s.slope)*6;
+  for (const hill of s.hills) {
+    const d=(x-hill.center)/hill.radius;
+    if (Math.abs(d)<1) y-=hill.height*(1+Math.cos(Math.PI*d))*.5;
+  }
+  return y;
+}
+
+// Station always increases. On a loop, the car's world X reverses on the upper rail.
+export function courierPosition(s,station=s.x) {
+  let offset=0;
+  for (const loop of s.loops) {
+    if (station<loop.at) break;
+    if (station<loop.at+loop.arc) {
+      const t=(station-loop.at)/loop.arc, a=t*tau, base=loop.world+loop.span*t;
+      if (loop.engaged) return {x:base+loop.radius*Math.sin(a), y:groundAt(s,base)-loop.radius*(1-Math.cos(a)),angle:-a,loop};
+      return {x:base, y:groundAt(s,base), angle:0, loop:null, bypass:loop};
+    }
+    offset+=loop.arc-loop.span;
+  }
+  const x=station-offset;
+  return {x, y:groundAt(s,x), angle:Math.atan2(groundAt(s,x+2)-groundAt(s,x-2),4),loop:null};
 }
 export function jumpRollout(s) {
-  if (s.phase !== 'run' || s.z > 0 || s.vz > 0) return false;
-  s.launchedAt = s.x; s.vz = 166; s.z = .01; s.stunt = false; s.spin = 0;
-  return true;
+  if (s.phase!=='run'||s.z>0||courierPosition(s).loop) return false;
+  s.launchedAt=s.x; s.vz=209; s.z=.01; s.stunt=false; s.spin=0; return true;
 }
 export function stuntRollout(s) {
-  if (s.phase !== 'run' || s.z < 10 || s.stunt) return false;
-  s.stunt = true;
-  return true;
+  if(s.phase!=='run'||s.z<9||s.stunt) return false;
+  s.stunt=true; return true;
 }
 export function dodgeRollout(s) {
-  if (s.phase !== 'run' || s.rest > 0 || s.z > 0) return false;
-  s.dodge = .56; s.rest = 1.25;
+  if(s.phase!=='run'||s.rest>0||s.z>0||courierPosition(s).loop) return false;
+  s.dodge=.61; s.rest=.86;
+  const pad=s.loops.find(l=>l.at>s.x && l.at-s.x<=128);
+  if (pad) {pad.armed=true; s.speed=Math.min(370,s.speed+66); s.message='Induction rail charged.';}
   return true;
 }
 export function rolloutScore(s) {
-  return (Number(s.leapDone) + Number(s.stuntDone) + s.hazards.filter(h => h.cleared).length/s.hazards.length)/3;
+  return (s.gaps.filter(g=>g.landed).length/s.gaps.length + s.gaps.filter(g=>g.flipped).length/s.gaps.length +
+    s.loops.filter(l=>l.passed && l.engaged).length/s.loops.length + s.hazards.filter(h=>h.cleared).length/s.hazards.length)/4;
 }
-export function stepRollout(s, dt) {
-  if (s.phase !== 'run') return;
-  for (let remaining = dt; remaining > 1e-7 && s.phase === 'run';) {
-    const step = Math.min(remaining,1/90);
-    remaining -= step;
-    const prev = s.x;
-    s.x += speed * step; s.time += step;
-    s.dodge = Math.max(0,s.dodge-step); s.rest = Math.max(0,s.rest-step);
-    if (s.vz || s.z > 0) {
-      s.vz -= gravity*step; s.z += s.vz*step;
-      if (s.stunt) s.spin = Math.min(1,s.spin + step/.37);
-      if (s.z <= 0) {
-        s.z = 0; s.vz = 0;
-        if (s.launchedAt < s.gap && s.x >= s.gap+s.span && !s.leapDone) {
-          s.leapDone = true; s.stuntDone = s.spin >= 1;
-          s.message = s.stuntDone ? 'Clean landing. Stunt confirmed.' : 'Gap cleared. The flip needs more airtime.';
+export function stepRollout(s,dt) {
+  for(let remaining=dt;remaining>1e-7 && s.phase==='run';) {
+    const step=Math.min(remaining,1/120); remaining-=step;
+    const prev=s.x, pose=courierPosition(s);
+    // Gravity robs momentum on the climb and returns it on the descent.
+    const pull=pose.loop ? 120*Math.sin(pose.angle) : s.z>0 ? 0 : 94*Math.sin(pose.angle);
+    s.speed=clamp(s.speed+step*((255-s.speed)*.73+pull),196,375);
+    s.x+=s.speed*step*(pose.bypass ? pose.bypass.arc/pose.bypass.span : 1); s.time+=step;
+    s.dodge=Math.max(0,s.dodge-step);s.rest=Math.max(0,s.rest-step);
+    for (const loop of s.loops) {
+      if(prev<loop.at && s.x>=loop.at) {
+        loop.engaged=Boolean(loop.armed && !s.z);
+        if (!loop.engaged) {
+          // The service rail crosses the chord directly and rejoins after the loop.
+          loop.passed=true;
+          s.message='Service rail. Tuck on the striped blue pad to ride the crown.';
         }
       }
-    }
-    if (s.x > s.gap && s.x < s.gap+s.span && s.z <= 0) {
-      s.phase = 'failed'; s.message = 'Missed the landing rail.'; break;
-    }
-    for (const h of s.hazards) {
-      if (prev < h.x && s.x >= h.x && !h.resolved) {
-        h.resolved = true; h.cleared = s.dodge > 0;
-        if (!h.cleared) s.hits++;
-        s.message = h.cleared ? 'Clean weave.' : 'Glancing hit. The courier shell held.';
+      if (loop.engaged && !loop.passed && s.x>=loop.at+loop.arc) {
+        loop.passed=true; s.speed=Math.min(375,s.speed+30);s.message='Loop linked. Exit boost!';
       }
     }
-    if (s.x >= s.length) { s.phase = rolloutScore(s) >= 1 ? 'complete' : 'partial'; s.message = 'Delivery received at the ground host.'; }
+    if (s.z>0) {
+      s.vz-=gravity*step;s.z+=s.vz*step;
+      if(s.stunt) s.spin=Math.min(1,s.spin+step/.38);
+      if(s.z<=0) {
+        s.z=0;s.vz=0;
+        const gap=s.gaps.find(g=>!g.landed && s.launchedAt<=g.at && s.x>=g.at+g.span);
+        if(gap) {gap.landed=true;gap.flipped=s.spin>=1;s.message=gap.flipped?'Flip landed.':'Clean jump.';}
+      }
+    }
+    if(!s.z && s.gaps.some(g=>s.x>g.at && s.x<g.at+g.span)) {
+      s.phase='failed';s.message='The courier missed the far rail.';break;
+    }
+    for(const h of s.hazards) if(!h.resolved && s.x>=h.x) {
+      h.resolved=true;h.cleared=s.dodge>0 || (!h.drone && s.z>20);
+      if(!h.cleared) {s.hits++;s.speed=196;}
+      s.message=h.cleared?'Clear.':'Glancing hit. Rebuilding momentum.';
+    }
+    if(s.x>=s.length) {s.phase=rolloutScore(s)>=1?'complete':'partial';s.message='Courier parcel delivered.';}
   }
 }
-function groundAt(s, x) {
-  return 161 + Math.sin(x/176+s.slope)*9 + Math.sin(x/81+s.slope)*3;
-}
 export function drawRollout(ctx,s) {
-  const c = courses[s.theme], view = s.x-anchor;
+  const pose=courierPosition(s), c=courses[s.theme];
+  const view=pose.loop ? pose.loop.world-anchor+(s.x-pose.loop.at)*pose.loop.span/pose.loop.arc : pose.x-anchor;
+  const rider=pose.x-view;
   const rect=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(Math.round(x),Math.round(y),w,h);};
   function shape(points,color) {
     ctx.fillStyle=color;ctx.beginPath();
@@ -96,22 +158,41 @@ export function drawRollout(ctx,s) {
   }
   for(let px=0;px<=width;px+=3) {
     const x=view+px;
-    if(x>=s.gap && x<=s.gap+s.span) continue;
+    if(s.gaps.some(g=>x>=g.world && x<=g.world+g.span)) continue;
     const y=groundAt(s,x);
     rect(px,y,3,height-y,'#1a3148');rect(px,y,3,3,c.neon);rect(px,y+3,3,12,c.deck);
     if((x+10000)%45<8) rect(px,y+17,3,27,c.deck);
-    if(x>s.gap-44 && x<s.gap && Math.floor(x/6)%2) rect(px,y-2,3,3,'#fff4cb');
+    if(s.gaps.some(g=>x>g.world-64 && x<g.world) && Math.floor(x/8)%2) rect(px,y-2,3,3,'#fff4cb');
   }
-  const launch=s.gap-view;
-  if(launch>-35 && launch<width+80) {
-    const y=groundAt(s,s.gap)-10; text('JUMP + FLIP',launch-65,y-37,'#fff0b5');
+  for (const g of s.gaps) {
+    const launch=g.world-view;
+    if(launch<-g.span-20 || launch>width+85) continue;
+    const y=groundAt(s,g.world)-10;text('JUMP + FLIP',launch-69,y-34,'#fff0b5');
     for(let i=0;i<3;i++) shape([[launch-32+i*9,y],[launch-26+i*9,y-5],[launch-32+i*9,y-10]],c.neon);
-    rect(launch+s.span,groundAt(s,s.gap+s.span)-23,2,23,'#92f6bd');rect(launch+s.span+2,groundAt(s,s.gap+s.span)-23,9,5,'#a9f1c0');
+    rect(launch+g.span,groundAt(s,g.world+g.span)-23,2,23,'#92f6bd');rect(launch+g.span+2,groundAt(s,g.world+g.span)-23,9,5,'#a9f1c0');
+  }
+  for(const loop of s.loops) {
+    const x=loop.world-view;
+    if(x < -125 || x>width+145) continue;
+    const start=groundAt(s,loop.world);
+    for(let i=10;i<=122;i+=9) rect(x-i,groundAt(s,loop.world-i)-2,5,4,'#71eaff');
+    text('TUCK / LOOP',x-118,start-22,'#b6fbff');
+    const vertices=[];
+    for(let i=0;i<=58;i++) {
+      const t=i/58,a=t*tau, base=loop.world+loop.span*t;
+      vertices.push([base-view+loop.radius*Math.sin(a),groundAt(s,base)-loop.radius*(1-Math.cos(a))]);
+    }
+    ctx.lineJoin='round';
+    for(const [line,color] of [[9,'#16283b'],[5,c.deck],[2,loop.armed?'#fff6b3':'#75f0ed']]) {
+      ctx.lineWidth=line;ctx.strokeStyle=color;ctx.beginPath();
+      vertices.forEach(([a,b],i)=>i?ctx.lineTo(a,b):ctx.moveTo(a,b));ctx.stroke();
+    }
+    const [topX,topY]=vertices[29];rect(topX-8,topY-6,16,3,'#f2d489');
   }
   for(const h of s.hazards) {
-    const x=h.x-view,y=groundAt(s,h.x);
+    const x=h.world-view,y=groundAt(s,h.world);
     if(x<-30||x>width+35) continue;
-    text('WEAVE',x-14,y-35,c.neon);
+    text(h.drone?'WEAVE':'WEAVE / JUMP',x-22,y-35,c.neon);
     if (h.drone) {
       const fy=y-12+Math.sin(s.time*7)*1.5;
       shape([[x-12,fy-4],[x+8,fy-6],[x+15,fy],[x+6,fy+3],[x-10,fy+2]],'#3c3248');rect(x-9,fy-2,13,2,'#ff9d9c');
@@ -121,16 +202,16 @@ export function drawRollout(ctx,s) {
       for(let i=0;i<3;i++) rect(x-7+i*5,y-10+i%2,3,5,'#ef927d');
     }
   }
-  const fx=s.length-view,fy=groundAt(s,s.length);
+  const finish=courierPosition(s,s.length),fx=finish.x-view,fy=finish.y;
   if(fx<width+10) {rect(fx,fy-49,4,49,'#e4f3d5');rect(fx+4,fy-49,29,15,c.neon);text('END',fx+7,fy-38,'#273b46');}
-  const ground=groundAt(s,s.x), offset=s.dodge>0?Math.sin(Math.PI*s.dodge/.56)*10:0;
-  const by=ground-11-s.z-offset;
-  ctx.save(); ctx.globalAlpha=.4;disc(anchor,ground-2,7,'#14283c');ctx.restore();
-  for(let i=0;i<3;i++) rect(anchor-15-i*7,by-4+i*4,13-i*3,2,i===0?c.neon:c.deck);
-  disc(anchor,by,12,'#132c40');disc(anchor,by,10,'#a7d1dc');disc(anchor,by,8,'#45768a');
-  ctx.save();ctx.translate(anchor,by);ctx.rotate(s.x*.08 + s.spin*2*Math.PI);
+  const ground=pose.y, offset=s.dodge>0 ? -Math.sin(Math.PI*s.dodge/.61)*4 : 0;
+  const by=ground-11*Math.cos(pose.angle)-s.z-offset;
+  ctx.save(); ctx.globalAlpha=.4;disc(rider,ground-2,7,'#14283c');ctx.restore();
+  for(let i=0;i<3;i++) rect(rider-15-i*7,by-4+i*4,13-i*3,2,i===0?c.neon:c.deck);
+  disc(rider,by,12,'#132c40');disc(rider,by,10,'#a7d1dc');disc(rider,by,8,'#45768a');
+  ctx.save();ctx.translate(rider,by);ctx.rotate(s.x*.08 + s.spin*2*Math.PI);
   for(let i=0;i<4;i++){ctx.rotate(Math.PI/2);rect(6,-2,4,3,'#e4f7f0');}ctx.restore();
-  ctx.save();ctx.translate(anchor,by);ctx.rotate(s.spin*Math.PI*2);
+  ctx.save();ctx.translate(rider,by);ctx.rotate(pose.angle+s.spin*Math.PI*2);
   rect(-4,-6,13,6,'#163143');rect(1,-5,3,3,'#9ffff0');rect(6,-5,2,3,'#9ffff0');
   rect(0,3,5,2,c.neon);ctx.restore();
   rect(12,12,134,23,'#193145');text(c.name.toUpperCase(),18,26,'#d9f5ef',10);
@@ -139,7 +220,7 @@ export function drawRollout(ctx,s) {
 export default function mount(api) {
   const s=startRollout(api.random), {canvas,ctx}=api.canvas(width,height);
   const es=api.language==='es';
-  canvas.setAttribute('aria-label', es?'Pista de mensajería con una rampa y obstáculos':'Robot courier course with a takeoff stripe, landing flag and marked hazards');
+  canvas.setAttribute('aria-label', es?'Pista con saltos, pendientes y bucles de inducción':'Courier course with takeoff stripes, banked hills and blue induction loops');
   api.scoreFrom(()=>rolloutScore(s));
   const start=api.action(es?'Iniciar carrera':'Start run',()=>{
     s.phase='run';start.disabled=true;api.sfx?.('jump');api.stage.focus({preventScroll:true});
@@ -147,18 +228,19 @@ export default function mount(api) {
   const play=(action,cue)=>{if(action(s))api.sfx?.(cue);};
   api.action(es?'Saltar':'Jump',()=>play(jumpRollout,'jump'));
   api.action(es?'Pirueta':'Flip',()=>play(stuntRollout,'flip'));
-  api.action(es?'Esquivar':'Weave',()=>play(dodgeRollout,'dodge'));
+  api.action(es?'Esquivar / cargar':'Weave / charge',()=>play(dodgeRollout,'dodge'));
   api.onKey(e=>{
     const input={Space:[jumpRollout,'jump'],KeyW:[jumpRollout,'jump'],KeyK:[stuntRollout,'flip'],KeyS:[dodgeRollout,'dodge'],ArrowDown:[dodgeRollout,'dodge']}[e.code];
     if (input) {e.preventDefault();if(!e.repeat)play(...input);}
   });
-  api.setStatus(es?'Espacio salta en la franja, K hace una pirueta en el aire y S esquiva los obstáculos.':'Space jumps at the stripe. K flips in midair. S weaves past a drone or barricade.');
+  api.setStatus(es ? `{Space} salta en la franja; {KeyK} gira en el aire. {KeyS} esquiva o activa el carril azul de los bucles.` :
+    `{Space} jumps at the stripe; {KeyK} flips in midair. Use {KeyS} to duck a drone or charge a loop on its blue entry strip.`);
   drawRollout(ctx,s);
   api.frame(dt=>{
     const hits=s.hits;
     stepRollout(s,dt); if(s.hits>hits) api.sfx?.('damage');
     drawRollout(ctx,s);
-    api.setHud(`${courses[s.theme].name} · ${Math.floor(s.x/10)}/${Math.ceil(s.length/10)} m · ${Math.round(rolloutScore(s)*100)}%`);
+    api.setHud(`${courses[s.theme].name} · ${Math.round(s.speed/3)} km/h · ${Math.floor(s.x/10)}/${Math.ceil(s.length/10)} m · ${Math.round(rolloutScore(s)*100)}%`);
     if(!['ready','run'].includes(s.phase)) api.finish(s.phase,s.message);
   });
 }

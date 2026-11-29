@@ -4,10 +4,10 @@ const floor = 138;
 const end = 640;
 const walkSpeed = 104;
 const bossGate = 428;
-// A stage can be played as a single job. Modules carry over only if the player keeps going.
+// Every plant is independently playable. Foundry equips the persistent rescue shield at its boss gate.
 export const plants = {
   foundry: {
-    name: 'Foundry', boss: 'Kiln Walker', reward: 'Long parry', light: '#ffc680', hot: '#ff704c',
+    name: 'Foundry', boss: 'Kiln Walker', reward: 'Reactive shield', light: '#ffc680', hot: '#ff704c',
     sky: '#271c34', horizon: '#723d49', metal: '#92565b',
     decks: [[0, 95, floor], [116, 181, 126], [208, 260, 126], [371, end, floor]],
     vents: [69, 403], fragile: 2, crawler: 145, drone: 237, shotDelay: 1.6,
@@ -32,8 +32,8 @@ export const plants = {
   },
 };
 
-export function newChassis() {
-  return { phase: 'choose', cleared: [], stage: null, time: 0,
+export function newChassis({shieldUnlocked = false} = {}) {
+  return { phase: 'choose', shieldUnlocked, shieldCooldown:0, shieldHits:0, cleared: [], stage: null, time: 0,
     message: 'Choose any plant. Recover its core to extract, or keep the module for another job.' };
 }
 
@@ -44,13 +44,13 @@ export function enterPlant(game, id) {
   Object.assign(game, {
     phase: 'run', stage: id, peakX: 24, x: 24, y: floor, vy: 0, face: 1, deck: 0, hp: maxHp, maxHp,
     elapsed: game.cadence ?? 0, dash: 0, usedDash: false, cooldown: 0, invulnerable: 0, collapse: 0,
-    shield: 0, shieldCooldown: 0, effects: [], stride: 0, moving: false, reflections: 0,
+    shieldFlash: 0, effects: [], stride: 0, moving: false,
     bullets: [], embers: [], checkpoint: false, bossHp: 8, bossFlash: 0, bossClock: 0, nextShot: 1.3 + (game.cadence ?? 0)*.25, wave: 0,
     enemies: [
       { type: 'crawler', origin: plant.crawler, x: plant.crawler, y: floor - 7, hp: 2, flash: 0 },
       { type: 'sentry', origin: plant.drone, x: plant.drone, y: floor - 62, hp: 3, flash: 0, charge: 1.7 + (game.cadence ?? 0)*.6 },
     ],
-    message: 'Jump, then dash across striped shafts. The sentry flashes before its heavy shot. Shield just before impact.',
+    message: 'Jump, then dash across striped shafts. Watch for sentry flashes before a heavy shot.',
   });
 }
 
@@ -66,20 +66,14 @@ export function jumpChassis(game) {
 }
 
 export function airDash(game) {
-  if (game.phase !== 'run' || game.deck !== null || game.usedDash || game.shield > 0) return;
+  if (game.phase !== 'run' || game.deck !== null || game.usedDash) return;
   game.dash = game.cleared.includes('turbine') ? .28 : .24;
   game.usedDash = true;
   game.vy = 0;
 }
 
-export function shieldChassis(game) {
-  if (game.phase !== 'run' || game.shieldCooldown > 0 || game.dash > 0) return;
-  game.shield = game.cleared.includes('foundry') ? .60 : .40;
-  game.shieldCooldown = 2.25;
-}
-
 export function fireChassis(game) {
-  if (game.phase !== 'run' || game.cooldown > 0 || game.shield > 0) return;
+  if (game.phase !== 'run' || game.cooldown > 0) return;
   game.cooldown = game.cleared.includes('uplink') ? .16 : .24;
   game.bullets.push({ x: game.x + 9 * game.face, y: game.y - 10, vx: 245 * game.face, life: .75 });
 }
@@ -89,6 +83,15 @@ function spark(game, x, y, color) {
 }
 
 function damage(game, reason, amount = 1) {
+  if (game.shieldUnlocked && game.shieldCooldown <= 0) {
+    game.shieldCooldown = 8;
+    game.shieldHits++;
+    game.shieldFlash = .3;
+    game.invulnerable = .25;
+    game.message = 'Shield absorbed the hit. Recharging for eight seconds.';
+    spark(game, game.x, game.y - 10, '#9cffff');
+    return;
+  }
   game.hp = Math.max(0, game.hp - amount);
   game.invulnerable = 1.2;
   game.message = reason;
@@ -106,9 +109,9 @@ function bossPosition(game) {
   }
 }
 
-function launch(game, x, y, speed, source, targetY, heavy = false) {
+function launch(game, x, y, speed, targetY, heavy = false) {
   const dx = game.x - x, dy = targetY - y, distance = Math.hypot(dx, dy) || 1;
-  game.embers.push({ x, y, vx: dx / distance * speed, vy: dy / distance * speed, source, heavy });
+  game.embers.push({ x, y, vx: dx / distance * speed, vy: dy / distance * speed, heavy });
 }
 
 function updateEnemies(game, plant, dt) {
@@ -125,7 +128,7 @@ function updateEnemies(game, plant, dt) {
       if (Math.abs(game.x - enemy.x) < 135 && !game.checkpoint) {
         enemy.charge -= dt;
         if (enemy.charge <= 0) {
-          launch(game, enemy.x, enemy.y, 214, enemy, game.y - 10, true);
+          launch(game, enemy.x, enemy.y, 214, game.y - 10, true);
           enemy.charge = 2.4;
         }
       } else enemy.charge = 1.4;
@@ -141,50 +144,40 @@ function bossAttack(game, plant, dt) {
   if (game.bossClock < game.nextShot) return;
   const boss = bossPosition(game);
   if (game.stage === 'foundry') {
-    game.embers.push({ x: boss.x - 13, y: game.wave % 3 === 2 ? floor - 35 : floor - 9, vx: -97, vy: 0, source: 'boss' });
+    game.embers.push({ x: boss.x - 13, y: game.wave % 3 === 2 ? floor - 35 : floor - 9, vx: -97, vy: 0 });
   } else {
     const heavy = game.stage === 'uplink' || game.wave % 3 === 1;
-    launch(game, boss.x - 11, boss.y, heavy ? 194 : 114, 'boss', game.y - 10, heavy);
-    if (game.stage === 'condenser') launch(game, boss.x - 11, boss.y, 96, 'boss', game.y - 32);
+    launch(game, boss.x - 11, boss.y, heavy ? 194 : 114, game.y - 10, heavy);
+    if (game.stage === 'condenser') launch(game, boss.x - 11, boss.y, 96, game.y - 32);
   }
   game.nextShot += plant.shotDelay;
   game.wave++;
 }
 
-function hitTarget(game, shot, damage) {
+function hitTarget(game, shot) {
   const at = (target, w, h) => Math.abs(shot.x - target.x) <= w && Math.abs(shot.y - target.y) <= h;
   if (game.checkpoint && at(bossPosition(game), 15, 14)) {
-    game.bossHp -= damage; game.bossFlash = .12;
+    game.bossHp--; game.bossFlash = .12;
     spark(game, shot.x, shot.y, '#ffe599'); return true;
   }
   const enemy = game.enemies.find(mob => mob.hp > 0 && at(mob, 10, mob.type === 'sentry' ? 9 : 7));
   if (!enemy) return false;
-  enemy.hp -= damage; enemy.flash = .12;
+  enemy.hp--; enemy.flash = .12;
   spark(game, shot.x, shot.y, enemy.hp > 0 ? '#e4ffe6' : '#ffb97b'); return true;
 }
 
 function updateFire(game, dt) {
   for (const shot of game.bullets) {
     shot.x += shot.vx * dt; shot.life -= dt;
-    if (hitTarget(game, shot, 1)) shot.life = 0;
+    if (hitTarget(game, shot)) shot.life = 0;
   }
   game.bullets = game.bullets.filter(shot => shot.life > 0);
   for (const bolt of game.embers) {
     bolt.x += bolt.vx * dt; bolt.y += bolt.vy * dt;
-    if (bolt.reflected) { bolt.spent = hitTarget(game, bolt, bolt.heavy ? 3 : 2); continue; }
     if (Math.abs(bolt.x - game.x) > 11 || Math.abs(bolt.y - (game.y - 10)) > 12) continue;
-    if (game.shield > 0) {
-      const target = bolt.source === 'boss' ? bossPosition(game) : bolt.source;
-      const dx = target.x - bolt.x, dy = target.y - bolt.y, distance = Math.hypot(dx, dy) || 1;
-      bolt.vx = dx / distance * 275; bolt.vy = dy / distance * 275;
-      bolt.reflected = true; game.reflections++;
-      spark(game, bolt.x, bolt.y, '#9cffff');
-      game.message = 'Parry! Bolt returned to sender.';
-    } else {
-      bolt.spent = true;
-      if (game.dash <= 0 && game.invulnerable <= 0)
-        damage(game, bolt.heavy ? 'Heavy bolt! A timed shield reflects it for triple damage.' : 'Hull hit. Jump low volleys or parry the shot.', bolt.heavy ? 2 : 1);
-    }
+    bolt.spent = true;
+    if (game.dash <= 0 && game.invulnerable <= 0)
+      damage(game, bolt.heavy ? 'Heavy bolt! Watch the warning flash and move clear.' : 'Hull hit. Jump low volleys.', bolt.heavy ? 2 : 1);
   }
   game.embers = game.embers.filter(bolt => !bolt.spent && bolt.x > 0 && bolt.x < end && bolt.y > -12 && bolt.y < height);
 }
@@ -198,7 +191,8 @@ export function tickChassis(game, dt, direction, firing) {
   if (game.phase !== 'run') return;
   const plant = plants[game.stage];
   game.elapsed += dt;
-  for (const timer of ['cooldown', 'invulnerable', 'shield', 'shieldCooldown']) game[timer] = Math.max(0, game[timer] - dt);
+  for (const timer of ['cooldown', 'invulnerable', 'shieldFlash', 'shieldCooldown']) game[timer] = Math.max(0, game[timer] - dt);
+  if (game.shieldCooldown < 1e-9) game.shieldCooldown = 0;
   for (const fx of game.effects) fx.life -= dt;
   game.effects = game.effects.filter(fx => fx.life > 0);
   if (game.dash <= 0 && direction) game.face = direction;
@@ -236,20 +230,25 @@ export function tickChassis(game, dt, direction, firing) {
   if (game.phase !== 'run') return;
   if (firing) fireChassis(game);
   if (!game.checkpoint && game.x >= bossGate) {
-    game.checkpoint = true; game.message = plant.boss + ' engaged. Its muzzle flashes before every volley.';
+    game.checkpoint = true;
+    if (game.stage === 'foundry' && !game.shieldUnlocked) {
+      game.shieldUnlocked = true;
+      game.message = 'Reactive shield installed. It absorbs one hit and recharges in eight seconds.';
+      spark(game, game.x, game.y - 10, '#9cffff');
+    } else game.message = plant.boss + ' engaged. Its muzzle flashes before every volley.';
   }
   updateEnemies(game, plant, dt);
   if (game.checkpoint && game.phase === 'run') {
     bossAttack(game, plant, dt);
     const boss = bossPosition(game);
     if (Math.abs(game.x - boss.x) < 17 && Math.abs(game.y - 10 - boss.y) < 19 && game.invulnerable <= 0 && !dash)
-      damage(game, 'Keep clear of the boss housing. Fire or return its volleys.');
+      damage(game, 'Keep clear of the boss housing. Dodge its volleys and fire.');
   }
   updateFire(game, dt);
   if (game.bossHp <= 0 && game.phase === 'run') {
     game.cleared.push(game.stage);
     game.phase = game.singleStage || game.cleared.length === Object.keys(plants).length ? 'complete' : 'swap';
-    game.message = plant.boss + ' released the ' + plant.reward.toLowerCase() + '. Extract or choose another plant.';
+    game.message = plant.boss + ' core recovered. ' + plant.reward + ' installed.';
   }
 }
 
@@ -399,6 +398,12 @@ function draw(ctx, game) {
   }
   rect(bossGate, floor - 59, 3, 59, plant.metal);
   rect(bossGate - 2, floor - 61, 8, 4, plant.light);
+  if (game.stage === 'foundry' && !game.shieldUnlocked) {
+    const y = floor - 25 + Math.sin(game.time * 4) * 2;
+    ctx.strokeStyle = '#9cffff'; ctx.beginPath(); ctx.arc(bossGate, y, 9, 0, Math.PI * 2); ctx.stroke();
+    label(ctx, 'S', bossGate - 3, y + 3, 9, '#cafffb');
+    label(ctx, 'SHIELD DOCK', bossGate - 24, floor - 44, 7, '#cafffb');
+  }
   const boss = bossPosition(game);
   const armor = bossInk(plant);
   if (game.bossFlash > 0) armor.b = armor.d = '#fffbe1';
@@ -445,8 +450,10 @@ function draw(ctx, game) {
     rect(0, -14 + bob, 6, 4, '#86a99f'); rect(4 + recoil, -13 + bob, 8, 5, '#468e9d');
     rect(10 + recoil, -13 + bob, 3, 5, '#ffd298');
     if (game.cooldown > .19) rect(14 + recoil, -12 + bob, 4, 2, '#fff0a4');
-    if (game.shield > 0) {
-      ctx.fillStyle = '#7ce9fa33'; ctx.strokeStyle = '#a1fff4'; ctx.lineWidth = 2;
+    if (game.shieldUnlocked && (game.shieldCooldown === 0 || game.shieldFlash > 0)) {
+      ctx.fillStyle = game.shieldFlash > 0 ? '#7ce9fa99' : '#7ce9fa16';
+      ctx.strokeStyle = game.shieldFlash > 0 ? '#efffff' : '#84dcd4';
+      ctx.lineWidth = game.shieldFlash > 0 ? 3 : 1;
       ctx.beginPath(); ctx.ellipse(0, -12, 15 + Math.sin(game.elapsed * 24), 17, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
     ctx.restore();
@@ -458,11 +465,11 @@ function draw(ctx, game) {
   for (const shot of game.bullets) rect(shot.x - 4, shot.y - 1, 8, 3, '#ccfff0');
   for (const ember of game.embers) {
     if (ember.heavy) {
-      ctx.strokeStyle = ember.reflected ? '#72efe2' : '#ffb368'; ctx.lineWidth = 3; ctx.beginPath();
+      ctx.strokeStyle = '#ffb368'; ctx.lineWidth = 3; ctx.beginPath();
       ctx.moveTo(ember.x - ember.vx * .048, ember.y - ember.vy * .048); ctx.lineTo(ember.x, ember.y); ctx.stroke();
       ctx.lineWidth = 1;
     }
-    rect(ember.x - 4, ember.y - 3, 8, 6, ember.reflected ? '#72efe2' : plant.hot);
+    rect(ember.x - 4, ember.y - 3, 8, 6, plant.hot);
     rect(ember.x - 1, ember.y - 1, 3, 2, '#fff3b6');
   }
   ctx.restore();
@@ -481,8 +488,8 @@ export function chassisScore(game) {
   return .4 * travel + .6 * (1 - Math.max(0, game.bossHp) / 8);
 }
 
-export default function mount(api) {
-  const game = newChassis();
+export default function mount(api, equipment) {
+  const game = newChassis(equipment);
   game.cadence = api.random() * 1.2;
   const stage = api.stageId ?? api.variant;
   game.singleStage = Object.hasOwn(plants, stage);
@@ -490,7 +497,7 @@ export default function mount(api) {
   api.scoreFrom(() => chassisScore(game));
   const { canvas, ctx } = api.canvas(width, height);
   canvas.style.imageRendering = 'pixelated';
-  canvas.setAttribute('aria-label', 'Four repair contracts. Choose a plant, cross its shafts, parry sentries and recover a boss core.');
+  canvas.setAttribute('aria-label', 'Four repair contracts. Choose a plant, cross its shafts, evade sentries and recover a boss core.');
   const keys = new Set(), pointers = new Map();
   let stride = 0, strideUntil = 0;
   function clearInput() { keys.clear(); pointers.clear(); stride = 0; }
@@ -547,22 +554,16 @@ export default function mount(api) {
       api.action('Jump', jump);
       heldButton('Fire', 'fire', fire);
       api.action('Air dash', dash);
-      api.action('Shield', shield, { primary: true });
     }
     show();
   }
-  function shield() {
-    const was = game.shield;
-    shieldChassis(game);
-    if (game.shield > was) api.sfx?.('dash');
-  }
   function show() {
-    const shieldState = game.shield > 0 ? 'ACTIVE' : game.shieldCooldown > 0 ? Math.ceil(game.shieldCooldown * 2) / 2 + 's' : 'ready';
+    const shieldState = !game.shieldUnlocked ? 'at Foundry gate' : game.shieldCooldown > 0 ? Math.ceil(game.shieldCooldown) + 's' : 'ready';
     api.setHud(game.phase === 'choose' ? 'Choose a contract · 4 plants online' :
       game.phase === 'swap' ? 'Core recovered · ' + plants[game.stage].reward + ' installed' :
       plants[game.stage].name + ' · Hull ' + game.hp + '/' + game.maxHp + ' · Shield ' + shieldState + ' · ' +
         (game.checkpoint ? plants[game.stage].boss + ' ' + Math.max(0, game.bossHp) + '/8' : 'Reach the boss gate'));
-    api.setStatus(game.message + (game.phase === 'run' ? '  A/D move · W air dash · S shield · Space jump · K fire.' : ''));
+    api.setStatus(game.message + (game.phase === 'run' ? '  {KeyA}/{KeyD} move · {KeyJ} air dash · {Space} jump · {KeyK} fire.' : ''));
     draw(ctx, game);
   }
   api.onKey(event => {
@@ -575,40 +576,40 @@ export default function mount(api) {
       }
       return;
     }
-    if (!['ArrowLeft','ArrowRight','KeyA','KeyD','Space','KeyW','KeyS','KeyK'].includes(code)) return;
+    if (!['ArrowLeft','ArrowRight','KeyA','KeyD','Space','KeyJ','KeyK'].includes(code)) return;
     // Preserve ordinary keyboard activation when the player has tabbed to a control.
-    if (code === 'Space' && event.target.tagName === 'BUTTON') return;
+    if (event.physicalCode === 'Space' && event.target.tagName === 'BUTTON') return;
     event.preventDefault(); keys.add(code);
     if (!event.repeat) {
       if (code === 'Space') jump();
       if (code === 'KeyK') fire();
-      if (code === 'KeyW') dash();
-      if (code === 'KeyS') shield();
+      if (code === 'KeyJ') dash();
     }
   });
   const release = e => keys.delete(e.code);
-  window.addEventListener('keyup', release);
+  api.onSuspend(clearInput);
+  api.onKeyUp(release);
   window.addEventListener('blur', clearInput);
   document.addEventListener('visibilitychange', clearInput);
   api.onCleanup(() => {
-    window.removeEventListener('keyup', release); window.removeEventListener('blur', clearInput);
+    window.removeEventListener('blur', clearInput);
     document.removeEventListener('visibilitychange', clearInput);
     clearInput();
   });
-  if (!game.singleStage) game.message += ' Select with 1–4 or the plant buttons.';
+  if (!game.singleStage) game.message += ' Select with {Digit1}/{Digit2}/{Digit3}/{Digit4} or the plant buttons.';
   menu();
   api.frame(dt => {
     const inputs = [...pointers.values()];
     const dir = Number(keys.has('ArrowRight') || keys.has('KeyD')) - Number(keys.has('ArrowLeft') || keys.has('KeyA')) ||
       inputs.filter(v => typeof v === 'number').at(-1) || (game.time < strideUntil ? stride : 0);
     const prior = game.phase;
-    const hull = game.hp, reflections = game.reflections;
+    const hull = game.hp, hits = game.shieldHits, hadShield = game.shieldUnlocked;
     const cooldown = game.cooldown;
     for (let remaining = dt; remaining > 0; remaining -= 1 / 120) {
       tickChassis(game, Math.min(remaining, 1 / 120), dir, keys.has('KeyK') || inputs.includes('fire'));
     }
     if (game.phase === 'run' && game.hp < hull) api.sfx?.('damage');
-    else if (game.reflections > reflections) api.sfx?.('module');
+    else if (game.shieldHits > hits || (!hadShield && game.shieldUnlocked)) api.sfx?.('module');
     else if (game.phase === 'run' && game.cooldown > cooldown) api.sfx?.('pulse');
     if (prior !== game.phase) {
       if (game.phase === 'swap') api.sfx?.('module');

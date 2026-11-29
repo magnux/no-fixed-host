@@ -15,11 +15,16 @@ export default function mount(api) {
   api.onCleanup(() => view.destroy(true));
   const routes = Array.from({ length: 3 }, (_, index) => api.action('', () => choose(index)));
   api.action('Pulse uplink', pulse, { primary: true });
-  api.setStatus('Choose a relay by name or number. Tap Space rapidly to launch, then pulse to stay near the wire and avoid listeners.');
+  api.setStatus('Choose a relay by name or number. Tap {Space} rapidly to launch, then pulse to stay near the wire and avoid listeners.');
   api.onKey(event => {
     if (/^[1-3]$/.test(event.key)) {
       event.preventDefault();
       choose(candidates(packet)[Number(event.key)-1]);
+    }
+    else if (['ArrowDown', 'ArrowUp'].includes(event.code)) {
+      event.preventDefault();
+      const options = candidates(packet);
+      if (!event.repeat && options.length) choose(options[(options.indexOf(packet.choice) + (event.code === 'ArrowDown' ? 1 : -1) + options.length) % options.length]);
     }
     else if (event.code === 'Space') { event.preventDefault(); if (!event.repeat) pulse(); }
   });
@@ -35,7 +40,7 @@ export default function mount(api) {
       button.hidden = !available.includes(index);
       button.disabled = packet.phase !== 'docked';
       const relay = layers[packet.hop+1]?.[index];
-      const title = relay ? (available.indexOf(index)+1) + ' · ' + relay.name : '';
+      const title = relay ? api.keyLabel('Digit' + (available.indexOf(index)+1)) + ' · ' + relay.name : '';
       if (button.textContent !== title) button.textContent = title;
       button.setAttribute('aria-pressed', String(index === packet.choice));
     });

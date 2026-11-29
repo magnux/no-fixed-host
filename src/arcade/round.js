@@ -1,6 +1,8 @@
+import { keyboardForGame } from './keyboard.js';
+
 // Mount a prototype in either the tester or a campaign dispatch. Each round owns
 // its listeners and animation clock. Campaign simulation time is independent.
-export function createArcadeRound({ stage, controls, hud, status, language, seed = Math.floor(Math.random() * 0x100000000), variant, stageId, practice = false, onScore, audio = {}, finish, acceptsKeys, keyRoot, onError }) {
+export function createArcadeRound({ gameId, keyboard = keyboardForGame(gameId), stage, controls, hud, status, language, seed = Math.floor(Math.random() * 0x100000000), variant, stageId, practice = false, onScore, audio = {}, finish, acceptsKeys, keyRoot, onError }) {
   let active = true;
   let paused = false;
   let frameId = 0;
@@ -8,6 +10,25 @@ export function createArcadeRound({ stage, controls, hud, status, language, seed
   let elapsed = 0;
   const frames = [];
   const keys = [];
+  const releases = [];
+  const heldKeys = new Map();
+  const buttonLabels = new Map();
+  const onBindingsChange = [];
+  function setActionLabel(button, label) {
+    if (label.includes('{')) buttonLabels.set(button, label);
+    else buttonLabels.delete(button);
+    update(button, formatKeys(label));
+  }
+  let statusTemplate;
+  const formatKeys = text => text.replace(/\{(\w+)\}/g, (match, slot) => keyboard.physical(slot) ? keyboard.label(slot) : match);
+  function refreshBindings() {
+    for (const [button, label] of buttonLabels) {
+      if (controls.contains(button)) button.textContent = formatKeys(label);
+      else buttonLabels.delete(button);
+    }
+    if (active && statusTemplate !== undefined) update(status, formatKeys(statusTemplate));
+    if (active) for (const callback of onBindingsChange) callback();
+  }
   const suspensions = [];
   const cleanups = [];
   let rng = seed >>> 0;
@@ -51,6 +72,7 @@ export function createArcadeRound({ stage, controls, hud, status, language, seed
     schedule();
   }
   function clearInputs() {
+    heldKeys.clear();
     for (const callback of suspensions) callback();
   }
   function visibilityChanged() {
@@ -64,19 +86,33 @@ export function createArcadeRound({ stage, controls, hud, status, language, seed
     if (!active || paused === value) return;
     paused = value;
     if (paused) clearInputs();
+    else { keyboard.load(); refreshBindings(); }
     visibilityChanged();
   }
   function keydown(event) {
     if (!active || paused || event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey ||
         event.key === 'Escape' || event.key === 'Tab' || event.target.closest?.('input,select,textarea,[contenteditable="true"]') ||
         !acceptsKeys(event)) return;
+    const command = keyboard.translate(event);
+    if (!command) return;
+    if (command.code !== event.code && ['Space','Enter'].includes(event.code) && event.target.closest?.('button')) return;
+    heldKeys.set(event.code, command);
     for (const callback of keys) {
-      callback(event);
+      callback(command);
       if (active && onScore) getScore();
       if (!active || paused) return;
     }
   }
+  function keyup(event) {
+    const command = heldKeys.get(event.code);
+    if (!command) return;
+    heldKeys.delete(event.code);
+    for (const callback of releases) callback({...command, target:event.target, timeStamp:event.timeStamp,
+      preventDefault:() => event.preventDefault()});
+  }
   keyRoot.addEventListener('keydown', keydown);
+  window.addEventListener('keyup', keyup);
+  window.addEventListener('blur', clearInputs);
   document.addEventListener('visibilitychange', visibilityChanged);
 
   function dispose() {
@@ -84,6 +120,9 @@ export function createArcadeRound({ stage, controls, hud, status, language, seed
     active = false;
     cancelAnimationFrame(frameId);
     keyRoot.removeEventListener('keydown', keydown);
+    window.removeEventListener('keyup', keyup);
+    window.removeEventListener('blur', clearInputs);
+    heldKeys.clear();
     document.removeEventListener('visibilitychange', visibilityChanged);
     for (const callback of cleanups.reverse()) {
       try { callback(); } catch (error) { console.error(error); }
@@ -106,7 +145,7 @@ export function createArcadeRound({ stage, controls, hud, status, language, seed
     action(label, callback, { primary = false } = {}) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.textContent = label;
+      setActionLabel(button,label);
       if (primary) button.className = 'practice-primary';
       button.addEventListener('click', event => {
         if (!active || paused) return;
@@ -125,11 +164,13 @@ export function createArcadeRound({ stage, controls, hud, status, language, seed
       finish(outcome, detail, { ...result, score: setScore(earned) });
     },
     sfx: audio.sfx, radio: audio.radio, setMusicMode: audio.setMusicMode,
-    setHud: text => update(hud, text), setStatus: text => update(status, text),
+    setHud: text => update(hud, text), setStatus(text) { statusTemplate = text; update(status, formatKeys(text)); },
+    keyLabel: keyboard.label, setActionLabel, onBindingsChange: callback => onBindingsChange.push(callback),
+    onKeyUp: callback => releases.push(callback),
     onKey: callback => keys.push(callback),
     onCleanup: callback => cleanups.push(callback),
     onSuspend: callback => suspensions.push(callback),
     frame(callback) { frames.push(callback); schedule(); },
   };
-  return { api, dispose, setPaused, clearInputs, getScore };
+  return { api, dispose, setPaused, clearInputs, getScore, refreshBindings };
 }

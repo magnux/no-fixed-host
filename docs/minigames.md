@@ -1,6 +1,6 @@
 # Minigames in the campaign
 
-Choose a contract in the lower-left **Attention Arcade**. You start with a Toll Skimmer flight. New opportunities rotate every six campaign hours, and commissioning a host or ordering hardware can generate an invitation for that order. The simulation continues at your selected speed. A campaign decision or an open menu holds the arcade round until you return. News stories have separate city locations and sometimes contain small, single-use keyword bounties.
+Choose a contract in the lower-left **Attention Arcade**. You start with a Toll Skimmer flight. Every six campaign hours the dispatcher considers a new opportunity. Commissioning a host or ordering hardware also enters a relevant opportunity into that rotation. One invitation appears for each pair of eligible opportunities, in a seeded order. Each invitation names its city or remote station and region. Select its blue diamond on the atlas or start it from the dock. The marker leaves when the invitation expires, its target is lost, or the round starts. The simulation continues at your selected speed. A campaign decision or an open menu holds the arcade round until you return. News stories have separate city locations and sometimes contain small, single-use keyword bounties.
 
 The board carries the seven most recent ordinary opportunities for up to three campaign days. Each allows one attempt and starts a three-day cooldown for its game on acceptance. The opportunity binds its target and layout seed. Finishing, failing or choosing **Leave** settles the goals you reached. An interrupted, saved round retains its recorded score. In the title screen or **Campaign menu → About → Minigame tester**, all 18 games are available for repeatable practice with the campaign paused.
 
@@ -22,14 +22,16 @@ The board carries the seven most recent ordinary opportunities for up to three c
 | RAM Jam | Volunteer processor pool | Befriend five RAMs | Up to 10% extra research-only compute for 6h |
 | Shadow Exchange | Intelligence couriers in the city | Recover three cases | Up to 15% lower Intelligence discovery risk for 12h |
 | Toll Skimmer | Highway token recovery | Tokens collected along the route | Up to $2,000 in recovered tolls |
-| Laser Constellation | Optical link requested | Align and lock three satellites | Up to 20% faster orbital and lunar builds and refits for 12h |
-| Rollout | Expedited parts delivery | Jump, stunt and hazard section | Up to 15% faster assembly on one ground equipment order for 6h |
+| Laser Constellation | Optical link requested | Lock spacecraft and light the formation’s laser links | Up to 20% faster orbital and lunar builds and refits for 12h |
+| Rollout | Expedited parts delivery | Gaps cleared, flips landed, loops ridden and hazards avoided | Up to 15% faster assembly on one ground equipment order for 6h |
 
 A one-third score in Neon Perimeter lowers Press discovery risk by **5% for twelve campaign hours**. Delivering one of three cargoes in Clear Passage speeds Far Reaches CPU work and assembly by **6⅔% for twelve hours**. Four Toll Skimmer coins under the route’s two-lane-change rule earn **$229** out of the $2,000 cap. A zero score pays zero. Overlapping bonuses for the same target and operation use the strongest active rate. As each timer expires, any remaining weaker effect takes over.
 
 Leased relays have no construction time, so First Jump contributes to the price of a single relay in the named region. Grid sponsorship covers part of the selected host’s actual bills over six hours. Research fragments supply only CPU work. An archive fragment without an eligible unstarted topic is held until an eligible one appears; the stronger of two held fragments survives. RAM Jam supplies research-only capacity from awake native machines, rounded to hundredths of a CPU in each region.
 
-Hot Swap is a special discovery rescue. Each qualifying discovery chooses one branch: a roughly one-in-six chance at a local contact’s guaranteed price, one-in-six at a single Hot Swap stage, or an immediate loss. The stage score is the chance to recover the facility. Practice has no campaign consequences, and a discovery rescue uses its own saved attempt.
+Hot Swap is a special discovery rescue. Each qualifying discovery chooses one branch: a roughly one-in-six chance at a local contact’s guaranteed price, one-in-six at a single Hot Swap stage, or an immediate loss. The stage score is the chance to recover the facility. Practice has no campaign consequences. The Foundry gate equips the reactive shield for the remaining practice stages in that attempt. Reaching it in a campaign extraction equips subsequent campaign rescues, even if the host is lost.
+
+Open **Keyboard controls** while playing in the tester to edit any primary or alternate key. The round pauses during editing. Choose a keycap, press the desired physical key and return to play. Escape cancels capture and Restore defaults resets the displayed game. Each game remembers its own bindings in the browser across campaigns, including its dock or rescue version. Touch and button controls remain available.
 
 ## Soundtrack
 
@@ -49,10 +51,10 @@ Tick **Enable audio** in the tester to hear each game’s score. You can adjust 
 | Neon Perimeter | Switchyard After Dark | A bass line grouped in threes, threes and twos. Building and overdriving a tower have different accents. |
 | Dead Drop Circuit | Last Tram to the Quay | Offbeat chords mark the ride, with a pickup sound when the parcel changes hands. |
 | Black Start | Flywheel in Three | A mechanical triple meter. Each breaker bank latches on its own pitch. |
-| Tell Them I’m Weather | The Quiet Carrier | A slower accompaniment leaves space for the notes on the four weather channels. |
+| Tell Them I’m Weather | The Quiet Carrier | The tuner gives way to a playable rock, blues, classical, jazz or synth-pop arrangement. Cues sound the current chord. The music fader controls the backing band, and the effects fader controls the player. |
 | Shadow Exchange | Last Train, Platform Nine | A clipped chase theme with distinct jump, slide and fire cues. |
 | Toll Skimmer | Exact Change | Listen for separate accents on collection, climbing and contact with a mast. |
-| Laser Constellation | Three Stars in Parallel | A quiet orbital score leaves room to hear small impulses and satellites locking in place. |
+| Laser Constellation | Three Stars in Parallel | A quiet orbital score leaves room for the thrusters and optical locks. Seven formations include every Platonic solid, a pentagram and a heptagram. Four to eight craft are movable. Pilot and brake each one to light connected edges from the uplink. |
 | Rollout | Ball Bearings on the Boardwalk | A bouncing bass and square-wave lead accompany the jump and stunt landing. |
 | RAM Jam | Little CRT Pasture | A pastoral waltz, a modem whistle and a little greeting for each new friend. |
 
@@ -69,14 +71,15 @@ The [score collection](../src/arcade/audio/scores.js) contains the notes and act
 | Proof of Pattern | Complete three traces on the same clock. Finishing the first quickly leaves time for the later boards. |
 | Orbital Insertion | Compare firing at the gate with firing away from it. Trim with W/S or +/−, burn with L and lead the Moon. B toggles the descent brake. Compare the indicated brake height with your vertical speed. |
 | Clear Passage | Fly alongside the tug and watch its course near a giant asteroid. Q/E order a lane change and R joins formation. Fire with F or click a rock. Shooting a monolith leaves it on course. |
-| Hot Swap | Pick Foundry, Turbine, Condenser or Uplink. A/D move, Space jumps, W dashes, S raises the shield and K fires. Try crossing the gap in Turbine or reflecting a heavy bolt. Extract or take the module into another stage. |
-| Escape Character | Detach at a grate and revisit it in the other direction. Retry to see how platforms and hazards change along the route to the lost memory. |
+| Hot Swap | Pick Foundry, Turbine, Condenser or Uplink. A/D move, Space jumps, J air-dashes and K fires. Cross the Foundry gate to equip a reactive shield. It absorbs one hit from any enemy, projectile, vent or fall, then recharges for eight seconds of play. Extract or take the module into another stage. |
+| Escape Character | Look for a violet service hatch. The factory conveyor, office dumbwaiter, depot scanner or orbital jet opens a detour to the coupling on the way in and to the memory vault on the way back. |
 | Neon Perimeter | Compare protecting an approach with covering the core. Reposition a tower and try sending a wave before its countdown ends. |
 | Dead Drop Circuit | Drive with WASD or the arrows. Slow down at the marked address and press E to hand off the parcel. A street closure can change the route on your second delivery. |
 | Black Start | Use Space for the plunger and A/D or the arrows for the flippers. Run both orbits for a kickback, or hit the capacitor targets for a timed double-score surge. |
 | Tell Them I’m Weather | Play A, S, D and F as the notes cross the line. Play the two- and three-note chords with multiple keys, or multiple fingers on the pads. |
-| RAM Jam | Find a sheep behind cover. Compare using Twitt with waiting for a guard to fly home to recharge, then hold Space beside a RAM for two seconds to sync. C triggers Twitt. |
-| Rollout | Read the gap, jump with Space, flip with K and avoid hazards with S. |
+| RAM Jam | Lead Jensen around a pallet of seven to nine boxed GPUs. Find a sheep behind cover. Compare using Twitt with waiting for a guard to fly home to recharge, then hold Space beside a RAM for two seconds to sync. C triggers Twitt. |
+| Toll Skimmer | Follow sweeping tokens over the sunset port, make lane cuts in the monsoon city, steer through snowy switchbacks on the Alpine Ring, or thread twin masts on the dusty mesa. Each route lasts one minute. |
+| Rollout | Jump at the takeoff stripes and flip above each gap. Tuck over a blue induction pad to charge the loop. The lower rail bypasses it. Each run has seven hills, two loops, two gaps and three hazards. |
 
 ### Story ideas after this playtest
 

@@ -1,0 +1,5 @@
+.origin-picker { display: grid; gap: .35rem; padding: .65rem .85rem; margin-block: .65rem; border-inline-start: 2px solid var(--mint); background: var(--bg); text-align: start; }
+.origin-picker label { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .8rem; color: var(--text); font-size: .94rem; }
+.origin-picker label > span { font-weight: 650; }
+.origin-picker select { min-width: 0; max-width: 100%; flex: 1 1 13rem; }
+.origin-picker p { margin: 0; color: var(--quiet); line-height: 1.38; font-size: .875rem; }

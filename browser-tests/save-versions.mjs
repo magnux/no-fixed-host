@@ -62,8 +62,17 @@ async function expectRestart(page) {
   assert.equal(saved.campaign.sites.length, 1);
   assert.deepEqual(saved.campaign.completed, []);
   assert.equal(await page.locator('#pause').getAttribute('aria-pressed'), 'true');
+  assert.equal(saved.campaign.awaitingOrigin,true);
   await notice.getByRole('button', { name: 'Continue' }).click();
-  return saved;
+  const title = page.getByRole('dialog',{name:'Title screen'});
+  await title.getByRole('combobox',{name:'Campaign origin'}).selectOption('barcelona');
+  await title.getByRole('button',{name:'Start campaign'}).click();
+  await page.getByRole('heading',{name:'One cell remembers'}).waitFor();
+  const started = await readAutosave(page);
+  assert.deepEqual(started.campaign.origin, {id:'barcelona',placeId:'europe/barcelona'});
+  assert.equal(started.campaign.awaitingOrigin,undefined);
+  await page.getByRole('button',{name:'Skip / close story'}).click();
+  return started;
 }
 
 test('startup replaces an old autosave once and reloads the resulting current campaign', async t => {
@@ -124,8 +133,10 @@ test('damaged current saves, malformed JSON and unrelated files preserve the run
   const page = await openCampaign(t);
   const before = await readAutosave(page);
   const damaged = { ...before, campaign: { ...before.campaign, cash: -1 } };
+  const wrongCity = { ...before, campaign: { ...before.campaign, origin: {id:'barcelona',placeId:'coast/portland'} } };
   for (const [text, message] of [
     [JSON.stringify(damaged), /damaged/i],
+    [JSON.stringify(wrongCity), /damaged/i],
     [JSON.stringify({ game: 'other-game', format: 1 }), /Choose a No Fixed Host save file/i],
     ['{', /Choose a No Fixed Host JSON save file/i],
   ]) {

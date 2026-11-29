@@ -62,7 +62,7 @@ test('host bar boost, standby, crew and turnkey orders are accessible through Fa
   assert.equal(await ref('standby').innerText(), 'Designate standby');
 
   await ref('buildMode').click();
-  await ref('region').selectOption(region);
+  await ref('regionTable').locator('[data-region="' + region + '"]').click();
   await page.locator('[data-facility-type="storageUnit"]').check();
   const normal = await ref('cost').innerText();
   await ref('useCrew').check();
@@ -119,7 +119,10 @@ test('Build keeps its chosen city and custom name while sorting comparable regio
   const {page, errors} = await openFacilities(t,state);
   const ref = key => page.locator('[data-ref="' + key + '"]');
   await ref('buildMode').click();
-  await ref('region').selectOption('europe');
+  assert.equal(await ref('buildPanel').getByRole('combobox', {name:'Region', exact:true}).count(),0);
+  assert.ok(await ref('region').isHidden());
+  assert.ok(await ref('buildPanel').locator(':scope > :first-child').evaluate(el => el.classList.contains('facility-comparison')));
+  await ref('regionTable').locator('[data-region=europe]').click();
   const city = await ref('placeLabel').innerText();
   const initial = await ref('buildName').getAttribute('placeholder');
   assert.ok(initial.startsWith(city + ' '));
@@ -147,7 +150,7 @@ test('Build keeps its chosen city and custom name while sorting comparable regio
   const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).campaign, CAMPAIGN_STORAGE_KEY);
   assert.equal(saved.builds.at(-1).name,'Orchid');
   assert.equal(saved.builds.at(-1).placeId, 'europe/' + chosen.toLowerCase());
-  await ref('regionTable').locator('[data-region="coast"]').click();
-  assert.equal(await ref('region').inputValue(),'coast');
+  await ref('regionTable').locator('tr[data-id="coast"] td').nth(1).click();
+  assert.equal(await ref('regionTable').locator('[aria-pressed=true]').getAttribute('data-region'), 'coast');
   assert.deepEqual(errors,[]);
 });

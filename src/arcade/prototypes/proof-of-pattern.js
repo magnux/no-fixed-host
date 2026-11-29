@@ -290,5 +290,5 @@ export default function mount(api) {
     if (run.outcome) { paint(); finish(); }
     else if (time - lastPaint > 1 / 30) paint();
   });
-  api.setStatus('Archive three traces before the receiver sweeps its buffer. Wire INPUT to observations A–D using all nine tiles. Tap a tile to turn it, or select with arrows or 1–9 and rotate with Q/E. When the paths glow, test with T.');
+  api.setStatus('Archive three traces before the receiver sweeps its buffer. Wire INPUT to observations A–D using all nine tiles. Tap a tile to turn it, or use the directional or tile keys and rotate with {KeyQ}/{KeyE}. When the paths glow, test with {KeyT}.');
 }

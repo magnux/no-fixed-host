@@ -9,13 +9,13 @@ const gaps = [[450, 477], [880, 909], [1360, 1390]];
 const lines = {
   en: {
     jump: 'Jump', slide: 'Slide', fire: 'Fire', cases: 'Files', cover: 'Cover',
-    help: 'Run is automatic. Space jumps gaps. S slides under high bolts. K fires. Tag a flashing case and run through it.',
+    help: 'Run is automatic. {Space} jumps gaps. {KeyS} slides under high bolts. {KeyK} fires. Tag a flashing case and run through it.',
     complete: 'Three dossiers delivered to the last train.', partial: ' dossiers recovered.',
     failed: 'The dossiers slipped away.', stage: 'Night pursuit across three rooftops. Gold briefcases carry the files.',
   },
   es: {
     jump: 'Saltar', slide: 'Deslizar', fire: 'Disparar', cases: 'Dosieres', cover: 'Cobertura',
-    help: 'Corres automáticamente. Espacio salta huecos. S esquiva disparos altos. K dispara. Acierta al maletín cuando brille y recógelo.',
+    help: 'Corres automáticamente. {Space} salta huecos. {KeyS} esquiva disparos altos. {KeyK} dispara. Acierta al maletín cuando brille y recógelo.',
     complete: 'Entregaste los tres dosieres en el último tren.', partial: ' dosieres recuperados.',
     failed: 'Los dosieres se perdieron.', stage: 'Persecución nocturna por tres azoteas. Los dosieres van en los maletines dorados.',
   },
@@ -313,7 +313,7 @@ export default function mount(api) {
   const bindings = { Space: 'jump', KeyW: 'jump', ArrowUp: 'jump', KeyS: 'slide', ArrowDown: 'slide', KeyK: 'fire' };
   api.onKey(event => {
     const action = bindings[event.code];
-    if (!action || (event.code === 'Space' && event.target.closest?.('button'))) return;
+    if (!action || (event.physicalCode === 'Space' && event.target.closest?.('button'))) return;
     event.preventDefault();
     held.add(event.code);
     if (!event.repeat && action === 'jump') leap(game);
@@ -322,12 +322,12 @@ export default function mount(api) {
   const clear = () => { held.clear(); pointers.clear(); };
   api.onSuspend?.(clear);
   const blur = e => { if (!api.stage.contains(e.relatedTarget) && !api.controls.contains(e.relatedTarget)) clear(); };
-  window.addEventListener('keyup', release); window.addEventListener('blur', clear);
+  api.onKeyUp(release); window.addEventListener('blur', clear);
   api.stage.addEventListener('focusout', blur); api.controls.addEventListener('focusout', blur);
   document.addEventListener('visibilitychange', clear);
   api.onCleanup(() => {
     clear();
-    window.removeEventListener('keyup', release); window.removeEventListener('blur', clear);
+    window.removeEventListener('blur', clear);
     api.stage.removeEventListener('focusout', blur); api.controls.removeEventListener('focusout', blur);
     document.removeEventListener('visibilitychange', clear);
   });

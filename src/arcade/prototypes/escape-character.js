@@ -49,6 +49,12 @@ export const escapeStages = {
   orbit: { name:'Orbital service bay', chute:'racks', sky:'#262841', accent:'#c6b7fa',
     names:['Airlock','Rotary lock','Radiator gap','Antenna mast','Docking collar','Escape pod','Telemetry vault'] },
 };
+const spurs = {
+  factory: ['Pallet return','Furnace bypass'],
+  office: ['Archive dumbwaiter','Parcel lift'],
+  depot: ['Radar culvert','Freight checkpoint'],
+  orbit: ['Attitude thrusters','Coolant transfer tube'],
+};
 export function liftHeight(time) {
   return 139 + 35*Math.cos(time*1.28);
 }
@@ -106,6 +112,45 @@ export function startEscape(random = Math.random, variant = 'factory') {
       rooms[id].hint = 'Low gravity lengthens your jump. Walk below the rotating grate when its lights reach the ceiling.';
     }
   }
+  // The service hatch branches off a different wing each shift. On the outward leg
+  // it reaches the coupling. The return circuit diverts to the memory vault.
+  const hatchRoom = middle[between(0,2)];
+  const revision = between(0,1);
+  rooms[hatchRoom].hatchX=between(37,62);
+  const machine = {name:spurs[zone][revision], sky:rooms.cradle.sky, color:rooms.cradle.color,
+    left:hatchRoom, right:'cradle', platforms:ground, revision, hint:''};
+  rooms.spur = machine;
+  if (zone==='factory') {
+    machine.belt={from:96,to:329,direction:revision ? -1 : 1};
+    machine.hazard={type:'press',x:between(197,240),offset:random()*4.4};
+    machine.hint='Arrows show the direction of the conveyor. Cross beneath the raised press or take the left hatch back.';
+  } else if (zone==='office') {
+    const shift=between(-24,20);
+    machine.liftX=142+shift;
+    machine.exitY=103;machine.platforms=[...ground,[machine.liftX+53,width,103]];
+    machine.hint='Ride the archive lift to the high exit. Jump right as it reaches the upper shelf.';
+  } else if (zone==='depot') {
+    machine.hazard={type:'shutter',x:between(185,254),offset:random()*3.8};
+    machine.platforms=[...ground,[99,169,150],[revision?263:281,368,148]];
+    machine.hint='Staging decks flank a timed freight scanner. Wait on the painted line and cross on green.';
+  } else {
+    machine.jetX=between(139,202);
+    machine.exitY=90;
+    machine.platforms=[...ground,[machine.jetX+56,width,90]];
+    machine.hint='The ring of blue jets lifts your shell. Ride the plume and drift right onto the antenna rail.';
+  }
+  if (zone!=='factory' || revision) {
+    // Separate landing islands turn the main traversal into different jump sequences.
+    const edge=between(83,119), holes=zone==='orbit' && revision ? 3 : 2;
+    const pattern=[];let left=0;
+    for(let n=0;n<holes;n++) {
+      const end=n===0 ? edge : left+between(51,72);
+      pattern.push([left,end,floor]);left=end+between(34,54);
+    }
+    pattern.push([left,width,floor]); rooms.tanks.platforms=pattern;
+    rooms.tanks.hint='Read the striped edges and land on each service island before the next jump.';
+  }
+  rooms[hatchRoom].hint+=' A violet hatch offers a separate service route.';
   return { room: 'dock', zone, badge:false, onLift:false, rooms, mapOrder, x: 139, y: floor, vy: 0, grounded: true, face: 1,
     spawnX: 139, spawnY: floor, visited: new Set(['dock']), unlocked: false, core: false,
     memory: false, ended: '', time: 0, steps: 0, rescues: 0, shiftFlash: 0, landFlash: 0, rescueFlash: 0,
@@ -173,6 +218,8 @@ export function shiftForm(s) {
 }
 
 function fixture(s) {
+  const hatch=s.rooms[s.room].hatchX;
+  if (hatch && Math.abs(s.x-hatch)<=21 && s.y>145) return 'Enter service hatch';
   if (s.room === 'plenum' && Math.abs(s.x - 214) <= 34) return 'Take uplink';
   if (s.room === 'cradle' && Math.abs(s.x - 339) <= 28) return 'Enter chute';
   return '';
@@ -181,6 +228,11 @@ function fixture(s) {
 export function useFixture(s) {
   if (s.ended) return;
   const nearby = fixture(s);
+  if (nearby==='Enter service hatch') {
+    s.rooms.spur.left=s.room;
+    s.rooms.spur.right=s.unlocked ? 'vault' : 'cradle';
+    enter(s,'spur',18); return;
+  }
   if (nearby === 'Enter chute' && s.core) {
     const exit = escapeStages[s.zone].chute;
     enter(s, exit, exit === 'tanks' ? 24 : exit === 'racks' ? 358 : 153, exit === 'racks' ? 104 : floor);
@@ -203,7 +255,9 @@ export function stepEscape(s, dt, direction) {
   for (const timer of ['shiftFlash','landFlash','rescueFlash']) s[timer] = Math.max(0, s[timer]-dt);
   if (direction) s.face = direction;
   const speed = s.core ? 168 : 135;
-  let x = s.x + direction * dt * speed;
+  const onBelt = room.belt && s.grounded && s.x>room.belt.from && s.x<room.belt.to;
+  const belt=onBelt && Math.abs(s.x-room.hazard.x)>34 ? room.belt.direction*43 : 0;
+  let x = s.x + dt*(direction*speed + belt);
   if (room.grate && underGrate(s, x)) {
     if (!s.core || s.y < floor - 4) {
       if (!underGrate(s)) {
@@ -221,21 +275,26 @@ export function stepEscape(s, dt, direction) {
     const next = west ? room.left : room.right;
     const badgeLock = s.zone==='office' && s.room==='dock' && !west && !s.badge;
     if (badgeLock) s.message = 'Scan the blue badge on the reception floor.';
-    if (next && !badgeLock && !(s.room === 'racks' && !west && s.y > 112)) {
-      enter(s, next, west ? width - 18 : 18, next === 'racks' && west ? 104 : floor);
+    const exitY=room.exitY ?? (s.room==='racks' ? 104 : floor);
+    if (next && !badgeLock && (west || s.y<=exitY+8)) {
+      if(s.room==='spur' && west) enter(s,next,s.rooms[next].hatchX);
+      else enter(s,next,west ? width-18 : 18,next==='racks' && west ? 104 : floor);
       return;
     }
     x = west ? 6 : width - 6;
-    if (s.room === 'racks' && !west) s.message = 'The east door is on the top deck.';
+    if (exitY<floor && !west) s.message='The east door is on the top deck.';
   }
   s.steps += Math.abs(x - s.x);
   s.x = x;
   const previousY = s.y;
   const landingSpeed = s.vy;
-  s.vy += (s.zone === 'orbit' ? 345 : 530) * dt;
+  if (room.jetX && s.x>=room.jetX-25 && s.x<=room.jetX+25 && s.y>67) {
+    s.vy=Math.max(-159,s.vy-465*dt);
+  } else s.vy+=(s.zone==='orbit'?345:530)*dt;
   s.y += s.vy * dt;
   s.grounded = false;
-  const officeLift = s.zone==='office' && s.room==='racks' && s.x>=179 && s.x<=237;
+  const liftX=room.liftX ?? (s.zone==='office' && s.room==='racks' ? 179 : null);
+  const officeLift=liftX!==null && s.x>=liftX && s.x<=liftX+58;
   const ride = officeLift && s.vy>=0 && (s.onLift || (previousY===floor && floor-lift<6) || (previousY <= oldLift+1 && s.y >= lift));
   s.onLift = Boolean(ride);
   if (ride) { s.y=lift; s.vy=0; s.grounded=true; }
@@ -269,7 +328,7 @@ export function stepEscape(s, dt, direction) {
   }
 }
 
-function paint(ctx, s, moving) {
+export function drawEscape(ctx, s, moving=false) {
   const room = s.rooms[s.room], color = room.color, clock = s.time;
   const rect = (x, y, w, h, fill) => {
     ctx.fillStyle = fill; ctx.fillRect(Math.round(x), Math.round(y), w, h);
@@ -297,7 +356,54 @@ function paint(ctx, s, moving) {
     rect(x, 27, 3, floor - 27, '#141e29'); rect(x + 3, 28, 1, floor - 28, '#314049');
     rect(x + 6, 48, 47, 1, '#33434c'); rect(x + 4, 108, 4, 3, '#49545a');
   }
-  if (s.room === 'dock' || s.room === 'plenum') {
+  if (s.room==='spur') {
+    for(let x=22;x<width;x+=71) {
+      if(s.zone==='factory') {
+        rect(x,80,50,69,'#493d39');rect(x+4,88,42,54,'#241f25');
+        for(let i=0;i<5;i++) {
+          const h=9+Math.sin(clock*4+i+x)*5;
+          rect(x+7+i*7,135-h,5,h,'#bd7354');rect(x+8+i*7,133-h*.5,3,h*.5,'#f1b674');
+        }
+        for(let i=0;i<4;i++) rect(x+3,96+i*10,44,2,'#65504a');
+        rect(x+18,44,8,36,'#6d6058');rect(x+26,45,33,6,'#6d6058');
+      } else if(s.zone==='office') {
+        rect(x,89,51,66,'#504e4c');rect(x+2,91,47,61,'#373c43');
+        for(let shelf=0;shelf<3;shelf++) for(let i=0;i<5;i++) {
+          const y=96+shelf*18;
+          rect(x+5+i*8,y,7,14,i%3===0?'#bd937c':'#75868e');
+          rect(x+7+i*8,y+3,3,2,'#cad5ca');
+        }
+      } else if(s.zone==='depot') {
+        for(let i=0;i<2;i++) {
+          const y=134-i*22;
+          rect(x-4+i*8,y,46-i*8,21,'#63705a');rect(x-2+i*8,y+2,42-i*8,3,'#8d9470');
+          rect(x+1+i*8,y+11,7,3,'#cebd84');rect(x+3+i*8,y+5,2,15,'#475649');
+        }
+      } else {
+        rect(x,87,40,48,'#3c425b');rect(x+3,90,34,42,'#1d2c43');
+        for(let i=0;i<4;i++) rect(x+6+(x+i*11)%27,94+i*9,2,1,'#c0c8dd');
+        rect(x+2,137,36,3,'#69748b');
+      }
+    }
+    text((s.unlocked?'ECHO VAULT':'COUPLING')+' →',298,84,color);
+    if(room.belt) {
+      const belt=room.belt;
+      rect(belt.from,floor-7,belt.to-belt.from,7,'#795a43');
+      rect(room.hazard.x-34,floor-6,68,6,'#687274');
+      for(let i=-31;i<34;i+=8) rect(room.hazard.x+i,floor-5,3,4,'#424f54');
+      for(let n=0;n<10;n++) {
+        const x=belt.from+(n*23+(clock*43*belt.direction)%23+23)%(belt.to-belt.from);
+        if(Math.abs(x-room.hazard.x)>34) text(belt.direction>0?'›':'‹',x,floor-1,'#f4bd72',9);
+      }
+    }
+    if(room.jetX) {
+      for(let i=0;i<10;i++) {
+        const y=floor-(clock*64+i*17)%118;
+        rect(room.jetX-21+i*4,y,2,7,'#85deeb');
+      }
+      rect(room.jetX-26,floor-4,52,4,'#68b5c4');text('LIFT ↑',room.jetX-18,55,'#b1f2ff');
+    }
+  } else if (s.room === 'dock' || s.room === 'plenum') {
     const x = s.room === 'dock' ? 22 : 175;
     rect(x - 6, 74, 79, 104, '#42605d'); rect(x - 3, 77, 73, 101, '#152d34');
     const dawn = ctx.createLinearGradient(0, 79, 0, 162);
@@ -326,14 +432,46 @@ function paint(ctx, s, moving) {
   } else if (s.room === 'tanks') {
     for (let i = 0; i < 4; i++) {
       const x = 35 + 91 * i;
+      if (s.zone==='office') {
+        rect(x-18,47,86,114,'#67798b');rect(x-15,50,80,107,'#586c83');
+        for(let j=0;j<5;j++) {
+          const rise=(i*21+j*31)%55;
+          rect(x-12+j*15,91+rise,12,65-rise,'#364753');
+          for(let h=96+rise;h<152;h+=9) rect(x-9+j*15,h,4,2,'#cfcb91');
+        }
+        rect(x+23,49,3,111,'#829eac');rect(x-16,96,84,3,'#829eac');
+        rect(x-9,147,27,4,'#c39b70');rect(x-6,151,3,14,'#8f8b7e');
+        continue;
+      }
+      if (s.zone==='depot') {
+        rect(x-13,125,75,30,'#29383a');rect(x+2,113,46,17,'#536249');
+        rect(x-10,130,67,13,'#647352');rect(x+1,117,17,9,'#9baca0');
+        rect(x+24,116,18,10,'#9baca0');rect(x-14,145,6,4,'#ebbd72');
+        for(const dx of [0,37]) {rect(x+dx,149,14,14,'#222c30');rect(x+dx+4,153,6,6,'#84908a');}
+        rect(x+12,103-i%2*6,2,11+i%2*6,'#7a8a73');
+        continue;
+      }
+      if (s.zone==='orbit') {
+        const float=Math.sin(clock*.5+i)*2;
+        rect(x+21,52+float,4,101,'#7d8295');
+        for(let row=0;row<2;row++) {
+          const y=64+row*34+float;
+          rect(x-14,y,76,29,'#667f9b');rect(x-12,y+2,72,25,'#385475');
+          for(let j=0;j<6;j++) rect(x-8+j*11,y+2,1,25,'#769cbd');
+          rect(x-12,y+13,72,1,'#83a8b9');
+        }
+        continue;
+      }
       rect(x, 57, 54, 102, '#435a64'); rect(x + 3, 61, 48, 92, '#14313c');
       rect(x + 4, 98 + (i % 2) * 11, 46, 53 - (i % 2) * 11, '#27717b');
       rect(x + 7, 64, 2, 81, '#708d92'); rect(x - 3, 152, 60, 6, '#4f626a');
       for (let n = 0; n < 6; n++) rect(x + 9 + (n * 13 % 36), 146 - (n * 9 + clock * 10) % 42, 2, 2, '#75c1bf');
     }
-    const lip = room.platforms[0][1], gap = room.platforms[1][0] - lip;
-    rect(lip, 197, gap, 11, '#369494');
-    for (let i = 0; i < gap; i += 5) rect(lip+i, 196+Math.sin(clock*4+i/9)*1.6, 5, 2, color);
+    for(let n=1;n<room.platforms.length;n++) {
+      const lip=room.platforms[n-1][1], gap=room.platforms[n][0]-lip;
+      rect(lip,197,gap,11,'#369494');
+      for(let i=0;i<gap;i+=5) rect(lip+i,196+Math.sin(clock*4+i/9)*1.6,5,2,color);
+    }
   } else if (s.room === 'racks') {
     for (let i = 0; i < 8; i++) {
       const h = 42 + ((i * 17) % 76);
@@ -380,11 +518,11 @@ function paint(ctx, s, moving) {
       const x=room.badgeX,y=151+Math.sin(clock*4)*2;
       rect(x-8,y-2,17,13,'#86c8ee');rect(x-5,y+1,5,6,'#2c4964');text('ID',x+1,y+6,'#293e5a',6);
     }
-    if (s.room==='racks') {
-      const lift=liftHeight(clock);
-      for(const x of [181,233]) rect(x,86,2,floor-86,'#708594');
-      rect(179,lift,58,6,'#d4e7e0');rect(179,lift+3,58,3,'#59859c');
-      text('LIFT',189,88,'#c8edf6');
+    if (s.room==='racks' || room.liftX) {
+      const lift=liftHeight(clock), lx=room.liftX ?? 179;
+      for(const x of [lx+2,lx+54]) rect(x,86,2,floor-86,'#708594');
+      rect(lx,lift,58,6,'#d4e7e0');rect(lx,lift+3,58,3,'#59859c');
+      text('LIFT',lx+10,88,'#c8edf6');
     }
   } else if(s.zone==='depot') {
     for(let n=0;n<4;n++){
@@ -393,7 +531,7 @@ function paint(ctx, s, moving) {
       for(let j=0;j<5;j++) rect(x+6+j*12,39+(j%3)*4,12,5,'#48533e');
       rect(x+5,53,29,2,'#e5cf92');
     }
-    text('RESTRICTED SIGNALS / '+(s.mapOrder.indexOf(s.room)+1),128,47,'#fbe4a6',9);
+    text(s.room==='spur'?'FREIGHT SCANNER':'RESTRICTED SIGNALS / '+(s.mapOrder.indexOf(s.room)+1),128,47,'#fbe4a6',9);
   } else if(s.zone==='orbit') {
     for(let n=0;n<4;n++){
       const x=25+n*102; rect(x,31,81,41,'#606482');rect(x+3,34,75,35,'#171b35');
@@ -402,11 +540,15 @@ function paint(ctx, s, moving) {
     }
   }
   if (room.left) door(2, floor, -1, s.room === 'vault' || s.room === 'plenum' ? '#cbaadb' : '#83c6bb');
-  if (room.right) door(width - 19, s.room === 'racks' ? 104 : floor, 1, '#d8b98e');
+  if (room.right) door(width - 19, room.exitY ?? (s.room === 'racks' ? 104 : floor), 1, '#d8b98e');
   for (const [left, right, y] of room.platforms) {
     rect(left, y, right - left, y === floor ? 30 : 8, '#243038');
     rect(left, y, right - left, 2, '#afc4b7'); rect(left, y + 2, right - left, 3, '#597377');
     for (let x = left + 5; x < right - 5; x += 13) rect(x, y + 6, 5, 2, '#455660');
+  }
+  if(room.hatchX) {
+    rect(room.hatchX-13,145,26,33,'#87749e');rect(room.hatchX-10,149,20,29,'#322f46');
+    rect(room.hatchX+5,163,3,3,'#e7c2fc');text('SPUR',room.hatchX-11,141,'#ebc9ff');
   }
   if (room.grate) {
     const [a, b] = room.grate;
@@ -502,6 +644,9 @@ function paint(ctx, s, moving) {
     if (i) rect(mx - 5, 11, 5, 2, '#465761');
     rect(mx, 8, 9, 8, id === s.room ? color : s.visited.has(id) ? '#57797a' : '#344651');
     if (id === s.room) rect(mx + 3, 10, 3, 3, '#183039');
+    if (s.rooms[id].hatchX) {
+      rect(mx+3,16,2,4,'#ad89bd');rect(mx+1,19,6,4,s.room==='spur'?'#e6bdfe':'#916fa3');
+    }
   }
 }
 
@@ -552,12 +697,12 @@ export default function mount(api) {
   const interact = api.action('Use', () => useFixture(s), { primary: true });
   const release = event => keys.delete(event.code);
   const clear = () => { keys.clear(); touches.clear(); tapUntil = 0; };
-  window.addEventListener('keyup', release);
+  api.onKeyUp(release);
   window.addEventListener('blur', clear);
   api.onSuspend?.(clear);
   document.addEventListener('visibilitychange', clear);
   api.onCleanup(() => {
-    window.removeEventListener('keyup', release); window.removeEventListener('blur', clear);
+    window.removeEventListener('blur', clear);
     document.removeEventListener('visibilitychange', clear);
   });
   api.onKey(event => {
@@ -566,7 +711,7 @@ export default function mount(api) {
       event.preventDefault(); keys.add(code); return;
     }
     if (!['ArrowUp', 'Space', 'KeyW', 'KeyC', 'KeyE'].includes(code)) return;
-    if (code === 'Space' && event.target.tagName === 'BUTTON') return;
+    if (event.physicalCode === 'Space' && event.target.tagName === 'BUTTON') return;
     event.preventDefault();
     if (event.repeat) return;
     if (code === 'KeyC') shift();
@@ -574,11 +719,11 @@ export default function mount(api) {
     else jump();
   });
   function render(dir) {
-    const hud = escapeStages[s.zone].name + ' · ' + s.rooms[s.room].name + ' · ' + s.visited.size + '/7 rooms · ' + (s.core ? 'Rolling core' : 'Walking shell') +
+    const hud = escapeStages[s.zone].name + ' · ' + s.rooms[s.room].name + ' · ' + s.visited.size + '/8 rooms · ' + (s.core ? 'Rolling core' : 'Walking shell') +
       (s.memory ? ' · Memory recovered' : '');
     if (lastHud !== hud) {
       api.setHud(hud); lastHud = hud;
-      form.textContent = s.core ? 'Rebuild shell (C)' : 'Release core (C)';
+      api.setActionLabel(form, s.core ? 'Rebuild shell ({KeyC})' : 'Release core ({KeyC})');
       canvas.setAttribute('aria-label', hud + '. ' + s.rooms[s.room].hint);
     }
     if (lastMessage !== s.message) { api.setStatus(s.message); lastMessage = s.message; }
@@ -587,12 +732,12 @@ export default function mount(api) {
     if (use !== lastUse) {
       if (!use && document.activeElement === interact) api.stage.focus({ preventScroll: true });
       interact.disabled = !use;
-      interact.textContent = use ? use + ' (E)' : 'Use (E)';
+      api.setActionLabel(interact, use ? use + ' ({KeyE})' : 'Use ({KeyE})');
       lastUse = use;
     }
-    paint(ctx, s, dir !== 0);
+    drawEscape(ctx, s, dir !== 0);
   }
-  s.message = 'Move with A/D or arrows. Space jumps. C shifts form and E uses fixtures. ' + s.rooms.dock.hint;
+  s.message = 'Move with {KeyA}/{KeyD} or the direction keys. {Space} jumps. {KeyC} shifts form and {KeyE} uses fixtures. ' + s.rooms.dock.hint;
   render(0);
   api.frame(dt => {
     const { rescues, unlocked, memory } = s;

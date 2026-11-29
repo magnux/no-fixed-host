@@ -118,3 +118,17 @@
   color: inherit;
   background: var(--arcade-bg, #16282d);
 }
+
+.broadcast-mixer {
+  display: flex;
+  gap: .7rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.broadcast-mixer label {
+  display: grid;
+  gap: .2rem;
+  color: var(--muted, #bacbcc);
+  font-size: .75rem;
+}
+.broadcast-mixer input[type=range] { width: 7rem; }

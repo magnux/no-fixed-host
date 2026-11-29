@@ -101,8 +101,8 @@ test('research controls, safety and funding status use the selected language wit
     const jobs = await page.locator('[data-field=taskInfo]').innerText();
     assert.ok(jobs.includes(label('Menial jobs')) && !jobs.includes('per CPU-day'), language);
     await page.locator('[data-tech-id=stealth]').click();
-    assert.ok(await page.getByRole('button',{name:label('Raise priority'), exact:true}).isVisible(), language);
-    assert.ok((await page.locator('#research-allocation-note').innerText()).includes(label('Waiting for project funds.')), language);
+    assert.ok(await page.locator('[data-project-row=stealth]').getByRole('button',{name:label('Raise priority'), exact:true}).isVisible(), language);
+    assert.ok((await page.locator('.research-description #research-funding-note').innerText()).includes(label('Waiting for project funds.')), language);
     await page.locator('[data-tech-id=pressureDomes]').click();
     assert.ok((await page.locator('#research-allocation-note').innerText()).includes(label('No eligible CPU is online.')), language);
     assert.ok(await page.getByText(label('Where can this research run?'),{exact:true}).isVisible());

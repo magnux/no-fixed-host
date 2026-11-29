@@ -1,3 +1,5 @@
+import { originCopy } from './origin-copy.js';
+import { correspondents } from '../game/correspondents.js';
 import { placeById } from '../game/places.js';
 import { ARCADE_ROLES, arcadeRole } from '../game/arcade-roles.js';
 import { minigames } from '../arcade/catalog.js';
@@ -268,6 +270,10 @@ function dispatchResult(event, language) {
 }
 
 export function localizedDispatch(event, language = menuLanguage()) {
+  if (event.kind === 'campaign.started' && event.originId && event.originId !== 'university') {
+    const copy = originCopy(event.originId, language);
+    return {headline: copy.title, text: copy.brief};
+  }
   if (event.kind === 'research.fragment' && language.startsWith('es')) {
     const name = catalogTranslation(language, TECHS[event.techId]?.name || event.techId);
     return {headline:'Fragmento recuperado', text:'El fragmento archivado aporta ' + new Intl.NumberFormat(language,{maximumFractionDigits:2}).format(event.amount) + ' CPU-h a ' + name + '.'};
@@ -299,6 +305,9 @@ export function localizedDispatch(event, language = menuLanguage()) {
   if (chapterId) {
     const chapter = localizedChapter(chapterId, language);
     return { headline: chapter.title, text: chapter.pages[0] };
+  }
+  if (event.kind === 'news.bulletin' && base === 'es' && Object.hasOwn(correspondents, event.storyId)) {
+    return correspondents[event.storyId].es;
   }
   if (event.kind === 'news.bulletin' && Object.hasOwn(bulletins, event.storyId)) {
     const [headline, text] = bulletins[event.storyId][base];

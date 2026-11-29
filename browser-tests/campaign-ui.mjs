@@ -116,7 +116,9 @@ test('map targets and both docks fit the desktop and ultrawide viewports', async
 
   for (const { id } of buttons.filter(button => button.available)) {
     await page.locator(`#world-atlas [data-action="region"][data-id="${id}"]`).click();
-    assert.equal(await page.locator('#region').inputValue(), id);
+    if (await page.getByRole('combobox', {name:'Region',exact:true}).isVisible())
+      assert.equal(await page.locator('#region').inputValue(), id);
+    else assert.equal(await page.locator('[data-ref=regionTable] [aria-pressed=true]').getAttribute('data-region'), id);
     await page.getByRole('button', { name: 'Overview', exact: true }).click();
   }
 });
@@ -155,7 +157,8 @@ test('unlocking a destination reveals its menu entries and enables its existing 
   await page.clock.runFor(1100);
   assert.ok(await marker.evaluate(el => el.isConnected && !el.matches(':disabled, [aria-disabled="true"]')));
   await ocean.click();
-  assert.equal(await picker.inputValue(), 'atlantic');
+  assert.ok(await picker.isHidden());
+  assert.equal(await terms.locator('[aria-pressed=true]').getAttribute('data-region'), 'atlantic');
   assert.equal(await terms.locator('[data-region="atlantic"]').count(), 1);
   assert.equal(await picker.locator('option[value="transdimensional"]').count(), 0);
 });
@@ -189,7 +192,7 @@ test('Earth markers show one localized hint on hover or keyboard focus and compa
   assert.ok(await compact.isVisible());
   assert.equal(await compact.locator('option').count(), 24);
   await compact.selectOption('marianaTrench');
-  assert.equal(await page.locator('#region').inputValue(), 'marianaTrench');
+  assert.equal(await page.locator('[data-ref=regionTable] [aria-pressed=true]').getAttribute('data-region'), 'marianaTrench');
   const facilityTypes = page.getByRole('group', {name:'Facility type'}).getByRole('radio');
   assert.deepEqual(await facilityTypes.evaluateAll(radios => radios.map(radio => radio.value)), ['capsule']);
   await page.getByRole('button', { name: 'Overview', exact: true }).click();
@@ -206,7 +209,7 @@ test('Earth markers show one localized hint on hover or keyboard focus and compa
     }
   }
   await atlas.locator('.atlas-pin[data-id="indianOcean"]').click();
-  assert.equal(await page.locator('#region').inputValue(), 'indianOcean');
+  assert.equal(await page.locator('[data-ref=regionTable] [aria-pressed=true]').getAttribute('data-region'), 'indianOcean');
   const oceanDesigns = await page.getByRole('group', {name:'Facility type'}).getByRole('radio').evaluateAll(radios => radios.map(radio => radio.value));
   assert.deepEqual(oceanDesigns.sort(), ['lab', 'largeLab']);
 });
@@ -230,10 +233,10 @@ test('a touch player can inspect a locked circle, dismiss its hint and open an a
   const picker = atlas.getByRole('combobox', {name:'Open a region from the atlas'});
   assert.equal(await picker.locator('option[value="marianaTrench"]').count(), 0);
   await picker.selectOption('middleEast');
-  assert.equal(await page.locator('#region').inputValue(), 'middleEast');
+  assert.equal(await page.locator('[data-ref=regionTable] [aria-pressed=true]').getAttribute('data-region'), 'middleEast');
 });
 
-test('a focused native region picker survives running construction', async (t) => {
+test('the focused Build table keeps its buttons and selection during running construction', async (t) => {
   const page = await openFreshCampaign(t, { width: 1920, height: 1080 });
   const campaign = createGame(19);
   campaign.completed.push('intrusion');
@@ -241,26 +244,23 @@ test('a focused native region picker survives running construction', async (t) =
   const europe = page.locator('#world-atlas [data-action="region"][data-id="europe"]');
   await europe.focus();
   await page.keyboard.press('Enter');
-  const picker = page.getByRole('combobox', { name: 'Region', exact: true });
-  assert.equal(await picker.inputValue(), 'europe');
+  const table = page.getByRole('region',{name:'Compare regions'});
+  const origin = table.locator('[data-region=europe]');
+  assert.equal(await origin.getAttribute('aria-pressed'), 'true');
 
   await page.getByRole('radio', { name: SITE_TYPES.sharedTime.name, exact: true }).check();
   await page.getByRole('button', { name: 'Build ' + SITE_TYPES.sharedTime.name, exact: true }).click();
   await page.locator('#run').click();
-  await picker.click();
-
-  // A new select can look identical and even regain focus, but its native menu closes.
-  const original = await picker.elementHandle();
+  const coast = table.locator('[data-region=coast]');
+  await coast.focus();
+  const original = await coast.elementHandle();
   const before = await gameMinutes(page);
   await page.clock.runFor(2100);
   assert.equal(await gameMinutes(page) - before, 2);
-  assert.ok(await original.evaluate((select) =>
-    select.isConnected && document.activeElement === select && document.getElementById('region') === select,
-  ), 'Construction replaced or blurred the open picker');
-
-  await page.keyboard.press('Home');
+  assert.ok(await original.evaluate(button => button.isConnected && document.activeElement === button),
+    'Construction replaced or blurred the table selection');
   await page.keyboard.press('Enter');
-  assert.equal(await picker.inputValue(), 'coast');
+  assert.equal(await coast.getAttribute('aria-pressed'), 'true');
   assert.equal(await page.locator('#run').getAttribute('aria-pressed'), 'true');
 });
 
@@ -320,7 +320,7 @@ test('facility icons expose research locks, funding, and keyboard selection whil
   assert.equal(await funding.getAttribute('data-stalled'), 'true');
   assert.match(await funding.innerText(), /Waiting for project funds.*\$45 of \$70 outstanding/);
   await page.locator('#pause').click();
-  assert.equal(await page.locator('#region option[value="orbit"]').count(), 0);
+  assert.equal(await page.locator('[data-ref=regionTable] [data-region="orbit"]').count(), 0);
 
   // A late-game design can exceed the precision limit of the fractional-dollar wallet.
   campaign.completed = Object.keys(TECHS).filter(id => id !== 'apotheosis');
@@ -414,7 +414,8 @@ test('the Subsea robotics dossier links the contract and engineering prerequisit
   const parents = page.locator('.research-links > div').filter({ has: page.getByText('Requires', { exact: true }) });
   assert.deepEqual((await parents.getByRole('button').allTextContents()).sort(),
     ['Autonomous Vehicles', 'Contract brokerage']);
-  assert.ok(await page.getByRole('button',{name:'Raise priority'}).isDisabled());
+  assert.ok(await page.locator('[data-project-row=robotics]').isHidden());
+  assert.ok(await page.locator('[data-research-preview]').isHidden());
   await parents.getByRole('button', { name: 'Autonomous Vehicles', exact: true }).click();
   assert.ok(await parents.getByRole('button', { name: 'Microchip Design', exact: true }).isVisible());
 
@@ -457,7 +458,7 @@ test('research opens a locked facility, and its accordion preserves equipment ch
   await page.locator('[data-research-id="personalIdentification"]:visible').click();
   const topic = page.locator('[data-tech-id="personalIdentification"]');
   await topic.click();
-  await page.getByRole('button',{name:'Raise priority'}).click();
+  await page.locator('[data-project-row=personalIdentification]').getByRole('button',{name:'Raise priority'}).click();
   await page.locator('#jobs').press('Home');
   await selectStorage();
   const lockedTile = await page.getByRole('radio', {name:'Storage unit', exact:true}).elementHandle();
@@ -721,7 +722,7 @@ test('a saved portfolio restores ranks, paid-work share and earned research', as
   assert.equal(saved.cash, campaign.cash);
   for (const p of [saved.research,...saved.researchQueue]) {
     await page.locator('[data-tech-id="' + p.id + '"]').click();
-    assert.equal(await page.locator('[data-field=rank]').innerText(), '3');
+    assert.equal(await page.locator('[data-project-row="' + p.id + '"] .research-rank-controls strong').innerText(), '3');
     assert.ok(parseFloat(await page.locator('[data-field=assigned]').innerText()) > 0 && p.work > 0);
   }
 });
@@ -763,7 +764,7 @@ test('finishing each analytics project reveals the next level of investigator in
   async function finish(id) {
     const topic = page.locator('[data-tech-id="' + id + '"]');
     await topic.click();
-    await page.getByRole('button',{name:'Raise priority'}).click();
+    await page.locator('[data-project-row="' + id + '"]').getByRole('button',{name:'Raise priority'}).click();
     await page.locator('#jobs').press('Home');
     const rate = parseFloat((await page.locator('[data-field=assigned]').innerText()).replaceAll(',',''));
     const minutes = Math.ceil(TECHS[id].work * 60 / rate);

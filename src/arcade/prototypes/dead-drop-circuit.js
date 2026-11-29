@@ -886,11 +886,11 @@ export default function mount(api) {
       pulses.clear();
       aim = null;
     };
-  window.addEventListener('keyup', release);
+  api.onSuspend(clear);
+  api.onKeyUp(release);
   window.addEventListener('blur', clear);
   document.addEventListener('visibilitychange', clear);
   api.onCleanup(() => {
-    window.removeEventListener('keyup', release);
     window.removeEventListener('blur', clear);
     document.removeEventListener('visibilitychange', clear);
     clear();
@@ -901,7 +901,7 @@ export default function mount(api) {
       close = stop && dist(stop, race) < 28;
     const prompt = close
       ? 'Brake and hold E for handoff.'
-      : race.message || 'Follow the GPS. Arrows or WASD to drive. Tap the road to steer, then use Handoff at a stop.';
+      : race.message || 'Follow the GPS. Drive with the direction keys. Tap the road to steer, then use Handoff at a stop.';
     if (status !== prompt) {
       api.setStatus(prompt);
       status = prompt;

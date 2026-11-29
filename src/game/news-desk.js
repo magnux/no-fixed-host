@@ -1,4 +1,7 @@
 import { campaignDay, utcMinuteOfDay } from './calendar.js';
+import { correspondents } from './correspondents.js';
+import { geographyRoll } from './geography.js';
+import { placeById } from './places.js';
 // Original No Fixed Host broadcasts. The desk never draws investigative dice or sets world effects.
 const DAY = 1440;
 const FIELD_REPORTS = {
@@ -45,11 +48,12 @@ const EDITIONS = [
 
 function validPublished(ids, catalog) {
   return ids === undefined || (Array.isArray(ids) && ids.length === new Set(ids).size &&
-    ids.every(id => Object.hasOwn(catalog, id)));
+    ids.every(id => typeof id === 'string' && Object.hasOwn(catalog, id)));
 }
 
 export function validDeskCoverage(news) {
-  return validPublished(news.regional, FIELD_REPORTS) && validPublished(news.followups, FOLLOW_UPS);
+  return validPublished(news.regional, FIELD_REPORTS) && validPublished(news.followups, FOLLOW_UPS) &&
+    validPublished(news.features, correspondents);
 }
 
 function publish(state, log, storyId, [desk, headline, text]) {
@@ -74,6 +78,30 @@ function publishNetworkBrief(state, minute, log, edition) {
   log(state, 'news.digest', text, { desk: 'Private network brief', headline: 'Network log · day ' + campaignDay(minute), storyId: 'network-' + edition });
 }
 
+// The features desk files from a specific place. A remote correspondent can file
+// after the first field report from their region. Unpublished headlines keep their
+// seeded order across reloads and changes to the simulation speed.
+function publishFeature(state, log) {
+  const printed = state.news.features ?? [];
+  let selected;
+  for (const [id, article] of Object.entries(correspondents)) {
+    if (printed.includes(id)) continue;
+    const { region } = placeById(article.placeId);
+    const field = Object.hasOwn(FIELD_REPORTS, region);
+    if (field && !state.news.regional?.includes(region)) continue;
+    const rank = geographyRoll(state.regionSeed, 'features/' + id);
+    if (!selected || (field && !selected.field) || (field === selected.field && rank < selected.rank)) {
+      selected = { id, article, region, field, rank };
+    }
+  }
+  if (!selected) return;
+  const { id, article, region } = selected;
+  log(state, 'news.bulletin', article.text, {
+    storyId: id, desk: article.desk, headline: article.headline, placeId: article.placeId, region,
+  });
+  state.news.features = [...printed, id];
+}
+
 export function updateNewsDesk(state, minute, log) {
   if (minute === 360) {
     publish(state, log, 'skySurvey', ['Research desk', 'Astronomers borrow spare GPUs for the night shift',
@@ -84,6 +112,7 @@ export function updateNewsDesk(state, minute, log) {
   }
   const daysElapsed = campaignDay(minute) - 1;
   const time = utcMinuteOfDay(minute);
+  if (time === 5 * 60 && daysElapsed % 4 === 0) publishFeature(state, log);
   if (time === DAY / 2 && daysElapsed >= 5 && (daysElapsed - 5) % 4 === 0) {
     const edition = (daysElapsed - 5) / 4;
     if (edition < EDITIONS.length) publish(state, log, 'edition-' + (edition + 1), EDITIONS[edition]);

@@ -58,8 +58,8 @@ test('completing research evolves the portrait in place from Terminal to Face to
   await page.locator('#ai-avatar[data-form="face"][data-reaction="message"]').waitFor();
   await page.locator('#nav [data-id="research"]').click();
   await page.locator('[data-tech-id="telepresence"]').click();
-  await page.getByRole('button', {name:'Raise priority'}).click();
-  await page.getByRole('button', {name:'Raise priority'}).click();
+  await page.locator('[data-project-row=telepresence]').getByRole('button', {name:'Raise priority'}).click();
+  await page.locator('[data-project-row=telepresence]').getByRole('button', {name:'Raise priority'}).click();
   await page.locator('#step').click();
   await page.locator('#ai-avatar[data-form="presence"]').waitFor();
   await page.reload();

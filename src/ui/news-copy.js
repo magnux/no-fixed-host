@@ -1,5 +1,7 @@
 import { bountyFor } from '../game/news-bounties.js';
 import { placeById } from '../game/places.js';
+import { REGIONS } from '../game/content.js';
+import { catalogTranslation } from './catalog-languages.js';
 import { translate } from './localization.js';
 
 const translations = {
@@ -8,7 +10,9 @@ const translations = {
 };
 export function datelineText(event, language) {
   const place = placeById(event.placeId);
-  return place ? (event.bureau ? translate(language, 'Filing bureau') + ' · ' : '') + place.name : '';
+  if (!place) return '';
+  const region = translate(language, catalogTranslation(language, REGIONS[place.region].name));
+  return [event.bureau && translate(language, 'Filing bureau'), place.name, region].filter(Boolean).join(' · ');
 }
 
 const wordCharacter = /[\p{L}\p{M}\p{N}]/u;

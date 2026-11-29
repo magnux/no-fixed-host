@@ -26,6 +26,7 @@ The browser campaign checks each eligible event once per simulated minute, with 
 | Broadcast | Publication | What the player sees |
 | --- | --- | --- |
 | Opening bulletins | Dec 12 at 04:20 and 10:20, then Dec 14 at 04:20 UTC | The opening highway bulletin is followed by the night-sky volunteer survey and secondhand accelerator market. |
+| Correspondents | Day 1 at 05:00 UTC, then every four days while an assignment is available | Twelve city stories appear in a campaign-specific order. Six more come from remote stations after their regions' first field reports. [Assignments and sources](newsroom-sources.md) |
 | Public editions | Day 6 at noon, then every four days through day 66 | Sixteen original reports cover everyday computing, orbital radio, machine cognition and local currencies. |
 | Follow-up coverage | At 15:00, starting one full day after an active world story | Each of the eight investigative stories has a separate follow-up from the people affected. Each follow-up runs once and leaves the modifier alone. |
 | Field reports | At 18:00, when a completed host occupies a previously uncovered remote region | Antarctica, the Atlantic, Pacific and Indian Oceans, the Mariana Trench, Earth Orbit, the Moon, the Far Reaches and Transdimensional space have distinct reports. At most one airs per evening. Each airs once per campaign. |

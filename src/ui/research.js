@@ -96,30 +96,24 @@ function selectProject(view, id, follow = false) {
 
 function mount(container) {
   container.innerHTML = `<section class="panel research-console" aria-labelledby="research-title">
-    <header class="card-header"><h2 id="research-title">${icon('research')}<span data-label="Research"></span></h2><span class="tag" data-field="count"></span></header>
+    <header class="card-header"><h2 id="research-title">${icon('research')}<span data-label="Research"></span></h2><span class="tag" data-field="count"></span>
+      <small class="research-rank-hint" id="research-rank-hint" role="tooltip" data-label="Higher ranks go first. Equal ranks share eligible CPU."></small>
+    </header>
     <div class="research-columns">
       <div class="research-directory" aria-label="Research projects" data-field="directory"></div>
       <article class="research-dossier" data-field="dossier" aria-labelledby="research-detail-title">
         <small data-field="branch"></small><h3 id="research-detail-title" data-field="title" tabindex="-1"></h3>
-        <p data-field="description"></p>
-        <div class="research-assignment">
-          <div class="research-priority">
-            <span data-label="Priority"></span>
-            <button type="button" data-field="priorityDown" aria-label="Lower priority">−</button>
-            <strong data-field="rank"></strong>
-            <button type="button" data-field="priorityUp" aria-label="Raise priority">+</button>
-            <output data-field="assigned"></output>
-          </div>
-          <small data-label="Higher ranks go first. Equal ranks share eligible CPU."></small>
-          <small id="research-allocation-note">
-            <span data-field="note"><span></span></span>
-            <span class="research-funding-note" data-field="funding">
-              <span data-label="Funds are drawn as work advances."></span>
-              <span data-label="Waiting for project funds."></span>
-            </span>
+        <div class="research-description">
+          <p data-field="description"></p>
+          <small class="research-funding-note" id="research-funding-note" data-field="funding">
+            <span data-label="Funds are drawn as work advances."></span><span data-label="Waiting for project funds."></span>
           </small>
-          <small data-field="feedback" role="status"></small>
         </div>
+        <div class="research-status">
+          <output data-field="assigned"></output>
+          <small id="research-allocation-note" data-field="note"><span></span></small>
+        </div>
+        <small class="research-feedback" data-field="feedback" role="status"></small>
         <div class="research-progress" data-field="progress"><progress max="100" aria-label="Research progress"></progress><small data-field="progressText"><span></span></small></div>
         <dl class="research-costs">
           <div><dt>Funding</dt><dd data-field="price"></dd><dd data-field="cashLeft" hidden><span></span></dd></div><div><dt>Work</dt><dd data-field="work"></dd><dd data-field="workLeft" hidden><span></span></dd></div>
@@ -132,11 +126,19 @@ function mount(container) {
         <section class="research-market" data-field="market" aria-labelledby="research-market-title">
           <h4 id="research-market-title" data-label="Research market"></h4>
           <small data-field="marketReason"></small>
-          <div data-field="marketOffers">
-            <div><button type="button" data-field="license" data-label="License finding"></button><small data-field="licenseCost"></small></div>
-            <div><button type="button" data-field="rental" data-label="Rent for 24h"></button><small data-field="rentCost"></small></div>
-            <small class="research-rent-terms" data-field="rentTerms"></small>
-            <button type="button" data-field="cancelRental" data-label="End rental"></button>
+          <div class="research-market-offers" data-field="marketOffers">
+            <div class="research-offer">
+              <button type="button" data-field="license" aria-describedby="license-quote" data-label="License finding"></button>
+              <small id="license-quote" data-field="licenseCost"></small>
+            </div>
+            <div class="research-offer">
+              <div class="research-rental-action">
+                <button type="button" data-field="rental" aria-describedby="rental-quote" data-label="Rent for 24h"></button>
+                <button type="button" data-field="cancelRental" aria-describedby="rental-quote" data-label="End rental"></button>
+                <small data-field="rentRate"></small>
+              </div>
+              <small id="rental-quote" data-field="rentCost"></small>
+            </div>
           </div>
         </section>
         <dl class="research-links" data-field="links"></dl>
@@ -145,7 +147,7 @@ function mount(container) {
     </div></section>`;
   const panel = container.firstElementChild;
   const fields = Object.fromEntries([...panel.querySelectorAll('[data-field]')].map(el => [el.dataset.field, el]));
-  const view = { panel, fields, buttons: new Map(), selected: null, shown: null, reference: false, language: menuLanguage() };
+  const view = { panel, fields, buttons: new Map(), rows: new Map(), selected: null, shown: null, reference: false, language: menuLanguage() };
   for (const node of panel.querySelectorAll('[data-label]')) node.textContent = dossierLabel(node.dataset.label, view.language);
   fields.directory.setAttribute('aria-label', dossierLabel('Research projects', view.language));
   fields.progress.firstElementChild.setAttribute('aria-label', dossierLabel('Research progress', view.language));
@@ -159,16 +161,30 @@ function mount(container) {
     button.setAttribute('aria-pressed', 'false');
     button.append(document.createElement('strong'), document.createElement('small'));
     button.firstElementChild.textContent = catalogLabel(tech.name);
-    fields.directory.append(button);
+    const row = document.createElement('div');
+    row.className = 'research-topic-row';
+    row.dataset.projectRow = id;
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', catalogLabel(tech.name));
+    const controls = document.createElement('div');
+    controls.className = 'research-rank-controls';
+    controls.innerHTML = '<button type="button" data-rank-step="-1">−</button><strong></strong><button type="button" data-rank-step="1">+</button>';
+    const [down, up] = controls.querySelectorAll('button');
+    const rank = controls.querySelector('strong');
+    for (const [control, label] of [[down,'Lower priority'],[up,'Raise priority']]) {
+      control.setAttribute('aria-label', dossierLabel(label, view.language));
+      control.setAttribute('aria-describedby', 'research-rank-hint');
+    }
+    row.append(button, controls);
+    fields.directory.append(row);
     view.buttons.set(id, button);
+    view.rows.set(id, {row, rank, down, up});
   }
 
-  fields.priorityUp.setAttribute('aria-label', dossierLabel('Raise priority', view.language));
-  fields.priorityDown.setAttribute('aria-label', dossierLabel('Lower priority', view.language));
-  function changePriority(direction) {
-    if ((direction > 0 ? fields.priorityUp : fields.priorityDown).disabled) return;
+  function changePriority(id, direction) {
+    const controls = view.rows.get(id);
+    if ((direction > 0 ? controls.up : controls.down).disabled) return;
     try {
-      const id = view.selected;
       view.onCommand({type: 'research-priority', id, priority: (view.state.researchPriorities[id] ?? 0) + direction});
       setText(fields.feedback, '');
     } catch (error) {
@@ -177,14 +193,13 @@ function mount(container) {
     refresh(view);
   }
   fields.directory.addEventListener('keydown', event => {
-    if (navigateDirectory(event, fields.directory)) return;
+    const row = event.target.closest('[data-project-row]');
+    if (!row) return;
+    if (navigateDirectory(event, fields.directory, '[data-tech-id]')) return;
     const direction = {ArrowLeft: -1, ArrowRight: 1, '+': 1, '-': -1}[event.key];
-    const id = event.target.closest('[data-tech-id]')?.dataset.techId;
-    if (!direction || !id || event.metaKey || event.altKey) return;
+    if (!direction || event.metaKey || event.altKey || event.ctrlKey) return;
     event.preventDefault();
-    selectProject(view, id);
-    changePriority(direction);
-    view.buttons.get(id).focus({preventScroll:true});
+    changePriority(row.dataset.projectRow, direction);
   });
   panel.addEventListener('click', event => {
     const button = event.target.closest('button');
@@ -200,8 +215,7 @@ function mount(container) {
         setText(fields.feedback, dossierLabel(error.message, view.language));
       }
       refresh(view);
-    } else if (button === fields.priorityUp) changePriority(1);
-    else if (button === fields.priorityDown) changePriority(-1);
+    } else if (button.dataset.rankStep) changePriority(button.closest('[data-project-row]').dataset.projectRow, Number(button.dataset.rankStep));
     else if (button.dataset.techId) selectProject(view, button.dataset.techId);
     else if (button.dataset.techLink) selectProject(view, button.dataset.techLink, true);
     else if (button === fields.preview) {
@@ -238,7 +252,7 @@ function showMarket(view, quote, format) {
     format.message('Saves about {n} h at {cpu} CPU', { n: format.number(license.hoursSaved), cpu: format.number(license.comparisonCpu) });
   setText(fields.licenseCost, licenseTerms);
   const rate = (lease ? lease.wage : rental.dailyRate) * 1.5 / 24;
-  setText(fields.rentTerms, format.message('${rate}/CPU-h delivered. Unused funds return to the treasury.', {rate:format.number(rate)}));
+  const unitPrice = format.message('${rate}/CPU-h delivered. Unused funds return to the treasury.', {rate:format.number(rate)});
   if (lease) {
     const left = (lease.startedAt + 1440 - state.hour * 60 - state.minute) / 60;
     setText(fields.rentCost, format.message('Rental · {left} h left · {work} CPU-h delivered',
@@ -251,6 +265,10 @@ function showMarket(view, quote, format) {
   } else {
     setText(fields.rentCost, format.label(rental.reason));
   }
+  setText(fields.rentRate, '$' + format.number(rate) + '/CPU-h');
+  fields.rentRate.title = fields.rentCost.title = unitPrice;
+  fields.rental.setAttribute('aria-description', unitPrice);
+  fields.cancelRental.setAttribute('aria-description', unitPrice);
 }
 
 function refresh(view) {
@@ -268,8 +286,22 @@ function refresh(view) {
   const order = ids.join('|');
   if (order !== view.order) {
     const visible = new Set(ids);
-    for (const [id, button] of view.buttons) button.hidden = !visible.has(id);
-    for (const id of ids) fields.directory.append(view.buttons.get(id));
+    const focused = fields.directory.contains(document.activeElement) && document.activeElement;
+    for (const [id, {row}] of view.rows) row.hidden = !visible.has(id);
+    // Move only rows that changed position. Native focus is lost when a focused
+    // row is reparented, including when a click boosts that row to first place.
+    let previous = null;
+    for (const id of ids) {
+      const {row} = view.rows.get(id);
+      const next = previous ? previous.nextElementSibling : fields.directory.firstElementChild;
+      if (next !== row) fields.directory.insertBefore(row, next);
+      previous = row;
+    }
+    if (focused) {
+      const id = focused.closest('[data-project-row]').dataset.projectRow;
+      const target = visible.has(id) ? focused : view.buttons.get(ids[0]);
+      if (target && document.activeElement !== target) target.focus({preventScroll:true});
+    }
     view.order = order;
   }
   for (const id of ids) {
@@ -278,13 +310,22 @@ function refresh(view) {
     const owned = allocation.byProject.get(id) || 0;
     const rental = allocation.rentedByProject.get(id) || 0;
     const cpu = format.number(owned + rental) + ' CPU';
-    const summary = [format.label('Priority') + ' ' + (ranks[id] ?? 0), project?.licensed ? format.label('Fieldwork') : cpu];
+    const {rank, down, up} = view.rows.get(id);
+    const priority = ranks[id] ?? 0;
+    const locked = state.status !== 'running' || project?.licensed;
+    down.disabled = Boolean(locked || !validPriority(priority - 1));
+    up.disabled = Boolean(locked || !validPriority(priority + 1));
+    setText(rank, String(priority));
+    const priorityText = format.label('Priority') + ' ' + priority;
+    rank.setAttribute('aria-label', priorityText);
+    const summary = [project?.licensed ? format.label('Fieldwork') : cpu];
     if (project) {
       const percent = Math.floor(100 * researchProgress(project, TECHS[id]));
       summary.push(percent + '%');
       button.style.setProperty('--completed', percent + '%');
     } else button.style.removeProperty('--completed');
     setText(button.lastChild, summary.join(' · '));
+    button.setAttribute('aria-label', [button.firstElementChild.textContent, priorityText, ...summary].join(' · '));
   }
   if (!view.reference && !ids.includes(view.selected)) view.selected = ids[0] ?? null;
   if (view.selected !== view.shown) {
@@ -311,9 +352,6 @@ function refresh(view) {
   const closed = state.status !== 'running' || state.completed.includes(id);
   const fixed = Boolean(closed || missing || project?.licensed);
   const rank = ranks[id] ?? 0;
-  fields.priorityUp.disabled = fixed || !validPriority(rank + 1);
-  fields.priorityDown.disabled = fixed || !validPriority(rank - 1);
-  setText(fields.rank, String(rank));
   const rental = allocation.rentedByProject.get(id) || 0;
   setText(fields.assigned, format.number(actual + rental) + ' CPU');
   let note = '';
@@ -339,7 +377,7 @@ function refresh(view) {
     setText(fields.cashLeft.firstElementChild, format.label('Remaining') + ' · ' + format.money(spec.cost - project.cashPaid));
     setText(fields.workLeft.firstElementChild, format.label('Remaining') + ' · ' + format.number(spec.work - project.work) + ' CPU-h');
   }
-  fields.forecast.hidden = fields.priorityUp.disabled || !view.onPreviewOrder;
+  fields.forecast.hidden = fixed || !validPriority(rank + 1) || !view.onPreviewOrder;
 }
 
 export function renderResearch(container, state, { onCommand, onPreviewOrder }) {

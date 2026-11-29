@@ -1,5 +1,8 @@
 import { candidates, jumpLimit, layers, pulseJump, selectRelay, startJump, tickJump } from '../migration.js';
 import { createMigrationView } from './migration-scene.js';
+import { keyboardForGame } from './keyboard.js';
+import { mountKeyboardEditor } from './keyboard-editor.js';
+import { menuLanguage } from '../ui/localization.js';
 import './first-jump.css';
 
 const endings = { complete: 'Linked', traced: 'Traced', expired: 'Closed' };
@@ -29,7 +32,8 @@ export async function openFirstJump({ closeLabel = 'Close drill', sfx = () => {}
     <div class="jump-actions">
       <button type="button" data-transmit autofocus>Pulse uplink</button>
       <button type="button" data-restart hidden>Restart jump</button>
-      <span class="jump-keys">1–3 select · Space pulses</span>
+      <span class="jump-keys" data-shortcuts></span>
+      <div data-keymap></div>
     </div>
     <p class="jump-message" role="status" aria-atomic="true"></p>`;
   const select = selector => dialog.querySelector(selector);
@@ -38,7 +42,14 @@ export async function openFirstJump({ closeLabel = 'Close drill', sfx = () => {}
   const signal = select('[data-signal]'), count = select('[data-links]'), clock = select('[data-clock]');
   const returnFocus = document.activeElement;
   let state = startJump(), game, previousTime, frameId, routeKey = '', statusKey = '';
-  let viewReady = false;
+  let viewReady = false, editingKeys = false;
+  const keyboard = keyboardForGame('first-jump');
+  function showKeys() {
+    const relays = ['Digit1','Digit2','Digit3'].map(keyboard.label).join('/');
+    set(select('[data-shortcuts]'), relays + ' select · ' + keyboard.label('Space') + ' pulses');
+    routeKey = '';
+    render();
+  }
   function set(el, value) { if (el.textContent !== value) el.textContent = value; }
   function choose(index) {
     if (state.phase !== 'docked' || state.outcome !== 'active') return;
@@ -55,7 +66,7 @@ export async function openFirstJump({ closeLabel = 'Close drill', sfx = () => {}
       if (active) options.forEach((index, i) => {
         const b = document.createElement('button');
         b.type = 'button';
-        b.textContent = `${i + 1} · ${layers[state.hop + 1][index].name}`;
+        b.textContent = `${keyboard.label('Digit' + (i + 1))} · ${layers[state.hop + 1][index].name}`;
         b.disabled = !docked;
         b.addEventListener('click', () => { choose(index); pulse.focus({ preventScroll: true }); });
         routes.append(b);
@@ -87,12 +98,12 @@ export async function openFirstJump({ closeLabel = 'Close drill', sfx = () => {}
     if (oldOutcome !== state.outcome) sfx({ complete: 'complete', traced: 'failed', expired: 'partial' }[state.outcome]);
     else if (oldHop !== state.hop) sfx('hold');
     render();
-    if (dialog.open && !document.hidden && state.outcome === 'active') frameId = requestAnimationFrame(update);
+    if (dialog.open && !editingKeys && !document.hidden && state.outcome === 'active') frameId = requestAnimationFrame(update);
   }
   function schedule() {
     cancelAnimationFrame(frameId);
     previousTime = undefined;
-    if (dialog.open && !document.hidden && state.outcome === 'active') frameId = requestAnimationFrame(update);
+    if (dialog.open && !editingKeys && !document.hidden && state.outcome === 'active') frameId = requestAnimationFrame(update);
   }
   function push() {
     if (state.outcome !== 'active' || !viewReady) return;
@@ -101,14 +112,13 @@ export async function openFirstJump({ closeLabel = 'Close drill', sfx = () => {}
     render();
   }
   pulse.addEventListener('click', push);
-  dialog.addEventListener('keydown', event => {
-    if (state.outcome !== 'active' || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
-    if (event.key === 'Enter' && event.repeat && event.target === pulse) {
-      event.preventDefault();
-      return;
-    }
-    if (event.target.tagName === 'SELECT') return;
-    if (event.code === 'Space' && (event.target === close || event.target.closest('.jump-routes'))) return;
+  dialog.addEventListener('keydown', physical => {
+    if (state.outcome !== 'active' || editingKeys || physical.isComposing || physical.ctrlKey || physical.altKey || physical.metaKey ||
+        physical.target.closest?.('[data-keymap],select')) return;
+    if (physical.key === 'Enter' && physical.repeat && physical.target === pulse) { physical.preventDefault(); return; }
+    if (['Space','Enter'].includes(physical.code) && (physical.target === close || physical.target.closest('.jump-routes'))) return;
+    const event = keyboard.translate(physical);
+    if (!event) return;
     const options = candidates(state);
     if (event.code === 'Space') {
       event.preventDefault();
@@ -135,8 +145,14 @@ export async function openFirstJump({ closeLabel = 'Close drill', sfx = () => {}
   close.textContent = closeLabel;
   close.addEventListener('click', () => dialog.close());
   document.body.append(dialog);
+  const disposeEditor = mountKeyboardEditor(select('[data-keymap]'), keyboard, {
+    language:menuLanguage(), onPause: value => { editingKeys = value; schedule(); }, onChange:showKeys,
+    focusGame:() => (state.outcome === 'active' ? stage : restart).focus({preventScroll:true}),
+  });
+  // After closing controls, gameplay receives keys on a neutral surface instead of a button.
+  stage.tabIndex = -1;
   dialog.showModal();
-  render();
+  showKeys();
   currentSession = new Promise((resolve, reject) => {
     let loadError;
     document.addEventListener('visibilitychange', schedule);
@@ -144,6 +160,7 @@ export async function openFirstJump({ closeLabel = 'Close drill', sfx = () => {}
       cancelAnimationFrame(frameId);
       document.removeEventListener('visibilitychange', schedule);
       game?.destroy(true);
+      disposeEditor();
       dialog.remove();
       if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
       currentSession = null;

@@ -842,7 +842,7 @@ export default function mount(api) {
     let control;
     if (key === 'arrowleft' || key === 'a') control = 0;
     if (key === 'arrowright' || key === 'd') control = 1;
-    if (key === ' ') control = flippers.includes(event.target) ? flippers.indexOf(event.target) : 2;
+    if (key === ' ') control = event.physicalCode === 'Space' && flippers.includes(event.target) ? flippers.indexOf(event.target) : 2;
     if (control !== undefined) {
       event.preventDefault();
       if (!event.repeat) press(key, control);
@@ -858,11 +858,11 @@ export default function mount(api) {
       table.charge = 0;
     }
   };
-  window.addEventListener('keyup', keyup);
+  api.onSuspend(clearHeld);
+  api.onKeyUp(keyup);
   window.addEventListener('blur', clearHeld);
   document.addEventListener('visibilitychange', clearHeld);
   api.onCleanup(() => {
-    window.removeEventListener('keyup', keyup);
     window.removeEventListener('blur', clearHeld);
     document.removeEventListener('visibilitychange', clearHeld);
   });
@@ -887,7 +887,7 @@ export default function mount(api) {
     paint(ctx, table);
   }
   api.setStatus(
-    'Hold Space or the plunger for power, then release. Flip with ← / → or A / D. On touch, press the left or right half of the table.',
+    'Hold {Space} or the plunger for power, then release. Flip with {ArrowLeft} / {ArrowRight} or {KeyA} / {KeyD}. On touch, press the left or right half of the table.',
   );
   update();
   const bankCues = ['cooling', 'memory', 'relay'];

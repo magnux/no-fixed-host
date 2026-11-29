@@ -141,6 +141,7 @@ export function createRescueDialog({ getState, act, openAudio, notify }) {
       area.hidden = false;
       stage.inert = controls.inert = false;
       const round = createArcadeRound({
+        gameId:'hot-swap',
         stage, controls, hud:area.querySelector('.rescue-hud'), status:area.querySelector('.rescue-status'),
         language:menuLanguage(), seed:tip.seed, stageId:tip.stage, variant:tip.stage, audio:attempt.audio || {},
         acceptsKeys: event => area.contains(event.target), keyRoot:dialog,
@@ -152,7 +153,7 @@ export function createRescueDialog({ getState, act, openAudio, notify }) {
         finish: (_outcome, _detail, result) => settle(tip, 'extract', result.score),
       });
       attempt.round = round;
-      game.default(round.api);
+      game.default(round.api, {shieldUnlocked:getState().interventions.chassisShield});
       stage.focus({preventScroll:true});
     } catch (error) {
       if (local !== attempt) return;

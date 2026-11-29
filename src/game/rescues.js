@@ -102,6 +102,8 @@ export function applyRescueAction(state, action, log) {
     if (tip.route !== 'hot-swap' || !tip.playing || !Number.isFinite(action.score) || action.score < tip.score || action.score > 1)
       throw new Error('Invalid extraction progress.');
     tip.score = action.score;
+    // Foundry's gate awards the shield before the boss. Keep it for future rescues even if the host falls.
+    if (tip.stage === 'foundry' && tip.score >= .4) data.chassisShield = true;
     return null;
   }
   if (action.type !== 'resolve-rescue') throw new Error('Unknown rescue command.');

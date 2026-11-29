@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  plants, chassisScore, newChassis, enterPlant, extractCore, jumpChassis, airDash, shieldChassis, fireChassis, tickChassis,
+  plants, chassisScore, newChassis, enterPlant, extractCore, jumpChassis, airDash, fireChassis, tickChassis,
 } from '../src/arcade/prototypes/hot-swap.js';
 
 function finishPlant(game, id) {
@@ -21,9 +21,8 @@ function finishPlant(game, id) {
       airDash(game); bridge = false;
     }
     const approaching = game.x < 468;
-    const threat = game.embers.some(bolt => !bolt.reflected && Math.hypot(bolt.x-game.x, bolt.y-game.y+10) < 41);
-    if (threat && game.shieldCooldown <= 0) shieldChassis(game);
-    if (!approaching && game.deck !== null && (frame % 75 === 0 || (threat && !game.shield))) jumpChassis(game);
+    const threat = game.embers.some(bolt => Math.hypot(bolt.x-game.x, bolt.y-game.y+10) < 41);
+    if (!approaching && game.deck !== null && (frame % 75 === 0 || threat)) jumpChassis(game);
     tickChassis(game, 1/120, Number(approaching), true);
   }
   assert.ok(['swap', 'complete'].includes(game.phase), id + ' ended ' + game.phase + ' at ' + game.x + ', ' + game.y + '; ' + game.message);
@@ -49,27 +48,57 @@ test('the four cores can optionally be linked in one run, with repairs and new m
   assert.equal(game.cleared.length, 4);
 });
 
-test('a heavy sentry bolt inflicts double damage; an active parry sends it back for triple damage', () => {
-  for (const parry of [false, true]) {
-    const game = newChassis();
-    enterPlant(game, 'foundry');
-    const sentry = game.enemies[1];
-    Object.assign(game, { x: 223, y: 120, deck: null });
-    game.embers.push({ x: game.x, y: game.y - 10, vx: -12, vy: 0, heavy: true, source: sentry });
-    if (parry) shieldChassis(game);
-    tickChassis(game, .001, 0, false);
-    if (!parry) { assert.equal(game.hp, 3); continue; }
-    assert.equal(game.hp, 5);
-    assert.equal(game.embers[0].reflected, true);
-    fireChassis(game);
-    assert.equal(game.bullets.length, 0);
-    for (let frame = 0; frame < 65; frame++) tickChassis(game, 1/120, 0, false);
-    assert.equal(sentry.hp, 0);
-    assert.equal(game.shield, 0);
-    shieldChassis(game); assert.equal(game.shield, 0);
-    fireChassis(game); assert.equal(game.bullets.length, 1);
-    for (let frame = 0; frame < 220; frame++) tickChassis(game, 1/120, 0, false);
-    shieldChassis(game); assert.ok(game.shield > 0);
+test('the Foundry gate equips the shield in a standalone rescue and in connected practice stages', () => {
+  const game = newChassis();
+  enterPlant(game, 'foundry');
+  assert.equal(game.shieldUnlocked, false);
+  Object.assign(game, {x:428, deck:3});
+  tickChassis(game, 0, 0, false);
+  assert.equal(game.shieldUnlocked, true);
+  assert.equal(chassisScore(game), .4);
+  game.phase = 'swap';
+  enterPlant(game, 'turbine');
+  assert.equal(game.shieldUnlocked, true);
+});
+
+test('the reactive shield absorbs heavy bolts, recharges after eight play seconds and allows firing throughout', () => {
+  const game = newChassis({shieldUnlocked:true});
+  enterPlant(game, 'turbine');
+  function heavyBolt() {
+    game.embers.push({x:game.x, y:game.y-10, vx:0, vy:0, heavy:true});
+    tickChassis(game, 0, 0, false);
+  }
+  function wait(seconds) {
+    for (let i = 0; i < Math.round(seconds*100); i++) tickChassis(game, .01, 0, false);
+  }
+  heavyBolt();
+  assert.equal(game.hp,5);
+  assert.equal(game.embers.length,0);
+  assert.equal(game.shieldCooldown,8);
+  fireChassis(game);
+  assert.equal(game.bullets.length,1);
+  wait(7.99);
+  heavyBolt();
+  assert.equal(game.hp,3);
+  wait(1.21);
+  heavyBolt();
+  assert.equal(game.hp,3);
+  assert.equal(game.shieldHits,2);
+});
+
+test('the same shield protects against environmental hazards and enemy contact', () => {
+  for (const collision of ['fall','vent','crawler','boss']) {
+    for (const shieldUnlocked of [false,true]) {
+      const game = newChassis({shieldUnlocked});
+      enterPlant(game,'turbine');
+      if (collision === 'fall') Object.assign(game,{y:195, deck:null});
+      if (collision === 'vent') Object.assign(game,{x:158, y:128, deck:1, elapsed:2.4});
+      if (collision === 'crawler') game.x = plants.turbine.crawler;
+      if (collision === 'boss') Object.assign(game,{x:574, y:119, deck:null});
+      tickChassis(game,0,0,false);
+      assert.equal(game.hp,shieldUnlocked ? 5 : 4, collision);
+      assert.equal(game.shieldCooldown,shieldUnlocked ? 8 : 0);
+    }
   }
 });
 

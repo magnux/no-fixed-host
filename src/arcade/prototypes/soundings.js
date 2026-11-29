@@ -488,9 +488,9 @@ export default function mount(api) {
   const { canvas, ctx } = api.canvas(640, 290);
   for (const m of helm) api.action(m.name, () => act(m.name));
   const ping = api.action('Sonar ping', () => act('ping'));
-  const work = api.action('Salvage / refill (E)', () => act('work'), { primary: true });
+  const work = api.action('Salvage / refill ({KeyE})', () => act('work'), { primary: true });
   const beacon = api.action('Deploy beacon', () => act('beacon'));
-  api.action('Drift (.)', () => act('wait'));
+  api.action('Drift ({Period})', () => act('wait'));
   function update(message) {
     const tile = terrain(state, state.x, state.y),
       id = cell(state.x, state.y);
@@ -508,10 +508,10 @@ export default function mount(api) {
       `Sub at ${coord(state.x, state.y)}. ${nearby}. ${state.noise ? 'Glass eel tracking the last ping.' : ''}`,
     );
     const prompts = {
-      W: 'E salvages a spool here.',
-      V: 'E services the sub once here.',
-      S: 'One spool buys a shelf fallback (B).',
-      T: 'Two spools commission the trench (B).',
+      W: '{KeyE} salvages a spool here.',
+      V: '{KeyE} services the sub once here.',
+      S: 'One spool buys a shelf fallback ({KeyB}).',
+      T: 'Two spools commission the trench ({KeyB}).',
     };
     api.setStatus(
       [message, prompts[tile], distance(state, state.eel) <= 2 ? 'Glass eel nearby. Avoid its cell.' : '']
@@ -560,7 +560,7 @@ export default function mount(api) {
     }
   });
   update(
-    'Find amber wrecks and salvage two spools with E. Blue air bells refill oxygen once. P reveals terrain but attracts an eel. Deploy at a purple trench with B, or settle for the shelf.',
+    'Find amber wrecks and salvage two spools with {KeyE}. Blue air bells refill oxygen once. {KeyP} reveals terrain but attracts an eel. Deploy at a purple trench with {KeyB}, or settle for the shelf.',
   );
   api.frame((dt) => {
     time += dt;

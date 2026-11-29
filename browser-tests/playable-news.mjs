@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
-import { CAMPAIGN_STORAGE_KEY } from '../src/persistence.js';
+import { placeById } from '../src/game/places.js';
+import { REGIONS, TECHS } from '../src/game/content.js';
+import { createGame,command } from '../src/game/engine.js';
+import { issueAttention } from '../src/game/attention.js';
+import { encodeCampaign, CAMPAIGN_STORAGE_KEY } from '../src/persistence.js';
 import { startCampaign } from './support/start-campaign.mjs';
 
 let browser, server;
@@ -24,8 +28,13 @@ test('a city pin opens a dispatch, a keyword yields one find across screens and 
   const opening = await save();
   const pin = page.locator('#world-atlas [data-action="read-news"]').first();
   assert.equal(await pin.getAttribute('data-place-id'), opening.sites[0].placeId);
+  const city=placeById(opening.sites[0].placeId);
+  const dateline=city.name + ' · ' + REGIONS[city.region].name;
+  assert.ok((await pin.getAttribute('aria-label')).includes(dateline));
+  assert.ok((await page.locator('#newswire').innerText()).includes(dateline));
   await pin.click();
   const story = page.getByRole('dialog', {name:'Dispatches'});
+  assert.ok((await story.innerText()).includes(dateline));
   assert.equal(await story.locator('[data-action="play-dispatch"]').count(), 0);
   const word = story.getByRole('button', {name:'tokens',exact:true});
   await word.focus();
@@ -69,4 +78,83 @@ test('two clippings from the same city share an exact pin and can each be read i
   const receipt = reader.locator('[data-bounty-receipt]');
   await reader.getByRole('button',{name:'fichas',exact:true}).click();
   assert.match(await receipt.innerText(),/Recorte/);
+});
+
+async function visitCampaign(page, campaign) {
+  await page.addInitScript(([key, save]) => localStorage.setItem(key, save), [CAMPAIGN_STORAGE_KEY,encodeCampaign(campaign)]);
+  await page.goto('http://127.0.0.1:' + server.httpServer.address().port);
+}
+
+test('co-located arcade and news signals remain individually playable and readable by keyboard', async t => {
+  const s=createGame(50);
+  issueAttention(s,['hide']);
+  const [flight,sweep]=s.dispatch.offers;
+  const page=await browser.newPage({viewport:{width:1536,height:900},locale:'en-US'});
+  t.after(()=>page.close());
+  await visitCampaign(page,s);
+  const atlas=page.locator('#world-atlas');
+  const news=atlas.locator('.atlas-wire-pin');
+  const pins=atlas.locator('.atlas-arcade-pin');
+  assert.equal(await pins.count(),2);
+  const city=placeById(sweep.placeId), dateline=city.name + ' · ' + REGIONS[city.region].name;
+  const centers=[];
+  for(const marker of [news,pins.nth(0),pins.nth(1)]) {
+    assert.equal(await marker.getAttribute('data-place-id'),city.id);
+    assert.ok((await marker.getAttribute('aria-label')).includes(dateline));
+    const box=await marker.boundingBox();
+    const point=[box.x+box.width/2,box.y+box.height/2];
+    for(const [x,y] of centers) assert.ok(Math.hypot(point[0]-x,point[1]-y)>=20);
+    centers.push(point);
+  }
+  assert.ok((await page.locator('.arcade-offer').first().innerText()).includes(dateline));
+  const chosen=atlas.locator('.atlas-arcade-pin[data-event-id="'+sweep.eventId+'"]');
+  await chosen.focus(); await page.keyboard.press('Enter');
+  await page.locator('[data-arcade-state="playing"][data-game-id="hide"]').waitFor();
+  assert.equal(await pins.count(),0);
+  await page.locator('[data-dispatch-leave]').click();
+  await atlas.locator('.atlas-arcade-pin[data-event-id="'+flight.eventId+'"]').waitFor();
+  assert.equal(await chosen.count(),0);
+  await news.click();
+  assert.ok((await page.getByRole('dialog',{name:'Dispatches'}).innerText()).includes(dateline));
+});
+
+test('remote orders appear at the matching station, and expired invites leave the atlas and dock', async t => {
+  const s=createGame(56);
+  s.completed=Object.keys(TECHS).filter(id=>!['apotheosis','continuity'].includes(id)); s.cash=1e9;
+  command(s,{type:'build',region:'orbit',siteType:'orbitalServer'});
+  issueAttention(s,['laser-constellation']);
+  const contract=s.dispatch.offers.find(o=>o.gameId==='laser-constellation');
+  const page=await browser.newPage({viewport:{width:1536,height:900},locale:'en-US'});
+  t.after(()=>page.close());
+  await visitCampaign(page,s);
+  const marker=page.locator('.atlas-station[data-station="orbit"] .atlas-arcade-pin[data-event-id="'+contract.eventId+'"]');
+  await marker.waitFor();
+  assert.equal(await marker.getAttribute('data-place-id'),s.builds[0].placeId);
+  const stale=await browser.newPage({viewport:{width:1536,height:900},locale:'en-US'});
+  t.after(()=>stale.close());
+  s.hour=72;
+  await visitCampaign(stale,s);
+  await stale.locator('#world-atlas').waitFor();
+  assert.equal(await stale.locator('.atlas-arcade-pin,.arcade-offer').count(),0);
+});
+
+test('a Spanish correspondent article publishes at its own city and pays its clipping from the map', async t => {
+  const { advanceMinutes } = await import('../src/game/engine.js');
+  const campaign = createGame(23);
+  advanceMinutes(campaign, 40);
+  const article = campaign.events.find(event => event.storyId === 'wire-two-ledgers');
+  assert.ok(article);
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: 'es-ES' });
+  t.after(() => page.close());
+  await visitCampaign(page, campaign);
+  await page.locator('#world-atlas .atlas-wire-pin[data-place-id="' + article.placeId + '"]').click();
+  const reader = page.locator('.chronicle-dialog');
+  assert.match(await reader.innerText(), /Dos bancos liquidan un envío mientras esperan los melocotones/);
+  await reader.getByRole('button', { name: 'palés', exact: true }).click();
+  assert.match(await reader.locator('[data-bounty-receipt]').innerText(), /Recorte/);
+  assert.equal(await reader.getByRole('button', { name: 'palés', exact: true }).count(), 0);
+  const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).campaign, CAMPAIGN_STORAGE_KEY);
+  assert.equal(saved.events.find(event => event.id === article.id).bountyClaimed, true);
+  const paid = saved.cash - campaign.cash;
+  assert.ok(paid >= 50 && paid <= 200);
 });

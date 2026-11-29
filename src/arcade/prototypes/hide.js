@@ -152,5 +152,5 @@ export default function mount(api) {
     event.preventDefault();
     if (!event.repeat) advance(move);
   });
-  draw('Choose Relay at H1 or Vault at H5. Slip past the skimmer and rotating iris in 22 moves. Arrows or WASD move. H waits one beat.');
+  draw('Choose Relay at H1 or Vault at H5. Slip past the skimmer and rotating iris in 22 moves. Move with {KeyW}{KeyA}{KeyS}{KeyD} or the directional controls. {KeyH} waits one beat.');
 }

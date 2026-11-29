@@ -1,0 +1,13 @@
+.keymap-open { justify-self:start; font:inherit; color:#b3cfda; border:1px solid #405660; border-radius:.4rem; padding:.38rem .7rem; background:#182730; }
+.keymap-sheet { box-sizing:border-box; width:min(34rem,calc(100vw - 1.5rem)); max-height:82dvh; overflow:auto; border:1px solid #617a84; border-radius:.6rem; padding:1rem; background:#13212a; color:#e3eded; color-scheme:dark; }
+.keymap-sheet::backdrop { background:#05090ddc; }
+.keymap-sheet h3 { margin:0; color:#e8fcf6; font-size:1.25rem; }
+.keymap-status { min-height:2.8em; margin:.45rem 0; color:#b9d5d9; font-size:.87rem; }
+.keymap-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap:.3rem .85rem; }
+.keymap-grid>div { display:flex; gap:.22rem; align-items:center; border-bottom:1px solid #2c434b; padding:.23rem 0; }
+.keymap-grid span { flex:1; font-size:.84rem; }
+.keymap-grid button,.keymap-sheet footer button { border:1px solid #536a76; border-radius:.3rem; background:#20343f; color:#edf7ef; min-height:2rem; min-width:2rem; padding:.22rem .4rem; }
+.keymap-grid button { font:600 .83rem ui-monospace,monospace; }
+.keymap-grid button[aria-pressed=true] { color:#102022; background:#9eebd2; }
+.keymap-sheet footer { display:flex; justify-content:space-between; gap:.5rem; margin-top:.9rem; }
+.keymap-sheet button:focus-visible,.keymap-open:focus-visible { outline:2px solid #a4e7db; outline-offset:2px; }

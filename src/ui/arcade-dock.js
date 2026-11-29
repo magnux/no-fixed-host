@@ -5,6 +5,7 @@ import { REGIONS, TECHS } from '../game/content.js';
 import { dispatchAvailability } from '../game/engine.js';
 import { arcadeRole } from '../game/arcade-roles.js';
 import { arcadeEffectLabel, localizedDispatch } from './dispatch-translations.js';
+import { datelineText } from './news-copy.js';
 import { catalogLabel, menuLanguage, translate } from './localization.js';
 import './arcade-dock.css';
 
@@ -141,6 +142,7 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
     local.heldLabel = heldLabel;
 
     const round = createArcadeRound({
+      gameId:local.game.id,
       stage, controls, hud, status, keyRoot: area, seed:local.seed, variant:local.variant, language: menuLanguage(),
       audio: {
         sfx: cue => local.audio?.sfx(cue),
@@ -149,6 +151,7 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
           get enabled() { return local.radioEnabled ?? local.audio?.radio?.enabled; },
           setEnabled(value) { local.radioEnabled=value; local.audio?.radio?.setEnabled(value); },
           tone(...args) { local.audio?.radio?.tone(...args); },
+          playNotes(...args) { local.audio?.radio?.playNotes(...args); },
         } : undefined,
       },
       acceptsKeys: () => !blocked(),
@@ -306,7 +309,9 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
       const label = pending?.eventId === marker.eventId ? text('Loading…', 'Cargando…') : reasonText(availability);
       const copy = make('span', 'arcade-offer-copy');
       const role = arcadeRole(game.id, menuLanguage());
-      const objective = [role.trigger, targetName(state,marker)].filter(Boolean).join(' · ');
+      const location = datelineText(marker, menuLanguage());
+      const target = marker.siteId || marker.techId ? targetName(state,marker) : '';
+      const objective = [role.trigger, target, location].filter(Boolean).join(' · ');
       copy.append(make('strong', '', game.title), make('small', '', objective), make('small', '', label || role.reward));
       button.title = [role.objective, text('Expires ', 'Caduca el ') + campaignStamp(marker.expiresAt,menuLanguage())].join(' · ');
       if (!label) {

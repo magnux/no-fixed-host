@@ -93,7 +93,10 @@ test('fast-forward holds a journalist’s quote through reload and pays exactly 
 });
 
 test('Hot Swap mounts one local stage and restores the interrupted grade without restarting', async t => {
-  const page = await openSavedGame(t, beforeDiscovery('hot-swap'));
+  const game = beforeDiscovery('hot-swap');
+  game.interventions.chassisShield = true;
+  const page = await openSavedGame(t, game);
+  await page.evaluate(() => localStorage.setItem('no-fixed-host:keyboard:hot-swap', JSON.stringify({KeyD:'KeyL',KeyJ:'KeyU'})));
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.locator('#run').click();
@@ -101,6 +104,12 @@ test('Hot Swap mounts one local stage and restores the interrupted grade without
   await dialog.getByRole('button', {name:'Play Hot Swap'}).click();
   await dialog.locator('canvas').waitFor();
   assert.equal(await dialog.getByRole('button', {name:/Pay contact/}).count(), 0);
+  assert.equal(await dialog.getByRole('button', {name:'Shield',exact:true}).count(),0);
+  await dialog.locator('.rescue-status').filter({hasText:'A/L move · U air dash'}).waitFor();
+  await dialog.locator('.rescue-hud').filter({hasText:'Shield ready'}).waitFor();
+  await page.keyboard.down('l');
+  await dialog.getByRole('button',{name:/Resolve extraction · [1-9]/}).waitFor();
+  await page.keyboard.up('l');
   assert.ok(await dialog.getByRole('button', {name:/Resolve extraction/}).isEnabled());
   const snapshot = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)).campaign, CAMPAIGN_STORAGE_KEY);
   const playing = await snapshot();

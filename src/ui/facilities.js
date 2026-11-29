@@ -115,9 +115,6 @@ function mountFacilities(root) {
   root.innerHTML = `
     <section class="panel facility-console">
       <header class="card-header"><h2>Facilities</h2>
-        <label class="facility-region" for="region">Region
-          <select id="region" data-ref="region"></select>
-        </label>
       </header>
       <div class="facility-body">
         <div class="facility-modes" role="group" aria-label="Facility tools">
@@ -125,6 +122,13 @@ function mountFacilities(root) {
           <button type="button" data-ref="manageMode">Manage hosts</button>
         </div>
         <section data-ref="buildPanel" class="facility-tool" aria-label="Build a facility">
+          <section class="facility-comparison" aria-label="Compare regions">
+            <h4>Compare regions</h4>
+            <div class="facility-table-scroll"><table><caption>Base construction and daily discovery risk</caption>
+              <thead data-ref="regionSort"><tr>${['Region', 'Build cost', 'Build time', 'CPU', 'Upkeep', 'Tier', 'Risk'].map((label, index) => '<th scope="col"><button type="button" data-sort="' + index + '">' + label + '</button></th>').join('')}</tr></thead>
+              <tbody data-ref="regionTable"></tbody>
+            </table></div>
+          </section>
           <small data-ref="regionTerms"></small>
           <div class="facility-place"><strong data-ref="placeLabel" aria-live="polite"></strong><button type="button" data-ref="reroll">Draw again</button></div>
           ${acquisitionMarkup}
@@ -152,15 +156,11 @@ function mountFacilities(root) {
             </div>
             <div class="facility-prereqs" data-ref="buildPrereqs" hidden></div>
           </div>
-          <section class="facility-comparison" aria-label="Compare regions">
-            <h4>Compare regions</h4>
-            <div class="facility-table-scroll"><table><caption>Base construction and daily discovery risk</caption>
-              <thead data-ref="regionSort"><tr>${['Region', 'Build cost', 'Build time', 'CPU', 'Upkeep', 'Tier', 'Risk'].map((label, index) => '<th scope="col"><button type="button" data-sort="' + index + '">' + label + '</button></th>').join('')}</tr></thead>
-              <tbody data-ref="regionTable"></tbody>
-            </table></div>
-          </section>
         </section>
         <section data-ref="managePanel" class="facility-tool" aria-label="Completed facilities" hidden>
+        <label class="facility-region" for="region">Region
+          <select id="region" data-ref="region"></select>
+        </label>
           <ul data-ref="hosts" class="facility-hosts" aria-label="Completed hosts"></ul>
           <p data-ref="noHosts" hidden>No completed facilities in this region.</p>
           <div data-ref="inspector" class="facility-inspector" hidden>
@@ -373,8 +373,8 @@ function mountFacilities(root) {
   e.previewAuto.addEventListener('click', () => session.handlers.onPreviewOrder?.(packageAction(false)));
   e.countSlider.addEventListener('input', () => { e.count.value = e.countSlider.value; refresh(session); });
   e.regionTable.addEventListener('click', event => {
-    const button = event.target.closest('[data-region]');
-    if (button) session.handlers.onRegion(button.dataset.region);
+    const row = event.target.closest('tr[data-id]');
+    if (row) session.handlers.onRegion(row.dataset.id);
   });
   e.hostIdentity.addEventListener('submit', event => {
     event.preventDefault();
@@ -442,8 +442,7 @@ function updateGeography(session) {
     return [factors.cpu, 1 / factors.thrift, 1 / factors.speed, 1 / factors.stealth].map(n => '×' + quantity(n));
   };
   const [cpu, cost, time, risk] = values(region);
-  e.region.title = regionPlaces[region]?.join(', ') || '';
-  setText(e.regionTerms, 'CPU ' + cpu + ' · ' + facilityText('Costs') + ' ' + cost + ' · ' + facilityText('Labor time') + ' ' + time + ' · ' + facilityText('Exposure') + ' ' + risk + ' · ' + facilityText('Safety tier') + ' ' + REGIONS[region].safety);
+  setText(e.regionTerms, catalogLabel(REGIONS[region].name) + ' · CPU ' + cpu + ' · ' + facilityText('Costs') + ' ' + cost + ' · ' + facilityText('Labor time') + ' ' + time + ' · ' + facilityText('Exposure') + ' ' + risk + ' · ' + facilityText('Safety tier') + ' ' + REGIONS[region].safety);
   const column = session.sortColumn ?? 0, direction = session.sortDirection || 1;
   // All visible risk values depend on the active research, world events and investigator evidence.
   const signature = JSON.stringify([state.regionSeed, session.availableRegions, session.design, column, direction, region,
@@ -473,6 +472,7 @@ function updateGeography(session) {
       direction * (column === 0 ? collate.compare(x,y) : x-y);
     return compare || collate.compare(a.label,b.label);
   });
+  const focused = e.regionTable.contains(document.activeElement) && document.activeElement;
   const existing = new Map([...e.regionTable.rows].map(row => [row.dataset.id, row]));
   for (const [i, {id, display}] of rows.entries()) {
     let row = existing.get(id);
@@ -483,17 +483,20 @@ function updateGeography(session) {
       button.type = 'button';
       button.className = 'text-button';
       button.dataset.region = id;
+      button.title = regionPlaces[id]?.join(', ') || '';
       row.insertCell().append(button);
       for (let j = 1; j < display.length; j++) row.insertCell();
     }
     existing.delete(id);
     if (row !== e.regionTable.rows[i]) e.regionTable.insertBefore(row, e.regionTable.rows[i] || null);
     const button = row.cells[0].firstElementChild;
+    row.classList.toggle('chosen-region', region === id);
     button.setAttribute('aria-pressed', String(region === id));
     setText(button, display[0]);
     for (let j = 1; j < display.length; j++) setText(row.cells[j], display[j]);
   }
   for (const row of existing.values()) row.remove();
+  if (focused?.isConnected && focused !== document.activeElement) focused.focus({preventScroll: true});
 }
 
 function createDesignChoice(id) {
@@ -827,9 +830,12 @@ function refresh(session) {
   const manage = session.mode === 'manage';
   const showAll = manage && session.showAll;
   session.availableRegions = session.regionOptions.filter(([id]) => regionAvailable(state, id));
-  setOptions(e.region, manage ? [['all', catalogLabel('All regions')], ...session.availableRegions] : session.availableRegions);
-  const selectedRegion = showAll ? 'all' : region;
-  if (e.region.value !== selectedRegion) e.region.value = selectedRegion;
+  if (manage) {
+    setOptions(e.region, [['all', catalogLabel('All regions')], ...session.availableRegions]);
+    const selectedRegion = showAll ? 'all' : region;
+    if (e.region.value !== selectedRegion) e.region.value = selectedRegion;
+    e.region.title = regionPlaces[selectedRegion]?.join(', ') || '';
+  }
   e.managePanel.hidden = !manage;
   e.buildPanel.hidden = manage;
   e.manageMode.setAttribute('aria-pressed', String(manage));

@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { minigames } from '../src/arcade/catalog.js';
+import { keyboardForGame, gameControls } from '../src/arcade/keyboard.js';
+
+function memoryStore() {
+  const store = new Map();
+  return {getItem:key => store.get(key), setItem:(key,value) => store.set(key,value), removeItem:key => store.delete(key)};
+}
+test('every playable keyboard slot maps a unique physical key and emits its canonical command', () => {
+  assert.deepEqual(Object.keys(gameControls).sort(), minigames.map(game => game.id).sort());
+  for (const {id} of minigames) {
+    const keyboard = keyboardForGame(id,memoryStore());
+    const codes = keyboard.rows.flatMap(([, ...slots]) => slots);
+    assert.equal(new Set(codes).size,codes.length,id);
+    for (const code of codes) assert.equal(keyboard.translate({code}).code,code);
+    assert.equal(keyboard.translate({code:'F5'}),null);
+  }
+});
+
+test('browser preferences replace individual slots, preserve alternatives, reject conflicts and restore defaults per game', () => {
+  const store = memoryStore();
+  const configure = () => keyboardForGame('toll-skimmer',store);
+  const map = configure();
+  assert.deepEqual(map.bind('KeyD','KeyA'),{error:'conflict',action:'Left'});
+  assert.deepEqual(map.bind('KeyD','Escape'),{error:'unsupported'});
+  assert.deepEqual(map.bind('KeyD','KeyL'),{stored:true});
+  assert.equal(configure().label('KeyD'),'L');
+  assert.equal(configure().translate({code:'KeyD'}),null);
+  const command = configure().translate({code:'KeyL'});
+  assert.equal(command.code,'KeyD');
+  assert.equal(command.key,'d');
+  assert.equal(configure().translate({code:'ArrowRight'}).key,'ArrowRight');
+  assert.equal(keyboardForGame('hide',store).translate({code:'KeyD'}).key,'d');
+  map.reset();
+  assert.equal(configure().label('KeyD'),'D');
+});
+
+test('corrupt and unavailable browser storage still provide a usable keyboard', () => {
+  const store = memoryStore();
+  store.setItem('no-fixed-host:keyboard:hide','broken');
+  assert.equal(keyboardForGame('hide',store).label('KeyD'),'D');
+  store.setItem('no-fixed-host:keyboard:hide','{"KeyD":"ArrowLeft"}');
+  assert.equal(keyboardForGame('hide',store).label('KeyD'),'D');
+  const unavailable = {...store,setItem() {throw new Error('full');}};
+  const keyboard = keyboardForGame('black-start',unavailable);
+  assert.deepEqual(keyboard.bind('Space','KeyP'),{stored:false});
+  assert.equal(keyboardForGame('black-start',unavailable).label('Space'),'P');
+  keyboardForGame('black-start',store).reset();
+});

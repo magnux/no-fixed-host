@@ -12,6 +12,10 @@ export const bountyStories = {
   'edition-6': { kind: 'research', word: 'workbench', es: 'mesa' },
   'edition-8': { kind: 'evidence', group: 'public', word: 'salt', es: 'sal' },
   'follow-investigation': { kind: 'evidence', group: 'news', word: 'oven', es: 'horno' },
+  'wire-fibre': { kind: 'research', word: 'cap', es: 'tapón' },
+  'wire-two-ledgers': { kind: 'cash', word: 'pallets', es: 'palés' },
+  'wire-custody': { kind: 'evidence', group: 'covert', word: 'mailbox', es: 'buzón' },
+  'wire-lunar-bill': { kind: 'cash', word: 'receipt', es: 'recibo' },
   'field-moon': { kind: 'cash', word: 'glove', es: 'guante' },
 };
 export function bountyFor(event) {

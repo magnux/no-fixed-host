@@ -123,3 +123,17 @@ test('scrap is randomized and solid for keyboard movement; one tap can route aro
   advance(s,1.2,{destination:{x:220,y:155}});
   assert.ok(Math.hypot(s.player.x-220,s.player.y-155)<.01);
 });
+
+test('every pasture has a large solid pallet of seven to nine GPUs with usable passages on each side',()=>{
+  const crates=new Set(), placements=new Set();
+  for(let n=0;n<100;n++) {
+    let seed=n*61309;
+    const s=startMeadow(()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32));
+    const pallet=s.obstacles.find(o=>o.kind==='gpu');
+    assert.ok(pallet.boxes>=7 && pallet.boxes<=9);assert.equal(pallet.radius,36);
+    crates.add(pallet.boxes);placements.add([pallet.x,pallet.y].join(','));
+    for(const o of s.obstacles.filter(o=>o!==pallet))
+      assert.ok(Math.hypot(pallet.x-o.x,pallet.y-o.y)>=pallet.radius+o.radius+14);
+  }
+  assert.equal(crates.size,3);assert.equal(placements.size,4);
+});

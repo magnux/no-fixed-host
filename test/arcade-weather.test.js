@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { advanceBroadcast, broadcastChart, broadcastEnd, newBroadcast, pressBand, reception, releaseBand } from '../src/arcade/prototypes/tell-them-im-weather.js';
 
+import { accompaniment, broadcastStyles, chordAtBeat } from '../src/arcade/prototypes/broadcast-harmony.js';
+
 function fresh() {
   return { ...newBroadcast(), running: true };
 }
@@ -85,4 +87,30 @@ test('partial reception is scored separately, with rhythm timing independent of 
   advanceBroadcast(s,broadcastEnd);
   assert.equal(s.hits,18);
   assert.equal(reception(s),'partial');
+});
+
+test('each genre has a playable scored chart, voiced changes and its own band', () => {
+  const bands=new Set(),charts=new Set();
+  for(const [index,style] of broadcastStyles.entries()) {
+    const s=newBroadcast(3,index); s.running=true;
+    for(const note of s.chart){
+      advanceBroadcast(s,note.time-s.time);perform(s,note.lanes);
+      assert.ok(note.chord.keys.length>=3);
+      assert.equal(note.chord,chordAtBeat(style,(note.time-2.5)/.625+1e-6));
+    }
+    advanceBroadcast(s,s.end);
+    assert.equal(s.hits,s.chart.length,style.id);
+    assert.equal(reception(s),'complete');
+    const accompanimentNotes=Array.from({length:style.beats*12},(_,step)=>accompaniment(style,step)).filter(Boolean);
+    const instruments=[...new Set(accompanimentNotes.map(n=>n.voice))].sort().join(',');
+    assert.ok(!bands.has(instruments),style.id+' has a distinct ensemble');bands.add(instruments);
+    const shape=s.chart.map(note=>note.time+'='+note.lanes.join('')).join(' ');
+    assert.ok(!charts.has(shape));charts.add(shape);
+  }
+  const blues=broadcastStyles.find(s=>s.id==='blues'),waltz=broadcastStyles.find(s=>s.id==='classical');
+  assert.equal(blues.chords.length,12);
+  assert.deepEqual([...new Set(blues.chords.map(c=>c.symbol))],['A7','D7','E7']);
+  assert.deepEqual(blues.chords[0].keys.map(n=>n%12).sort((a,b)=>a-b),[1,4,7,9]);
+  assert.equal(waltz.meter,3);
+  assert.deepEqual(waltz.chords.slice(-2).map(c=>c.symbol),['G7','C']);
 });

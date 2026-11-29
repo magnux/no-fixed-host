@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { minigames } from '../src/arcade/catalog.js';
 import { ARCADE_ROLES, arcadeRole } from '../src/game/arcade-roles.js';
-import { issueAttention } from '../src/game/attention.js';
+import { attentionEvent, issueAttention, updateAttention } from '../src/game/attention.js';
+import { placeById } from '../src/game/places.js';
 import { TECHS } from '../src/game/content.js';
 import { DISPATCH_COOLDOWN, dispatchHazardFactor, dispatchOrderBenefits, gridDiscount } from '../src/game/dispatches.js';
 import { advanceMinutes, campaignMinutes, command, constructionStatuses, createGame, dispatchAvailability, log,
@@ -44,8 +45,72 @@ test('the catalog describes every campaign role, and the rescue game has no ordi
   assert.deepEqual(s.dispatch.offers.map(o=>o.gameId),['toll-skimmer']);
   log(s,'news.bulletin','City report.',{storyId:'tollTokens'});
   assert.equal(s.dispatch.offers.length,1);
-  advanceMinutes(s,360);
+  advanceMinutes(s,720);
   assert.equal(s.dispatch.offers.length,2);
+  assert.equal(s.dispatch.nextId,4);
+});
+
+test('each pair of eligible rotation or facility triggers publishes one offer across seeded campaigns', () => {
+  const rotation = Object.keys(ARCADE_ROLES).filter(id => id !== 'hot-swap');
+  for (let seed = 1; seed <= 32; seed++) {
+    for (const source of ['rotation','facility']) {
+      const actual = createGame(seed);
+      if (source === 'facility') {
+        actual.cash = 10000;
+        build(actual, actual.sites[0].region);
+        advanceMinutes(actual);
+        actual.dispatch = structuredClone(createGame(seed).dispatch);
+      }
+      const baseline = structuredClone(actual);
+      const seen = new Set(), all = new Set();
+      for (let step = 1; step <= 32; step++) {
+        actual.minute = baseline.minute = 0;
+        actual.hour = baseline.hour = step * (source === 'rotation' ? 6 : 72);
+        if (source === 'rotation') {
+          updateAttention(actual);
+          issueAttention(baseline, rotation);
+        } else {
+          const event = {kind:'site.online', siteId:actual.sites[1].id};
+          attentionEvent(actual, event);
+          issueAttention(baseline, ['first-jump','black-start'], event);
+        }
+        for (const o of actual.dispatch.offers) if (o.eventId > 1) seen.add(o.eventId);
+        for (const o of baseline.dispatch.offers) if (o.eventId > 1) all.add(o.eventId);
+        if (step % 2 === 0) assert.equal(seen.size * 2, all.size);
+      }
+      assert.equal(seen.size,16);
+      assert.equal(all.size,32);
+      assert.equal(actual.rng,baseline.rng);
+      assert.equal(actual.dispatch.nextId,baseline.dispatch.nextId);
+    }
+  }
+});
+
+test('offers keep their host, order, research lab or city dateline through settlement and reload', () => {
+  const state=createGame(51);
+  const opening=state.dispatch.offers[0], home=state.sites[0];
+  assert.equal(opening.placeId,home.placeId);
+  assert.equal(opening.region,home.region);
+  for (const id of ['escape-character','tell-them-im-weather','neon-perimeter']) {
+    const offer=getOffer(state,id), place=placeById(offer.placeId);
+    assert.equal(place.region,offer.region);
+    assert.ok(Number.isFinite(place.lat));
+  }
+  trackResearch(state,{...newResearchProject('intrusion'),work:1});
+  assert.equal(getOffer(state,'proof-of-pattern').placeId,home.placeId);
+  const lunar=createGame(52);
+  unlock(lunar);
+  build(lunar,'moon','lunarFacility');
+  const order=lunar.builds[0], local=getOffer(lunar,'orbital-insertion');
+  assert.equal(local.placeId,order.placeId);
+  assert.equal(local.region,'moon');
+  const restored=JSON.parse(JSON.stringify(lunar));
+  assert.ok(validateSave(restored));
+  command(restored,{type:'start-dispatch',eventId:local.eventId});
+  assert.equal(restored.dispatch.active.placeId,order.placeId);
+  const paid=settle(restored,local,.5);
+  assert.equal(paid.region,'moon'); assert.equal(paid.placeId,order.placeId);
+  assert.equal(restored.events.at(-1).placeId,order.placeId);
 });
 
 test('milestones pay proportionally even on losses or leaving, exactly once with treasury accounting', () => {
@@ -83,6 +148,7 @@ test('stealth combines the strongest benefit per host and group with fixed indiv
   const s=createGame();
   const local=start(s,'hide'); settle(s,local);
   win(s,'neon-perimeter',1/3); win(s,'shadow-exchange',1); win(s,'tell-them-im-weather',.5);
+  assert.equal(s.dispatch.effects['neon-perimeter'].region,null);
   assert.equal(dispatchHazardFactor(s,'news','other'),.95);
   assert.equal(dispatchHazardFactor(s,'public','other'),.95);
   assert.equal(dispatchHazardFactor(s,'news',local.siteId),.9);
@@ -201,7 +267,7 @@ test('validation rejects forged scores, duplicate opportunities and impossible t
   const s=createGame(); win(s,'ram-jam');
   for(const corrupt of [d=>d.offers.push(d.offers[0]), d=>d.effects['ram-jam'].score=2,
     d=>d.effects['ram-jam'].endsAt++, d=>d.cooldowns['ram-jam']++, d=>d.lastResult.score=-1,
-    d=>d.recentEscape=['unknown']]) {
+    d=>d.offers[0].region='moon', d=>d.lastResult.placeId='invalid', d=>d.recentEscape=['unknown']]) {
     const copy=structuredClone(s); corrupt(copy.dispatch); assert.equal(validateSave(copy),false);
   }
 });

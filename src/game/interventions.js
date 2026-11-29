@@ -13,7 +13,7 @@ const now = state => state.hour * 60 + state.minute;
 const schedules = new WeakMap();
 
 export function createInterventions() {
-  return { campaign: null, study: null, tip: null, cases: [], campaignAvailableAt: 0, studyAvailableAt: 0, rescueBatch: null };
+  return { chassisShield: false, campaign: null, study: null, tip: null, cases: [], campaignAvailableAt: 0, studyAvailableAt: 0, rescueBatch: null };
 }
 
 // Keyed draws keep offers and purchased outcomes independent of site discovery and the newswire.
@@ -138,7 +138,7 @@ export function validInterventions(state) {
   const data = state.interventions;
   const time = value => Number.isSafeInteger(value) && value >= 0;
   const minute = now(state);
-  if (!data || ![data.campaignAvailableAt, data.studyAvailableAt].every(time) ||
+  if (!data || typeof data.chassisShield !== 'boolean' || ![data.campaignAvailableAt, data.studyAvailableAt].every(time) ||
       data.campaignAvailableAt > minute + COOLDOWN || data.studyAvailableAt > minute + COOLDOWN ||
       !Array.isArray(data.cases)) return false;
   let prior = 0;

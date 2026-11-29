@@ -115,11 +115,12 @@ test('a case-bound study changes only regional future scientific exposure for 14
   assert.equal(seen.size, 3);
 });
 
-function beforeRoute(route, offset = 0) {
+function beforeRoute(route, offset = 0, stage) {
   for (let seed = 1; seed < 200; seed++) {
     const state = createGame(seed);
     elapsed(state, afterGrace + offset + 1);
-    if (rescueTerms(state, state.sites[0], 'news').route !== route) continue;
+    const terms = rescueTerms(state, state.sites[0], 'news');
+    if (terms.route !== route || (stage && stage !== terms.stage)) continue;
     elapsed(state, afterGrace + offset);
     state.rng = firstRollZero;
     state.cash = 10_000;
@@ -182,7 +183,7 @@ test('a guaranteed press payment holds the real midnight, restores its exact quo
 });
 
 test('a single Hot Swap run stores its plant and grade, settles partial scores deterministically, and saves at 100%', () => {
-  const s = beforeRoute('hot-swap');
+  const s = beforeRoute('hot-swap',0,'foundry');
   advanceMinutes(s, DAY);
   assert.throws(() => decide(s, 'resolve-rescue', {choice:'pay'}));
   assert.throws(() => decide(s, 'resolve-rescue', {choice:'extract'}));
@@ -196,13 +197,17 @@ test('a single Hot Swap run stores its plant and grade, settles partial scores d
   const empty = structuredClone(s);
   decide(empty, 'resolve-rescue', {choice:'extract'});
   assert.equal(empty.status, 'lost');
+  decide(s, 'extraction-progress', {score: .39});
+  assert.equal(s.interventions.chassisShield,false);
   decide(s, 'extraction-progress', {score: .43});
+  assert.equal(s.interventions.chassisShield,true);
   assert.ok(validateSave(s));
   assert.throws(() => decide(s, 'extraction-progress', {score: .4}));
   assert.throws(() => decide(s, 'extraction-progress', {score: 1.1}));
   const a = structuredClone(s), b = JSON.parse(JSON.stringify(s));
   for (const copy of [a, b]) decide(copy, 'resolve-rescue', {choice:'extract'});
   assert.deepEqual(a,b);
+  assert.equal(b.interventions.chassisShield,true);
   decide(s, 'extraction-progress', {score: 1});
   decide(s, 'resolve-rescue', {choice:'extract'});
   assert.equal(s.sites.length, 1);

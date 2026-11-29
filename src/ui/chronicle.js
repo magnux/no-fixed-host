@@ -1,3 +1,6 @@
+import { originCopy } from './origin-copy.js';
+import { placeById } from '../game/places.js';
+import { newsDateline } from '../game/news-markers.js';
 import { articleHtml, datelineText } from './news-copy.js';
 import { catalogLabel, menuLanguage, translate } from './localization.js';
 import { localizedDispatch, localizedStory, localizedWarning, translatedGroup, worldEffectSummary } from './dispatch-translations.js';
@@ -102,8 +105,11 @@ function openPages(title, pages, options, { start = 0, story = false } = {}) {
 
 export function openStory(key, options = {}) {
   if (!Object.hasOwn(CHAPTERS, key)) return false;
-  const chapter = localizedChapter(key, menuLanguage());
-  return openPages('Campaign story', chapter.pages.map(text => ({title:chapter.title, text})), options, {story:true});
+  const origin = key === 'opening' ? options.origin : null;
+  const chapter = origin ? originCopy(origin.id, menuLanguage()) : localizedChapter(key, menuLanguage());
+  const place = origin && placeById(origin.placeId);
+  const meta = place ? place.name + ' · ' + catalogLabel(REGIONS[place.region].name) : '';
+  return openPages('Campaign story', chapter.pages.map(text => ({title:chapter.title, text, meta})), options, {story:true});
 }
 
 export function openDispatches(state, records, options = {}, start = 0) {
@@ -221,7 +227,9 @@ function refreshWorld(v) {
   list.className = 'world-stories';
   for (const [id, started] of stories) {
     const row = node('li');
-    row.append(node('strong', localizedStory(id).headline), node('small', worldEffectSummary(id, started)));
+    const event = v.state.events.findLast(e => e.kind === 'news.world' && e.storyId === id);
+    const location = datelineText(event || newsDateline(v.state, {storyId:id}),v.language);
+    row.append(node('strong', localizedStory(id).headline), node('small', [location,worldEffectSummary(id,started)].filter(Boolean).join(' · ')));
     list.append(row);
   }
   d.append(list);
@@ -266,7 +274,8 @@ function refresh(v) {
       });
       open.className = 'chronicle-entry';
       open.insertAdjacentHTML('afterbegin', eventIcon(e));
-      li.append(node('time', stamp(e.hour, e.minute)), open);
+      const location = e.kind.startsWith('news.') && datelineText(e,v.language);
+      li.append(node('time', [stamp(e.hour,e.minute),location].filter(Boolean).join(' · ')), open);
       const chapter = storyKey(e);
       if (chapter) li.append(action(t('Read story'), () => openStory(chapter, v.options)));
     }

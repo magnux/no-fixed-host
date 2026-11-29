@@ -1,5 +1,10 @@
 import { facilityText, localizeFacilityMarkup } from './facility-language.js';
 import { liveNewsMarkers, NEWS_LIFETIME } from '../game/news-markers.js';
+import { minigames } from '../arcade/catalog.js';
+import { dispatchQuote } from '../game/dispatches.js';
+import { placeById } from '../game/places.js';
+import { arcadeRole } from '../game/arcade-roles.js';
+import { datelineText } from './news-copy.js';
 import { localizedDispatch } from './dispatch-translations.js';
 import { catalogLabel, menuLanguage, translate } from './localization.js';
 import { regionAvailable } from '../game/geography.js';
@@ -15,6 +20,7 @@ import './atlas.css';
 
 // Each chart symbol reads at both sizes: an orbital satellite, cratered moon,
 // comet with its icy nucleus, and an impossible pair of concentric gateways.
+const gameNames = new Map(minigames.map(game => [game.id, game.title]));
 const orbitalGlyphs = {
   orbit: '<ellipse class="atlas-orbit-line" cx="24" cy="26" rx="21" ry="12" transform="rotate(-23 24 26)"/><g transform="rotate(-30 24 23)"><path class="atlas-glyph-fill" d="M18 16h12v14H18zM3 19h11v8H3zm31 0h11v8H34z"/><path d="M14 23h4m12 0h4M9 19v8m30-8v8M25 16v-5m-5 0q5 6 10 0m-9 19 3 4 3-4"/></g>',
   moon: '<circle class="atlas-glyph-fill" cx="24" cy="24" r="17"/><path class="atlas-orbit-line" d="M26 7q-17 15-4 34"/><ellipse cx="31" cy="18" rx="4" ry="3" transform="rotate(-27 31 18)"/><path d="M24 31q3-4 7-2m-15-9 1-1m15 7 1 1"/><path class="atlas-orbit-line" d="M4 30q-3 11 18 4m12-4q12-5 11-10"/>',
@@ -46,10 +52,10 @@ function showHint(view) {
   const hint = view.hint;
   hint.hidden = !button;
   if (!button) return;
-  const news = button.dataset.action === 'read-news';
-  view.hintName.textContent = news ? button.dataset.headline : catalogLabel(REGIONS[button.dataset.id].name);
+  const signal = button.dataset.action !== 'region';
+  view.hintName.textContent = signal ? button.dataset.headline : catalogLabel(REGIONS[button.dataset.id].name);
   view.hintDetail.textContent = button.dataset.detail;
-  view.hintPlaces.textContent = news ? '' : regionPlaces[button.dataset.id]?.join(', ') || '';
+  view.hintPlaces.textContent = signal ? '' : regionPlaces[button.dataset.id]?.join(', ') || '';
   const bounds = view.chart.contains(button) ? view.chart : view.layout;
   if (hint.parentElement !== bounds) bounds.append(hint);
   const map = bounds.getBoundingClientRect();
@@ -110,6 +116,7 @@ function mount(container) {
       <span class="atlas-pending-key" hidden><i class="atlas-status-light pending"></i>Awaiting CPU</span>
       <span><i class="atlas-status-light"></i>Unoccupied</span><span><i class="atlas-status-light locked"></i>${catalogLabel('Locked')}</span>
       <span class="atlas-wire-key" hidden><i class="atlas-status-light wire"></i>${translate(menuLanguage(), 'News signal')}</span>
+      <span class="atlas-arcade-key" hidden><i class="atlas-status-light arcade"></i>${menuLanguage().startsWith('es') ? 'Arcade de atención' : 'Attention Arcade'}</span>
       <span data-trace-key="latest" hidden>Latest discovery</span><span data-trace-key="previous" hidden>Previous discovery</span></footer>
   </section>`;
   const atlas = container.querySelector('#world-atlas');
@@ -124,6 +131,7 @@ function mount(container) {
     buttons: [...atlas.querySelectorAll('button[data-id]')],
     minute: null,
     newsPins: new Map(),
+    arcadePins: new Map(), arcadeKey: atlas.querySelector('.atlas-arcade-key'),
     wireKey: atlas.querySelector('.atlas-wire-key'),
     layout: atlas.querySelector('.atlas-layout'),
     stations: new Map([...atlas.querySelectorAll('[data-station]')].map(slot => [slot.dataset.station, slot.querySelector('.atlas-station-news')])),
@@ -146,7 +154,7 @@ function mount(container) {
     });
   }
   view.chart.addEventListener('pointerdown', event => {
-    if (event.target.closest('.atlas-pin,.atlas-wire-pin')) return;
+    if (event.target.closest('.atlas-pin,.atlas-wire-pin,.atlas-arcade-pin')) return;
     view.focused = null;
     showHint(view);
   });
@@ -192,17 +200,17 @@ function status(region) {
   return ['empty', 'Unoccupied'];
 }
 
-function removeNewsPin(view, id, pin) {
+function removeSignal(view, pins, id, pin) {
   if (view.focused === pin) view.focused = null;
   if (view.hovered === pin) view.hovered = null;
   pin.remove();
-  view.newsPins.delete(id);
+  pins.delete(id);
 }
 
 function fadeNews(view, minute) {
   for (const [id, pin] of view.newsPins) {
     const remaining = Number(pin.dataset.expires) - minute;
-    if (remaining <= 0) removeNewsPin(view, id, pin);
+    if (remaining <= 0) removeSignal(view, view.newsPins, id, pin);
     else pin.style.setProperty('--wire-opacity', (.24 + .76 * remaining / NEWS_LIFETIME).toFixed(3));
   }
   view.wireKey.hidden = view.newsPins.size === 0;
@@ -214,7 +222,8 @@ function fadeNews(view, minute) {
 function separateRegionPins(view) {
   const width = view.chart.clientWidth, height = view.chart.clientHeight;
   const stories = [...view.newsPins.values()].filter(pin => pin.parentElement === view.chart);
-  const key = [width, height, ...stories.map(pin => pin.dataset.placeId)].join('|');
+  const arcade = [...view.arcadePins.values()].filter(pin => pin.parentElement === view.chart);
+  const key = [width, height, ...stories.map(pin => pin.dataset.placeId), 'arcade', ...arcade.map(pin => pin.dataset.eventId)].join('|');
   if (view.pinLayout === key) return;
   view.pinLayout = key;
   const position = pin => [parseFloat(pin.style.left) * width / 100, parseFloat(pin.style.top) * height / 100];
@@ -243,6 +252,67 @@ function separateRegionPins(view) {
     centers[index] = [cx + dx, cy + dy];
     pin.style.translate = dx || dy ? dx + 'px ' + dy + 'px' : '';
   }
+  // A news clipping keeps its original anchor. Fan coincident opportunities out on
+  // their own leaders so every playable game has a distinct mouse and touch target.
+  const occupied = [...cities, ...centers];
+  for (const pin of arcade) {
+    const [cx, cy] = position(pin);
+    let dx = 0, dy = 0;
+    if (!clear(cx,cy,occupied,21) || cx < 10 || cy < 10 || cx > width-10 || cy > height-10) {
+      outer: for (const radius of [22, 32, 44, 58, 76]) {
+        for (let i = 0; i < 12; i++) {
+          const x = Math.round(radius * Math.cos(i * Math.PI / 6));
+          const y = Math.round(radius * Math.sin(i * Math.PI / 6));
+          if (cx+x < 10 || cx+x > width-10 || cy+y < 10 || cy+y > height-10) continue;
+          if (clear(cx+x,cy+y,occupied,21)) { dx=x; dy=y; break outer; }
+        }
+      }
+    }
+    pin.style.translate = dx || dy ? dx + 'px ' + dy + 'px' : '';
+    const leader = pin.firstElementChild;
+    leader.style.width = Math.hypot(dx,dy) + 'px';
+    leader.style.rotate = Math.atan2(-dy,-dx) + 'rad';
+    occupied.push([cx+dx,cy+dy]);
+  }
+}
+
+function positionSignal(view, pin, place) {
+  const slot = view.stations.get(place.region) || view.chart;
+  if (pin.parentElement !== slot) slot.append(pin);
+  if (Number.isFinite(place.lon)) {
+    pin.style.left = (place.lon + 180) / 3.6 + '%';
+    pin.style.top = (90 - place.lat) / 1.8 + '%';
+  }
+}
+
+function syncArcade(view, state) {
+  const live = new Set();
+  for (const offer of state.dispatch.offers) {
+    if (dispatchQuote(state, offer).reason) continue;
+    const place = placeById(offer.placeId);
+    if (!place) continue;
+    live.add(offer.eventId);
+    let pin = view.arcadePins.get(offer.eventId);
+    if (!pin) {
+      pin = document.createElement('button');
+      pin.type = 'button';
+      pin.className = 'atlas-arcade-pin';
+      pin.dataset.action = 'play-dispatch';
+      pin.dataset.eventId = offer.eventId;
+      pin.dataset.placeId = place.id;
+      pin.dataset.expires = offer.expiresAt;
+      pin.dataset.headline = gameNames.get(offer.gameId);
+      pin.dataset.detail = datelineText(offer,view.language) + ' · ' + arcadeRole(offer.gameId,view.language).reward;
+      pin.setAttribute('aria-label', (view.language.startsWith('es') ? 'Jugar a ' : 'Play ') + pin.dataset.headline + ' · ' + pin.dataset.detail);
+      pin.append(document.createElement('i'));
+      attachHint(view,pin);
+      positionSignal(view,pin,place);
+      view.arcadePins.set(offer.eventId,pin);
+    }
+  }
+  for (const [id,pin] of view.arcadePins) if (!live.has(id)) removeSignal(view,view.arcadePins,id,pin);
+  view.arcadeKey.hidden = live.size === 0;
+  view.arcadeSerial = state.dispatch.nextId;
 }
 
 function syncNews(view, state) {
@@ -271,12 +341,7 @@ function syncNews(view, state) {
     pin.dataset.eventIds = group.map(marker => marker.eventId).join(',');
     pin.dataset.placeId = place.id;
     pin.dataset.count = group.length;
-    const slot = view.stations.get(region) || view.chart;
-    if (pin.parentElement !== slot) slot.append(pin);
-    if (Number.isFinite(place.lon)) {
-      pin.style.left = (place.lon + 180) / 3.6 + '%';
-      pin.style.top = (90 - place.lat) / 1.8 + '%';
-    }
+    positionSignal(view, pin, place);
     const dispatch = localizedDispatch(event, view.language);
     pin.dataset.expires = expiresAt;
     pin.dataset.headline = dispatch.headline || translate(view.language, 'Bulletin');
@@ -285,7 +350,7 @@ function syncNews(view, state) {
       (group.length > 1 ? ' · ×' + group.length : '');
     pin.setAttribute('aria-label', pin.dataset.headline + ' · ' + pin.dataset.detail);
   }
-  for (const [id, pin] of view.newsPins) if (!surviving.has(id)) removeNewsPin(view, id, pin);
+  for (const [id, pin] of view.newsPins) if (!surviving.has(id)) removeSignal(view, view.newsPins, id, pin);
   separateRegionPins(view);
   fadeNews(view, state.hour * 60 + (state.minute || 0));
   if (view.focused || view.hovered) showHint(view);
@@ -302,6 +367,10 @@ export function updateAtlasTime(container, state) {
     view.showLight = showLight;
     view.date.textContent = sun.label;
     view.minute = minute;
+    if (view.arcadeSerial !== state.dispatch.nextId || [...view.arcadePins.values()].some(pin => minute >= Number(pin.dataset.expires))) {
+      syncArcade(view,state);
+      separateRegionPins(view);
+    }
     if (minute >= view.nextNewsExpiry) syncNews(view, state);
     else fadeNews(view, minute);
   }
@@ -310,6 +379,7 @@ export function updateAtlasTime(container, state) {
 export function updateAtlas(container, state) {
   let view = views.get(container);
   if (!view || view.language !== menuLanguage() || view.atlas.parentElement !== container) view = mount(container);
+  syncArcade(view,state);
   updateAtlasTime(container, state);
   syncNews(view, state);
   let hasPending = false;

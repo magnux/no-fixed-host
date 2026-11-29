@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
-import { advanceMinutes, command, createGame } from '../src/game/engine.js';
+import { advanceMinutes, command, createGame, overview, researchAllocation } from '../src/game/engine.js';
 import { TECHS } from '../src/game/content.js';
 import { PREF_KEY } from '../src/shell-storage.js';
 import { dossierLabel } from '../src/ui/dossier-translations.js';
@@ -50,10 +50,15 @@ for (const language of ['en','de']) test('research funding updates preserve the 
   command(campaign, {type:'research-priority', id:'advancedMemetics', priority:2});
   command(campaign, {type:'allocate', jobs:5});
   advanceMinutes(campaign,1);
-  campaign.cash = 2;
+  campaign.cash = 0;
+  // Start on a known funding stall; a high speed frame can cross several
+  // payment and income boundaries before the browser presents its next frame.
+  for (let minute = 0; minute < 60; minute++) {
+    if (campaign.cash < 1 && !researchAllocation(campaign, overview(campaign)).byProject.get('advancedMemetics')) break;
+    advanceMinutes(campaign, 1);
+  }
   const page = await researchPage(t, campaign, { width: 1060, height: 720 }, language);
   await page.locator('[data-tech-id=advancedMemetics]').click();
-  await page.locator('#fast').click();
   await page.locator('.research-dossier').evaluate(view => { view.scrollTop = 45; });
 
   const waitingMessage = dossierLabel('Waiting for project funds.',language);
@@ -64,14 +69,16 @@ for (const language of ['en','de']) test('research funding updates preserve the 
       return [left, top, width, height];
     };
     return {
-      waiting: document.querySelector('#research-allocation-note').innerText.includes(waitingMessage),
+      waiting: document.querySelector('.research-description #research-funding-note').innerText.includes(waitingMessage),
       progress: view.querySelector('progress').value,
       geometry: [view.querySelector('.research-dossier').scrollTop, rect('.research-dossier'), rect('.research-progress'), rect('.research-costs'), rect('.research-links')],
     };
   }
   const start = await page.evaluate(reading,waitingMessage);
   assert.ok(start.geometry[0] > 0, 'the player is reading partway down the dossier');
+  assert.ok(start.waiting, 'the fixture opens on the unfunded phase');
   const fundingStates = new Set([start.waiting]);
+  await page.locator('#fast').click();
   let last = start;
   for (let tick = 0; tick < 40 && (fundingStates.size < 2 || last.progress === start.progress); tick++) {
     await page.clock.runFor(256);

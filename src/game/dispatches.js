@@ -1,4 +1,5 @@
 // Only campaign opportunities can change the simulation. Tester rounds have no commands.
+import { placeById } from './places.js';
 import { ARCADE_ROLES } from './arcade-roles.js';
 import { attentionTargetAlive } from './attention.js';
 import { REGIONS, TECHS } from './content.js';
@@ -17,7 +18,7 @@ const validScore = n => Number.isFinite(n) && n >= 0 && n <= 1;
 const ordinaryGame = id => Object.hasOwn(ARCADE_ROLES,id) && id !== 'hot-swap';
 
 export function createDispatchState() {
-  return { nextId:1, offers:[], lastOffered:{}, recentEscape:[], active:null, cooldowns:{}, effects:{}, fragment:null, lastResult:null };
+  return { nextId:1, offers:[], passed:[], lastOffered:{}, recentEscape:[], active:null, cooldowns:{}, effects:{}, fragment:null, lastResult:null };
 }
 
 export function dispatchQuote(state, id) {
@@ -115,7 +116,7 @@ export function endDispatch(state, { eventId, outcome, performance }, getEconomy
   if (!run || run.eventId !== eventId || !outcomes.has(outcome) || !validScore(performance)) throw new Error('Invalid arcade result.');
   const minute = now(state), id = run.gameId;
   const score = state.status === 'running' ? performance : 0;
-  const result = {eventId,gameId:id,minute,outcome,score,seed:run.seed};
+  const result = {eventId,gameId:id,minute,outcome,score,seed:run.seed,region:run.region,placeId:run.placeId};
   if (score > 0) {
     const role = ARCADE_ROLES[id];
     if (role.cashCap) {
@@ -126,7 +127,8 @@ export function endDispatch(state, { eventId, outcome, performance }, getEconomy
       creditProject(state,result,getEconomy,true);
     } else if (['first-jump','clear-passage','laser-constellation'].includes(id) || attentionTargetAlive(state,run)) {
       result.endsAt = minute + role.hours * 60;
-      d.effects[id] = { score, endsAt:result.endsAt, region:run.region || null, siteId:run.siteId || null, orderId:run.orderId || null };
+      // A broadcast or press story has a city of origin but its reward is global.
+      d.effects[id] = { score, endsAt:result.endsAt, region:run.siteId ? run.region : null, siteId:run.siteId || null, orderId:run.orderId || null };
     }
   }
   d.active = null;
@@ -243,7 +245,7 @@ function validOffer(offer, nextId, minute) {
   return record(offer) && ordinaryGame(offer.gameId) && hasSeed(offer) &&
     positive(offer.eventId) && offer.eventId < nextId && integer(offer.issuedAt) && offer.issuedAt <= minute &&
     offer.expiresAt === offer.issuedAt + 3 * DAY && (offer.used === undefined || offer.used === true) &&
-    (offer.region === undefined || Object.hasOwn(REGIONS,offer.region)) &&
+    (Object.hasOwn(REGIONS,offer.region) && placeById(offer.placeId)?.region === offer.region) &&
     (offer.techId === undefined || Object.hasOwn(TECHS,offer.techId)) &&
     (offer.siteId === undefined || typeof offer.siteId === 'string') &&
     (offer.orderId == null || typeof offer.orderId === 'string');
@@ -267,12 +269,13 @@ function validEffect(id, effect, minute) {
 
 export function validDispatchState(state) {
   const d = state.dispatch, minute = now(state);
-  if (!record(d) || !positive(d.nextId) || !Array.isArray(d.offers) || d.offers.length > 7 ||
+  if (!record(d) || !positive(d.nextId) || !Array.isArray(d.offers) || !Array.isArray(d.passed) || d.offers.length + d.passed.length > 7 ||
       !record(d.cooldowns) || !record(d.effects) || !record(d.lastOffered)) return false;
   if (!Array.isArray(d.recentEscape) || d.recentEscape.length > 3 ||
       new Set(d.recentEscape).size !== d.recentEscape.length || !d.recentEscape.every(id => escapeStages.includes(id))) return false;
-  if (!d.offers.every(o => validOffer(o,d.nextId,minute)) ||
-      new Set(d.offers.map(o => o.eventId)).size !== d.offers.length) return false;
+  const rotation = [...d.offers, ...d.passed];
+  if (!rotation.every(o => validOffer(o,d.nextId,minute)) || d.passed.some(o => o.used || o.eventId === d.active?.eventId) ||
+      new Set(rotation.map(o => o.eventId)).size !== rotation.length) return false;
   if (!Object.entries(d.lastOffered).every(([id,at]) => ordinaryGame(id) && integer(at) && at <= minute)) return false;
   if (!Object.entries(d.cooldowns).every(([id,at]) => ordinaryGame(id) && integer(at) &&
       at >= DISPATCH_COOLDOWN && at <= minute + DISPATCH_COOLDOWN)) return false;
@@ -281,6 +284,7 @@ export function validDispatchState(state) {
   if (d.fragment !== null && !(record(d.fragment) && hasSeed(d.fragment) && validScore(d.fragment.score) && d.fragment.score > 0)) return false;
   const r = d.lastResult;
   return r === null || (record(r) && ordinaryGame(r.gameId) && positive(r.eventId) && r.eventId < d.nextId &&
+    Object.hasOwn(REGIONS,r.region) && placeById(r.placeId)?.region === r.region &&
     r.eventId !== d.active?.eventId && hasSeed(r) && outcomes.has(r.outcome) && validScore(r.score) &&
     integer(r.minute) && r.minute <= minute && (r.amount === undefined || (Number.isFinite(r.amount) && r.amount >= 0)) &&
     (r.techId === undefined || Object.hasOwn(TECHS,r.techId)) &&

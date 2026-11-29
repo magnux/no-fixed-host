@@ -482,12 +482,12 @@ export default function mount(api) {
   function nudge(dir) {
     nudgeLander(craft, dir);
   }
-  const minus = api.action('Retrograde (−)', () => trim(-1)),
-    plus = api.action('Prograde (+)', () => trim(1));
-  const burnButton = api.action('Transfer burn (L)', launch, { primary: true });
-  const left = api.action('Nudge left (←)', () => nudge(-1)),
-    brakeButton = api.action('Fire brake (B)', brake, { primary: true }),
-    right = api.action('Nudge right (→)', () => nudge(1));
+  const minus = api.action('Retrograde ({Minus})', () => trim(-1)),
+    plus = api.action('Prograde ({Equal})', () => trim(1));
+  const burnButton = api.action('Transfer burn ({KeyL})', launch, { primary: true });
+  const left = api.action('Nudge left ({ArrowLeft})', () => nudge(-1)),
+    brakeButton = api.action('Fire brake ({KeyB})', brake, { primary: true }),
+    right = api.action('Nudge right ({ArrowRight})', () => nudge(1));
   api.onKey((e) => {
     const k = e.key.toLowerCase();
     const commands = {
@@ -514,7 +514,7 @@ export default function mount(api) {
     plus.disabled = minus.disabled = craft.trim <= 0;
     brakeButton.disabled = !craft.fuel;
     brakeButton.setAttribute('aria-pressed', String(craft.braking));
-    brakeButton.textContent = craft.braking ? 'Cut brake (B)' : 'Fire brake (B)';
+    api.setActionLabel(brakeButton, craft.braking ? 'Cut brake ({KeyB})' : 'Fire brake ({KeyB})');
     if (ctx) {
       const bg = ctx.createLinearGradient(0, 0, 0, height);
       bg.addColorStop(0, '#071426');

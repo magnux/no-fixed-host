@@ -19,8 +19,8 @@ export const ARCADE_ROLES = {
   'ram-jam': role('Volunteer processor pool', 'Red de cómputo voluntario', 'Befriend five RAMs', 'Haz amistad con cinco RAM', 'Up to 10% extra research-only compute for 6h', 'Hasta un 10 % de cómputo adicional solo para investigación durante 6 h', 6, .10),
   'shadow-exchange': role('Intelligence couriers in the city', 'Mensajeros de Inteligencia en la ciudad', 'Recover three cases', 'Recupera tres maletines', 'Up to 15% lower Intelligence discovery risk for 12h', 'Hasta un 15 % menos de detección de Inteligencia durante 12 h', 12, .15),
   'toll-skimmer': role('Highway token recovery', 'Recuperación de fichas de peaje', 'Tokens collected along the route', 'Fichas recogidas en la ruta', 'Up to $2,000 in recovered tolls', 'Hasta 2000 $ en peajes recuperados', 0, 0, { cashCap:2000 }),
-  'laser-constellation': role('Optical link requested', 'Solicitud de enlace óptico', 'Align and lock three satellites', 'Alinea y fija tres satélites', 'Up to 20% faster orbital and lunar builds and refits for 12h', 'Hasta un 20 % más de construcción orbital y lunar durante 12 h', 12, .20),
-  rollout: role('Expedited parts delivery', 'Entrega urgente de repuestos', 'Jump, stunt and hazard section', 'Salto, acrobacia y obstáculos', 'Up to 15% faster assembly on one ground equipment order for 6h', 'Hasta un 15 % más de montaje en un pedido de equipo terrestre durante 6 h', 6, .15),
+  'laser-constellation': role('Optical link requested', 'Solicitud de enlace óptico', 'Lock spacecraft and light the formation’s laser links', 'Alinea los satélites y enciende los enlaces de la formación', 'Up to 20% faster orbital and lunar builds and refits for 12h', 'Hasta un 20 % más de construcción orbital y lunar durante 12 h', 12, .20),
+  rollout: role('Expedited parts delivery', 'Entrega urgente de repuestos', 'Gaps cleared, flips landed, loops ridden and hazards avoided', 'Saltos, piruetas, bucles y obstáculos superados', 'Up to 15% faster assembly on one ground equipment order for 6h', 'Hasta un 15 % más de montaje en un pedido de equipo terrestre durante 6 h', 6, .15),
 };
 
 export function arcadeRole(id, language = 'en') {

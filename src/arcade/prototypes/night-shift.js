@@ -294,15 +294,15 @@ export default function mount(api) {
   });
   const release = event => keys.delete(event.code);
   const clear = () => { keys.clear(); pointers.clear(); stride = 0; };
-  window.addEventListener('keyup', release);
+  api.onSuspend(clear);
+  api.onKeyUp(release);
   window.addEventListener('blur', clear);
   document.addEventListener('visibilitychange', clear);
   api.onCleanup(() => {
-    window.removeEventListener('keyup', release);
     window.removeEventListener('blur', clear);
     document.removeEventListener('visibilitychange', clear);
   });
-  api.setStatus('Service posts 1–3. A/D or ←/→ to walk, Space to jump, C to calibrate in green. Wait on the hazard stripes and jump when the lip light goes green.');
+  api.setStatus('Service posts 1–3. {KeyA}/{KeyD} or {ArrowLeft}/{ArrowRight} to walk, {Space} to jump, {KeyC} to calibrate in green. Wait on the hazard stripes and jump when the lip light goes green.');
   updateHud(); paint(ctx, state, false, facing);
   api.frame(dt => {
     if (ended) return;

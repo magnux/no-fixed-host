@@ -23,10 +23,20 @@ function makeObstacles(random) {
     const j = Math.floor(random() * (i + 1));
     [sites[i], sites[j]] = [sites[j], sites[i]];
   }
-  return sites.slice(0, 5).map(([x,y], i) => ({
-    x: x + Math.round((random() - .5)*10), y: y + Math.round((random() - .5)*10),
-    radius: 9 + Math.floor(random()*4), kind: ['capacitor','gpu','fan','coil'][i%4],
-  }));
+  // A broad pallet occupies its full ground footprint. Keep it clear of the flock's
+  // starting homes, charging docks and respawn point before placing smaller scrap.
+  const bays = [[183,122],[280,148],[209,186],[186,76]];
+  const [x,y] = bays[Math.floor(random()*bays.length)];
+  const pallet = {x,y,radius:36,kind:'gpu', boxes:7+Math.floor(random()*3)};
+  const scrap = [pallet];
+  for (const [cx,cy] of sites) {
+    const prop = {x:cx+Math.round((random()-.5)*6),y:cy+Math.round((random()-.5)*6),
+      radius:9+Math.floor(random()*4), kind:['capacitor','fan','coil','capacitor'][scrap.length-1]};
+    if (scrap.some(o=>distance(o,prop)<o.radius+prop.radius+bodyRadius*2+2)) continue;
+    scrap.push(prop);
+    if(scrap.length===5) break;
+  }
+  return scrap;
 }
 
 export function startMeadow(random = Math.random) {
@@ -275,7 +285,7 @@ export function stepMeadow(s, dt, input = {}) {
   else if (s.time >= meadowDuration - 1e-8) s.phase = s.greeted ? 'partial' : 'failed';
 }
 
-function landscape(ctx,s) {
+export function drawPasture(ctx,s) {
   const rect = (x, y, w, h, fill) => { ctx.fillStyle = fill; ctx.fillRect(x, y, w, h); };
   const polygon = (points, fill) => {
     ctx.fillStyle = fill; ctx.beginPath();
@@ -336,9 +346,16 @@ function scrap(ctx,o,t) {
       rect(ctx,x-3,y-2,6,2,'#263c45');
     }
   } else if(o.kind==='gpu') {
-    for(const [x,y] of [[-12,-9],[1,-8],[-6,-18]]) {
-      rect(ctx,x,y,14,9,'#2c383b'); rect(ctx,x+1,y+1,12,2,'#acda65');
-      ctx.fillStyle='#eef7cd'; ctx.font='bold 6px monospace'; ctx.fillText('GPU',x+1,y+8);
+    const layers = [3,3,o.boxes-6];
+    rect(ctx,-37,-2,75,6,'#493d36');rect(ctx,-34,3,13,3,'#514538');rect(ctx,23,3,12,3,'#514538');
+    for(const [level,count] of layers.entries()) for(let box=0;box<count;box++) {
+      const x=-count*12+box*24+level%2*2,y=-15-level*13;
+      const pale=(box+level)%2===0;
+      shape(ctx,[[x,y],[x+4,y-3],[x+25,y-3],[x+21,y]],pale?'#e0f2a7':'#a3ce7f');
+      rect(ctx,x,y,22,13,'#192e37');rect(ctx,x+1,y+1,19,3,pale?'#b2e260':'#70c9a5');
+      shape(ctx,[[x+21,y],[x+25,y-3],[x+25,y+10],[x+21,y+13]],'#394e47');
+      ctx.font='bold 7px monospace';ctx.fillStyle='#f1f9cf';ctx.fillText('GPU',x+2,y+10);
+      rect(ctx,x+17,y+6,3,4,'#769477');
     }
   } else if(o.kind==='coil') {
     rect(ctx,-r+2,-12,2*r-4,13,'#403649');
@@ -427,7 +444,7 @@ function ramSprite(ctx,ram,s,jensen=false) {
   }
 }
 
-function paint(ctx, background, s, destination) {
+export function drawMeadow(ctx, background, s, destination) {
   ctx.drawImage(background, 0, 0);
   const t = s.time;
   const near = nearestRam(s);
@@ -472,7 +489,7 @@ export default function mount(api) {
   canvas.setAttribute('aria-label', 'Jensen wears a black leather jacket. Befriend five memory-stick sheep around the scrap obstacles. Three guard drones change from amber patrol lights to blue return lights and green charging lights.');
   const background = document.createElement('canvas');
   background.width = width; background.height = height;
-  landscape(background.getContext('2d'),s);
+  drawPasture(background.getContext('2d'),s);
   const keys = new Set();
   let destination, syncingPointer, toggleSync = false;
   const clear = () => { keys.clear(); syncingPointer = null; toggleSync = false; destination = null; };
@@ -482,7 +499,7 @@ export default function mount(api) {
     s.phase = 'playing';
     start.hidden = true; sync.disabled = false; whistle.disabled = false;
     api.stage.focus({ preventScroll: true });
-    s.message = 'Jensen, meet Dot. Hold Space or Hold to sync for two seconds. Let go to flee.';
+    s.message = 'Jensen, meet Dot. Hold {Space} or Hold to sync for two seconds. Let go to flee.';
     refresh();
   }
   function callFlock() {
@@ -495,7 +512,7 @@ export default function mount(api) {
     // Assistive technology and Enter can activate once to hold, and again to release.
     if (event.detail === 0) toggleSync = !toggleSync;
   }, { primary: true });
-  const whistle = api.action('Twitt (C)', callFlock);
+  const whistle = api.action('Twitt ({KeyC})', callFlock);
   sync.disabled = whistle.disabled = true;
   sync.style.touchAction = 'none';
   sync.addEventListener('pointerdown', event => {
@@ -535,12 +552,11 @@ export default function mount(api) {
     } else if (event.code === 'KeyC' && !event.repeat) { event.preventDefault(); callFlock(); }
   });
   const keyup = event => keys.delete(event.code);
-  window.addEventListener('keyup', keyup);
+  api.onKeyUp(keyup);
   window.addEventListener('blur', clear);
   api.onSuspend?.(clear);
   document.addEventListener('visibilitychange', clear);
   api.onCleanup(() => {
-    window.removeEventListener('keyup', keyup);
     window.removeEventListener('blur', clear);
     document.removeEventListener('visibilitychange', clear);
   });
@@ -559,10 +575,10 @@ export default function mount(api) {
     if (s.message) { api.setStatus(s.message); s.message = ''; }
     sync.setAttribute('aria-pressed', String(Boolean(s.target)));
     whistle.disabled = s.phase !== 'playing' || s.penalty > 0 || s.twittReady > 0;
-    whistle.textContent = s.twittReady ? `Twitt in ${Math.ceil(s.twittReady)}s` : 'Twitt (C)';
-    paint(ctx, background, s, destination);
+    api.setActionLabel(whistle, s.twittReady ? `Twitt in ${Math.ceil(s.twittReady)}s` : 'Twitt ({KeyC})');
+    drawMeadow(ctx, background, s, destination);
   }
-  api.setStatus('Move Jensen with WASD, arrows or a tap. Hold Space beside a RAM for two seconds. Twitt (C) calms the flock and attracts a guard. Pass drones safely while they return or recharge.');
+  api.setStatus('Move Jensen with the direction keys or a tap. Hold {Space} beside a RAM for two seconds. Twitt (C) calms the flock and attracts a guard. Pass drones safely while they return or recharge.');
   refresh();
   api.frame(dt => {
     if (s.phase !== 'playing') return;

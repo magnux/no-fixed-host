@@ -27,7 +27,7 @@ test('buy a finding and reserve and release compute through the dossier, then re
   assert.equal((await save()).cash, 940);
 
   await page.locator('[data-tech-id="personalIdentification"]').click();
-  await page.getByRole('button', {name:'Raise priority'}).click();
+  await page.locator('[data-project-row=personalIdentification]').getByRole('button', {name:'Raise priority'}).click();
   await page.locator('#jobs').press('Home');
   const before = (await save()).cash;
   await market.locator('[data-field="rental"]').click();

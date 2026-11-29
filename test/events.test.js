@@ -6,6 +6,11 @@ import {
 } from '../src/game/events.js';
 
 import { advanceMinutes, campaignMinutes, createGame, hasGrace, previewSiteExposure, siteExposure } from '../src/game/engine.js';
+import { correspondents } from '../src/game/correspondents.js';
+import { placeById } from '../src/game/places.js';
+import { articleHtml } from '../src/ui/news-copy.js';
+import { localizedDispatch } from '../src/ui/dispatch-translations.js';
+import { bountyFor } from '../src/game/news-bounties.js';
 import { decodeCampaign, encodeCampaign } from '../src/persistence.js';
 
 const DAY = 24 * 60;
@@ -55,7 +60,10 @@ test('quiet-period bulletins appear early without changing risk or consuming eit
   const state = campaign();
   const startingRng = state.news.rng;
   runNews(state, 60, 23 * DAY - 60, true);
-  assert.deepEqual(state.events.map(e => e.hour * 60 + e.minute), [360, 2880, ...[5, 9, 13, 17, 21].map(d => d * DAY + 460)]);
+  const originals = state.events.filter(e => !Object.hasOwn(correspondents, e.storyId));
+  const features = state.events.filter(e => Object.hasOwn(correspondents, e.storyId));
+  assert.deepEqual(originals.map(e => e.hour * 60 + e.minute), [360, 2880, ...[5, 9, 13, 17, 21].map(d => d * DAY + 460)]);
+  assert.deepEqual(features.map(e => e.hour * 60 + e.minute), [4, 8, 12, 16, 20].map(d => d * DAY + 40));
   assert.ok(state.events.every(e => e.kind === 'news.bulletin' && e.desk));
   assert.equal(new Set(state.events.map(e => e.headline)).size, state.events.length);
   assert.equal(state.news.rng, startingRng);
@@ -217,4 +225,57 @@ test('the three new ocean correspondents report once and consume no investigativ
   assert.equal(state.news.rng, rng);
   assert.deepEqual(state.news.stories, {});
   assert.ok(validNewsState(state.news, 6 * DAY));
+});
+
+test('a correspondent keeps their city and their place in the rotation across reloads', () => {
+  const state = createGame(47);
+  advanceMinutes(state, 40);
+  const first = state.events.find(event => Object.hasOwn(correspondents, event.storyId));
+  assert.equal(first.minute, 40);
+  assert.equal(first.bureau, false);
+  assert.equal(first.placeId, correspondents[first.storyId].placeId);
+  const replay = decodeCampaign(encodeCampaign(state));
+  for (const game of [state, replay]) advanceMinutes(game, 4 * DAY);
+  assert.deepEqual(state, replay);
+  assert.equal(new Set(state.news.features).size, 2);
+});
+
+test('the features desk rotates by seed and visits each frontier after its first field report', () => {
+  const readRotation = seed => {
+    const state = campaign(seed);
+    state.regionSeed = seed;
+    runNews(state, 1, 52 * DAY, true);
+    const cities = [...state.news.features];
+    assert.equal(cities.length, 12);
+    assert.ok(!state.events.some(event => event.storyId === 'wire-photon'));
+
+    const regions = ['orbit', 'moon', 'farReaches', 'transdimensional', 'atlantic', 'pacific'];
+    state.sites = regions.map(region => ({ region }));
+    runNews(state, 52 * DAY + 1, 90 * DAY, true);
+    assert.equal(state.news.features.length, 18);
+    assert.equal(new Set(state.news.features).size, 18);
+    for (const event of state.events.filter(event => Object.hasOwn(correspondents, event.storyId))) {
+      const article = correspondents[event.storyId];
+      assert.equal(placeById(event.placeId).region, event.region);
+      assert.deepEqual([event.headline, event.text], [article.headline, article.text]);
+      if (!cities.includes(event.storyId)) {
+        const field = state.events.find(report => report.storyId === 'field-' + event.region);
+        assert.ok(field && field.id < event.id);
+      }
+      assert.equal(localizedDispatch(event, 'es-ES').text, article.es.text);
+      if (bountyFor(event)) {
+        for (const language of ['en', 'es', 'fr']) {
+          const body = localizedDispatch(event, language).text;
+          const markup = articleHtml(event, body, language, text => text);
+          assert.match(markup, /data-action="claim-bounty"/, event.storyId + ' ' + language);
+        }
+      }
+    }
+    assert.ok(validNewsState(state.news, 90 * DAY));
+    for (const features of [['unknown-story'], [cities[0], cities[0]], [[cities[0]]]]) {
+      assert.equal(validNewsState({ ...state.news, features }, 90 * DAY), false);
+    }
+    return cities;
+  };
+  assert.notDeepEqual(readRotation(2), readRotation(4));
 });

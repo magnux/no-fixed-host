@@ -256,3 +256,55 @@ test('a live discovery sounds once and its saved incident stays silent when reop
   assert.equal(await page.locator('dialog[open]').count(), 0);
   await staysSilent(page, 'restoring a saved discovery stays quiet');
 });
+
+test('a blues cue plays its advertised A7 on the lead bus with the band muted', async t => {
+  const page=await fresh(t);
+  await options(page,false,true);
+  const origin=new Date('2026-01-01T12:00:00Z');
+  await page.clock.install({time:origin});
+  await openTesterFromCampaign(page);
+  await page.locator('#campaign-shell [data-minigame="tell-them-im-weather"]').click();
+  const game=page.locator('[data-practice-game="tell-them-im-weather"]');
+  await game.locator('[data-layout]').selectOption('1');
+  assert.match(await game.locator('[data-status]').textContent(),/A7 → A7/);
+  await game.getByRole('slider',{name:'Amp drive'}).press('End');
+  await game.getByRole('slider',{name:'Sustain'}).press('End');
+  assert.equal(await game.locator('.broadcast-mixer label').first().innerText(),'Amp drive 100%');
+  await page.clock.pauseAt(new Date(origin.getTime()+20000));
+  await game.getByRole('button',{name:'Tune in'}).evaluate(button=>button.click());
+  await page.clock.runFor(2520);
+  await clearNotes(page);
+  await page.keyboard.down('a');
+  await page.clock.runFor(64);
+  await page.keyboard.up('a');
+  const played=await page.evaluate(()=>window.gameAudioMeter.notes);
+  const guitarPitches=[...new Set(played.filter(note=>note.startsWith('sawtooth:'))
+    .map(note=>Number(note.split(':')[1])%12))].sort((a,b)=>a-b);
+  assert.deepEqual(guitarPitches,[1,4,7,9],'C♯, E, G and A in the A7 chord');
+  assert.match(await game.locator('[data-hud]').textContent(),/1\/\d+ signals/);
+});
+
+test('broadcast amp drive changes the waveform and sustain lengthens an audible piano chord', async t=>{
+  const page=await fresh(t);
+  const probe=await page.evaluate(async()=>{
+    const {playBroadcastNotes}=await import('/src/arcade/audio/broadcast-instruments.js');
+    async function record(drive,sustain){
+      const ctx=new OfflineAudioContext(1,44100,44100);
+      playBroadcastNotes(ctx,ctx.destination,new Set(),[60,64,67],'piano',.6,.85,{drive,sustain});
+      return (await ctx.startRendering()).getChannelData(0);
+    }
+    const clean=await record(0,95), driven=await record(90,95), clipped=await record(0,0);
+    const energy=(buffer,begin,end)=>{
+      let sum=0;
+      for(let i=begin;i<end;i++)sum+=buffer[i]**2;
+      return sum/(end-begin);
+    };
+    const difference=clean.map((v,i)=>v-driven[i]);
+    return {
+      sustained:energy(clean,22050,25000),shortTail:energy(clipped,22050,25000),
+      audibleChange:energy(difference,1200,4800),
+    };
+  });
+  assert.ok(probe.sustained>.00003 && probe.shortTail<.0000001);
+  assert.ok(probe.audibleChange>.00001);
+});

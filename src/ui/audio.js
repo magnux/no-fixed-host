@@ -1,3 +1,4 @@
+import { playBroadcastNotes } from '../arcade/audio/broadcast-instruments.js';
 import { campaignScore } from './campaign-score.js';
 import { createScorePlayer } from '../arcade/audio/player.js';
 import { createCampaignMusic } from './campaign-music.js';
@@ -18,6 +19,7 @@ export function createAudio() {
   const campaignMusic = createCampaignMusic(() => refresh());
   const alertNotes = new Set();
   const radioNotes = new Set();
+  const broadcastBacking = new Set();
 
   function openOutput() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -94,13 +96,14 @@ export function createAudio() {
     } else campaignPlayer?.suspend();
     if (game || !effectLevel) silence(alertNotes);
     if (!awake || !effectLevel) silence(radioNotes);
+    if (!awake || !musicLevel) silence(broadcastBacking);
     if (!game?.score) return;
     if (awake && !game.player) {
       game.player = game.makePlayer(context, buses.score, buses.effects, game.score);
       game.player.setMusicMode(game.mode);
     }
     if (game.player) {
-      game.player.setMusicActive(Boolean(musicLevel && !game.ended));
+      game.player.setMusicActive(Boolean(musicLevel && !game.ended && game.mode !== 'concert'));
       if (awake) game.player.start();
       else game.player.suspend();
     }
@@ -115,6 +118,7 @@ export function createAudio() {
       campaignPlayer = null;
       silence(alertNotes);
       silence(radioNotes);
+      silence(broadcastBacking);
       game?.player?.stop();
       if (game) game.player = null;
       context.close().catch(() => {});
@@ -153,6 +157,7 @@ export function createAudio() {
       if (game !== session) return;
       session.player?.stop();
       silence(radioNotes);
+      silence(broadcastBacking);
       game = null;
       refresh();
     }
@@ -168,10 +173,12 @@ export function createAudio() {
       if (game !== session) return;
       session.mode = mode;
       session.player?.setMusicMode(mode);
+      refresh();
     }
     function resetAudioRound() {
       if (game !== session) return;
       silence(radioNotes);
+      silence(broadcastBacking);
       session.player?.suspend();
       session.ended = false;
       setMusicMode('normal');
@@ -185,6 +192,11 @@ export function createAudio() {
         session.radioOverride = Boolean(on);
         activated = true;
         refresh();
+      },
+      playNotes(pitches, instrument, duration, velocity, mixer, backing = false) {
+        if (game !== session || !outputRequested || session.ended || !(backing ? settings.musicVolume : settings.uiVolume)) return;
+        playBroadcastNotes(context, backing ? buses.score : buses.effects, backing ? broadcastBacking : radioNotes,
+          pitches, instrument, duration, velocity, mixer);
       },
       tone(frequency, duration, level, type) {
         if (game === session && outputRequested && settings.uiVolume && !session.ended) {

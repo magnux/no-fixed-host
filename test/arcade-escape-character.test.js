@@ -47,8 +47,9 @@ function cross(s, dir) {
   const room = s.rooms[s.room];
   if (room.hazard) passMachine(s, dir);
   if (s.room === 'tanks') {
-    const lip = room.platforms[0][1], opposite = room.platforms[1][0];
-    if (dir>0 ? s.x<lip : s.x>opposite) {
+    const pairs=room.platforms.slice(1).map(([left],i)=>[room.platforms[i][1],left]);
+    if(dir<0) pairs.reverse();
+    for(const [lip,opposite] of pairs) if (dir>0 ? s.x<lip : s.x>opposite) {
       reach(s, dir > 0 ? lip-7 : opposite+7);
       jumpTo(s, dir > 0 ? opposite+7 : lip-7);
     }
@@ -144,5 +145,40 @@ test('office lift and badge, depot shutters and orbital rotors permit a full ret
       assert.equal(s.ended,'complete');
     }
     assert.ok(orders.size>1);
+  }
+});
+
+test('optional service hatches have four playable shortcuts and change destination once the coupling is installed',()=>{
+  for(const zone of ['factory','office','depot','orbit']) {
+    const revisions=new Set(), sources=new Set();
+    for(let seed=0;seed<12;seed++) {
+      const s=startEscape(generator(61309*seed),zone);
+      const room=s.rooms.spur, hatch=room.left;
+      revisions.add(room.revision);sources.add(hatch);
+      while(s.room!==hatch) cross(s,1);
+      const enterHatch=()=>{reach(s,s.rooms[hatch].hatchX);useFixture(s);assert.equal(s.room,'spur');};
+      enterHatch();door(s,-1);assert.equal(s.room,hatch);
+      function useShortcut(destination) {
+        enterHatch();
+        if(room.hazard) passMachine(s,1);
+        if(room.liftX) {
+          reach(s,room.liftX+25);travel(s,0,()=>s.onLift && s.y<109);
+          jumpTo(s,room.liftX+89);
+        } else if(room.jetX) {
+          reach(s,room.jetX);travel(s,0,()=>s.y<64);
+          reach(s,room.jetX+75);travel(s,0,()=>s.grounded);
+        }
+        door(s,1);assert.equal(s.room,destination);
+      }
+      useShortcut('cradle');passMachine(s,1);reach(s,210);assert.ok(s.unlocked);
+      while(s.room!==hatch) cross(s,-1);
+      if(hatch==='tanks') {
+        // Cross all islands west but stop before the left door, at the service hatch.
+        const pairs=s.rooms.tanks.platforms.slice(1).map(([left],i)=>[s.rooms.tanks.platforms[i][1],left]);
+        for(const [west,east] of pairs.reverse()) {reach(s,east+7);jumpTo(s,west-7);}
+      } else if(s.rooms[hatch].hazard) passMachine(s,-1);
+      useShortcut('vault');
+    }
+    assert.equal(revisions.size,2);assert.equal(sources.size,3);
   }
 });

@@ -300,21 +300,165 @@ test('authored practice layouts replay the same Rollout delivery and expose all 
   await run.getByLabel('Practice layout').selectOption('61309');
   await page.clock.pauseAt(new Date(origin.getTime()+20000));
   await btn(run,'Start run').evaluate(el=>el.click());
-  const { startRollout } = await import('../src/arcade/prototypes/rollout.js');
+  const {startRollout,stepRollout,jumpRollout,stuntRollout,dodgeRollout}=await import('../src/arcade/prototypes/rollout.js');
   let n=61309;
   const layout=startRollout(()=>((n=(Math.imul(1664525,n)+1013904223)>>>0)/2**32));
-  const leapAt=Math.round(1000*(layout.gap-30)/126);
-  await page.clock.runFor(leapAt);
-  await page.keyboard.press('Space');await page.clock.runFor(190);await page.keyboard.press('k');
-  const dodgeAt=Math.round(1000*(layout.hazards[0].x-26)/126);
-  await page.clock.runFor(dodgeAt-leapAt-190);await page.keyboard.press('s');
-  await page.clock.runFor(Math.ceil(layout.length*1000/126)+100-dodgeAt);
+  layout.phase='run';
+  const commands=[];
+  for(let frame=1;layout.phase==='run' && frame<1800;frame++) {
+    const near=(at,r)=>at>layout.x && at-layout.x<r;
+    if(layout.gaps.some(g=>near(g.at,46)) && jumpRollout(layout)) commands.push([frame*16,'Space']);
+    if(layout.z>17 && stuntRollout(layout)) commands.push([frame*16,'k']);
+    const pad=layout.loops.some(l=>!l.armed && near(l.at,88));
+    if((pad || layout.hazards.some(h=>near(h.x,60))) && dodgeRollout(layout)) commands.push([frame*16,'s']);
+    stepRollout(layout,.016);
+  }
+  assert.equal(layout.phase,'complete');
+  let clock=0;
+  for(const [at,key] of commands) {
+    await page.clock.runFor(at-clock);await page.keyboard.press(key);clock=at;
+  }
+  await page.clock.runFor(Math.ceil(layout.time*1000)-clock+160);
   assert.equal(await run.getAttribute('data-outcome'),'complete');
   await run.locator('[data-practice-back]').evaluate(el=>el.click());
+  await page.clock.runFor(48);
+  await page.locator('[data-practice-game="rollout"]').waitFor({state:'detached'});
   await btn(tester,'Play Escape Character').evaluate(el=>el.click());
   const escape=page.getByRole('dialog',{name:'Escape Character',exact:true});
   for(const [id,name] of [['factory','Arrival Lock'],['office','Reception'],['depot','Checkpoint'],['orbit','Airlock']]) {
     await escape.getByLabel('Escape environment').selectOption(id);
     assert.match(await escape.locator('[data-hud]').textContent(),new RegExp(name));
   }
+  await escape.locator('[data-practice-back]').evaluate(el=>el.click());
+  await page.clock.runFor(48);
+  await page.locator('[data-practice-game="escape-character"]').waitFor({state:'detached'});
+  await btn(tester,'Play Toll Skimmer').evaluate(el=>el.click());
+  const skimmer=page.getByRole('dialog',{name:'Toll Skimmer',exact:true}), scenes=new Set();
+  for(const [seed,name] of [[0,'Golden Port'],[500,'Glass Mile'],[1000,'Alpine Ring'],[1500,'Copper Mesa']]) {
+    await skimmer.getByLabel('Practice layout').selectOption(String(seed));
+    assert.match(await skimmer.locator('[data-hud]').textContent(),new RegExp(name));
+    scenes.add(await skimmer.locator('canvas').evaluate(el=>el.toDataURL()));
+  }
+  assert.equal(scenes.size,4);
+});
+
+test('a tester remap pauses play, validates conflicts, survives reload and controls a campaign arcade run', async t => {
+  const page = await fresh(t);
+  const errors = [];
+  page.on('pageerror',error => errors.push(error.message));
+  await openTesterFromCampaign(page);
+  const tester = page.getByRole('dialog', {name:/minigame tester/i});
+  await btn(tester,'Play Toll Skimmer').click();
+  const practice = page.getByRole('dialog',{name:'Toll Skimmer'});
+  await btn(practice,'Launch drone').click();
+  await btn(practice,'Keyboard controls').click();
+  const sheet = page.getByRole('dialog',{name:'Keyboard controls'});
+  const right = sheet.locator('[data-bind-key="KeyD"]');
+  await right.click();
+  await page.keyboard.press('a');
+  await sheet.getByRole('status').filter({hasText:'already controls Left'}).waitFor();
+  await page.keyboard.press('Escape');
+  assert.equal(await sheet.isVisible(),true);
+  assert.equal(await right.textContent(),'D');
+  await right.click();
+  await page.keyboard.press('l');
+  assert.equal(await right.textContent(),'L');
+  await btn(sheet,'Back to game').click();
+  await btn(practice,'Right (L)').waitFor();
+  await page.reload();
+  const dock = page.locator('#arcade-dock');
+  await dock.getByRole('button',{name:/Play Toll Skimmer/}).click();
+  await btn(dock,'Right (L)').waitFor();
+  await btn(dock,'Launch drone').click();
+  const hud = dock.locator('[data-hud]');
+  const lane = async () => (await hud.textContent()).match(/Lane (\d)/)[1];
+  const initial = await lane();
+  await page.keyboard.press('d');
+  await page.waitForTimeout(160);
+  assert.equal(await lane(), initial);
+  await page.keyboard.press('l');
+  await hud.filter({hasText:'Lane ' + (Number(initial)+1) + '/4'}).waitFor();
+  assert.deepEqual(errors,[]);
+});
+
+test('First Jump honors rebound pulses and restores defaults without firing while choosing keys', async t => {
+  const page = await fresh(t);
+  await openTesterFromCampaign(page);
+  await btn(page.getByRole('dialog',{name:/minigame tester/i}),'Play First Jump').click();
+  const jump = page.getByRole('dialog',{name:'First Jump'});
+  await jump.locator('canvas').waitFor();
+  await btn(jump,'Keyboard controls').click();
+  const sheet = page.getByRole('dialog',{name:'Keyboard controls'});
+  await sheet.locator('[data-bind-key="Space"]').click();
+  await page.keyboard.press('p');
+  await btn(sheet,'Back to game').click();
+  await jump.locator('[data-shortcuts]').filter({hasText:'P pulses'}).waitFor();
+  const signal = jump.locator('[data-signal]');
+  const initial = await signal.textContent();
+  await page.keyboard.press('Space');
+  assert.equal(await signal.textContent(),initial);
+  await page.keyboard.press('p');
+  assert.notEqual(await signal.textContent(),initial);
+  await btn(jump,'Keyboard controls').click();
+  const frozen = await jump.locator('[data-clock]').textContent();
+  await page.waitForTimeout(1100);
+  assert.equal(await jump.locator('[data-clock]').textContent(),frozen);
+  await btn(sheet,'Restore defaults').click();
+  assert.equal(await sheet.locator('[data-bind-key="Space"]').textContent(),'Space');
+  await btn(sheet,'Back to game').click();
+  await jump.locator('[data-shortcuts]').filter({hasText:'Space pulses'}).waitFor();
+});
+
+test('rebound rhythm lanes keep independent chord presses and releases while focus moves', async t => {
+  const page = await fresh(t);
+  await openTesterFromCampaign(page);
+  await btn(page.getByRole('dialog',{name:/minigame tester/i}),'Play Tell Them I’m Weather').click();
+  const practice = page.getByRole('dialog',{name:'Tell Them I’m Weather'});
+  await btn(practice,'Keyboard controls').click();
+  const sheet = page.getByRole('dialog',{name:'Keyboard controls'});
+  for (const [slot,key] of [['KeyA','j'],['KeyS','k']]) {
+    await sheet.locator('[data-bind-key="' + slot + '"]').click();
+    await page.keyboard.press(key);
+  }
+  await btn(sheet,'Back to game').click();
+  await btn(practice,'Tune in').click();
+  const left = practice.getByRole('button',{name:/^J ·/});
+  const right = practice.getByRole('button',{name:/^K ·/});
+  await page.keyboard.down('j');
+  await page.keyboard.down('k');
+  assert.equal(await left.getAttribute('aria-pressed'),'true');
+  assert.equal(await right.getAttribute('aria-pressed'),'true');
+  await left.focus();
+  await page.keyboard.up('j');
+  assert.equal(await left.getAttribute('aria-pressed'),'false');
+  assert.equal(await right.getAttribute('aria-pressed'),'true');
+  await btn(practice,'Keyboard controls').click();
+  await page.keyboard.up('k');
+  await btn(sheet,'Back to game').click();
+  assert.equal(await right.getAttribute('aria-pressed'),'false');
+});
+
+test('two fingers can strike a linked weather chord on its separate touch pads', async t=>{
+  const page=await fresh(t,375);
+  const cdp=await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:4});
+  const origin=new Date('2026-01-01T12:00:00Z');
+  await page.clock.install({time:origin});
+  await openTesterFromCampaign(page);
+  await page.locator('[data-minigame="tell-them-im-weather"]').click();
+  const game=page.locator('[data-practice-game="tell-them-im-weather"]');
+  await game.locator('[data-layout]').selectOption('0');
+  await page.clock.pauseAt(new Date(origin.getTime()+20000));
+  await btn(game,'Tune in').evaluate(button=>button.click());
+  await btn(game,'F · Bolt').scrollIntoViewIfNeeded();
+  const cue=broadcastChart.find(note=>note.lanes.length===2);
+  await page.clock.runFor(Math.round(cue.time*1000)+12);
+  const touchPoints=await Promise.all(cue.lanes.map(async lane=>{
+    const bounds=await btn(game,['A · Wind','S · Rain','D · Cloud','F · Bolt'][lane]).boundingBox();
+    return {x:bounds.x+bounds.width/2,y:bounds.y+bounds.height/2,id:lane+1};
+  }));
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints});
+  await page.clock.runFor(64);
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  assert.match(await game.locator('[data-hud]').textContent(),/1\/\d+ signals/);
 });

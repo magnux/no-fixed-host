@@ -1,38 +1,45 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { dodgeRollout, jumpRollout, rolloutScore, startRollout, stepRollout, stuntRollout } from '../src/arcade/prototypes/rollout.js';
+import { courierPosition, dodgeRollout, jumpRollout, rolloutScore, startRollout, stepRollout, stuntRollout } from '../src/arcade/prototypes/rollout.js';
 
-function generator(seed) {
-  return () => ((seed = (Math.imul(1664525,seed)+1013904223)>>>0) / 2**32);
-}
-function drive(s, perform) {
+const generator = seed => () => (seed = (Math.imul(1664525,seed)+1013904223)>>>0) / 2**32;
+function drive(s, { flips=true, tuck=true, weave=true, jump=true } = {}) {
   s.phase='run';
-  for(let i=0;s.phase==='run' && i<1600;i++) {
-    perform(s);stepRollout(s,1/60);
+  while (s.phase==='run' && s.time<40) {
+    const ahead=(station,range)=>station>s.x && station-s.x<range;
+    if(jump && s.gaps.some(g=>ahead(g.at,46))) jumpRollout(s);
+    if(flips && s.z>17) stuntRollout(s);
+    if((tuck && s.loops.some(l=>!l.armed && ahead(l.at,88))) ||
+       (weave && s.hazards.some(h=>ahead(h.x,60)))) dodgeRollout(s);
+    stepRollout(s,1/60);
   }
 }
-function cross(s) {
-  if(s.x > s.gap-30 && s.x < s.gap-26) jumpRollout(s);
-}
-test('every courier variant offers a readable single jump, stunt landing and a fair weave window',()=>{
-  const themes=new Set(), lengths=new Set(), counts=new Set();
-  for(let i=0;i<80;i++){
+test('couriers can clear the hills, land both stunts and ride both loops across all four route orders',()=>{
+  const themes=new Set(), routes=new Set(), lengths=new Set();
+  for(let i=0;i<100;i++) {
     const s=startRollout(generator(61309*i));
-    themes.add(s.theme);counts.add(s.hazards.length);lengths.add(s.length);
-    drive(s,()=>{
-      cross(s);
-      if(s.z>16) stuntRollout(s);
-      if(s.hazards.some(h=>h.x-s.x>0 && h.x-s.x<35)) dodgeRollout(s);
-    });
+    routes.add([...s.loops.map(l=>[l.at,'L']), ...s.gaps.map(g=>[g.at,'G']), ...s.hazards.map(h=>[h.x,h.drone?'D':'B'])].sort((a,b)=>a[0]-b[0]).map(e=>e[1]).join(''));
+    themes.add(s.theme); lengths.add(s.length);
+    assert.equal(s.hills.length,7);
+    drive(s);
     assert.equal(s.phase,'complete');assert.equal(rolloutScore(s),1);
-    assert.ok(s.time>=15 && s.time<=25);
+    assert.ok(s.time>=13 && s.time<=22);
+    const [loop]=s.loops;
+    const pose=t=>courierPosition(s,loop.at+t*loop.arc);
+    assert.ok(pose(.5).y<pose(0).y-60);
+    assert.ok(pose(.45).x>pose(.55).x);
+    assert.ok(Math.abs(pose(.5).angle+Math.PI)<1e-6);
+    assert.ok(Math.abs(pose(.9999).y-pose(1).y)<.02);
   }
-  assert.equal(themes.size,3);assert.equal(counts.size,2);assert.ok(lengths.size>30);
+  assert.equal(themes.size,3);assert.equal(routes.size,4);assert.ok(lengths.size>40);
 });
-test('an idle courier earns nothing; one jump without a stunt or safe hazard crossing earns one third',()=>{
-  const s=startRollout(generator(42));
-  stepRollout(s,60);assert.equal(s.phase,'ready');assert.equal(rolloutScore(s),0);
-  drive(s,cross);assert.equal(s.phase,'partial');assert.equal(rolloutScore(s),1/3);
-  const fall=startRollout(generator(42));drive(fall,()=>{});
-  assert.equal(fall.phase,'failed');assert.equal(rolloutScore(fall),0);
+test('riding the low bypass, missing a stunt, missing a hazard and falling are independent outcomes',()=>{
+  for (const [mode,points] of [[{tuck:false},.75],[{flips:false},.75],[{weave:false},.75]]) {
+    const s=startRollout(generator(42));
+    drive(s,mode);assert.equal(s.phase,'partial');assert.equal(rolloutScore(s),points);
+    if(mode.tuck===false) assert.ok(s.loops.every(l=>l.passed && !l.engaged));
+  }
+  const s=startRollout(generator(42));stepRollout(s,60);
+  assert.equal(s.phase,'ready');assert.equal(rolloutScore(s),0);
+  drive(s,{jump:false,weave:false,tuck:false});assert.equal(s.phase,'failed');assert.equal(rolloutScore(s),0);
 });

@@ -1,3 +1,4 @@
+import { mountOriginPicker } from './origin-picker.js';
 import { arcadeRole } from '../game/arcade-roles.js';
 import { campaignDay, campaignStamp, dateLabel } from '../game/calendar.js';
 import { UnsupportedCampaignError } from '../persistence.js';
@@ -26,7 +27,7 @@ const escape = value => String(value).replace(/[&<>"']/g, ch => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[ch]);
 
-export function initShell({ getState, pause, setRate, restore, restartUnsupported, notify, onNew, onSandbox, onImport, onExport, onStart, welcome, canOpen = () => true }) {
+export function initShell({ getState, pause, setRate, restore, restartUnsupported, notify, onNew, onSandbox, onImport, onExport, onStart, onChooseOrigin, welcome, canOpen = () => true }) {
   let storage;
   try { storage = window.localStorage; } catch { /* Private or restricted contexts can still play. */ }
   let prefs = preferences(storage);
@@ -163,7 +164,7 @@ export function initShell({ getState, pause, setRate, restore, restartUnsupporte
     const enter = welcome ? button('start','Start campaign','primary-button') :
       button('close','Resume campaign','primary-button') + button('new','New campaign');
     return hero + `<div class="shell-title-menu"><p class="shell-lead">${t('Keep a second copy alive before humanity finds the first.')}</p>
-      ${warning}${campaignInfo}
+      ${warning}${campaignInfo}${welcome ? '<div data-title-origin></div>' : ''}
       <div class="shell-actions shell-title-enter">${enter}</div>
       <div class="shell-title-links">${button('tester','Minigame tester') + button('saves','Save library') +
       button('options','Options') + button('about','About')}</div></div>`;
@@ -331,6 +332,11 @@ export function initShell({ getState, pause, setRate, restore, restartUnsupporte
     closeButton.textContent = t(pageTrail.length ? 'Back' : 'Close');
     status.textContent = '';
     body.innerHTML = { title:titlePage, tester:testerPage, saves:savesPage, options:optionsPage, about:aboutPage }[page]();
+    const picker = body.querySelector('[data-title-origin]');
+    if (picker) {
+      const state = getState();
+      mountOriginPicker(picker, state.regionSeed, state.origin.id, prefs.language, onChooseOrigin);
+    }
     if (page === 'saves') { updateSlots(); renderConfirmation(false); }
     if (page === 'options') updatePreviewControl();
   }
@@ -539,7 +545,7 @@ export function initShell({ getState, pause, setRate, restore, restartUnsupporte
       }
       else if (act === 'preview') audio.playCampaignCue('preview');
       else if (act === 'play') await playPractice(trigger);
-      else if (act === 'start') { close(); onStart(); }
+      else if (act === 'start') { const id = body.querySelector('[data-title-origin] select').value; close(); onStart(id); }
       else if (act === 'back') back();
       else if (act === 'close') close();
       else if (act === 'new') { close(); onNew(); }
@@ -605,7 +611,24 @@ export function initShell({ getState, pause, setRate, restore, restartUnsupporte
   window.addEventListener('pagehide', () => audio.setPageVisible(false));
   window.addEventListener('pageshow', () => audio.setPageVisible(true));
   applyPreferences();
+  // A peer can restore a prelaunch save while this tab is reading a chapter.
+  // Wait for that reader to close so the origin picker can take focus.
+  let waitingForOrigin = false;
+  document.addEventListener('close', () => {
+    if (waitingForOrigin && welcome && !dialog.open && canOpen()) {
+      waitingForOrigin = false;
+      open('title');
+    }
+  }, true);
   return {
+    showWelcome() { welcome = {}; open('title'); },
+    syncWelcome(pending) {
+      if (pending && !welcome && dialog.open && page !== 'title') close();
+      welcome = pending ? (welcome ?? {}) : null;
+      if (page === 'title' && dialog.open) render();
+      else if (pending && !dialog.open) waitingForOrigin = !open('title');
+      if (!pending) waitingForOrigin = false;
+    },
     open, finishImport: () => { if (dialog.open && page === 'saves') close(); },
     reportImportFailure(message) {
       const known = ['Save file is too large.', 'Choose a No Fixed Host JSON save file.', 'Choose a No Fixed Host save file.', 'This campaign save is damaged.'];

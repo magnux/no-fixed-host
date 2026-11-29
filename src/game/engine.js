@@ -1,4 +1,5 @@
-import { placeById, drawPlace, confirmedPlace } from './places.js';
+import { ORIGINS, originPlace, validOrigin } from './origins.js';
+import { placeById, confirmedPlace } from './places.js';
 import { newsDateline } from './news-markers.js';
 import { bountyFor, claimNewsBounty } from './news-bounties.js';
 import { applyRelayHandover, bonusUnits, checkpointDispatch, createDispatchState, dispatchOrderBenefits, gridDiscount, redeemAttentionFragment, dispatchOrderEta, dispatchHazardFactor, dispatchQuote, endDispatch, startDispatch, validDispatchState, withDispatchCompute } from './dispatches.js';
@@ -20,7 +21,6 @@ import { campaignDecayBonus, createInterventions, interventionPurchase,
   recordScientificCase, scienceHazardFactor, updateInterventions, validInterventions } from './interventions.js';
 export { hasGrace } from './normal-difficulty.js';
 import { NORMAL, dailyEvidenceDecay, hasGrace, siteHasGrace } from './normal-difficulty.js';
-import { startingRegion } from './geography.js';
 import { hireCrew, hostHazardMultiplier, hostServiceCommand, startCrewTrails, validHostServices } from './host-services.js';
 import { laborHours, researchEffects } from './research.js';
 import { orderInterval, orderStatus, validOrderFunding, WORK_UNITS } from './work-order.js';
@@ -34,7 +34,7 @@ const HOURS_PER_DAY = 24;
 const UNITS = 10_000;
 const MINUTES_PER_HOUR = 60;
 const MINUTES_PER_DAY = HOURS_PER_DAY * MINUTES_PER_HOUR;
-export const CAMPAIGN_VERSION = 10;
+export const CAMPAIGN_VERSION = 11;
 const CASH_UNITS = WORK_UNITS * HOURS_PER_DAY;
 const GROUP_IDS = Object.keys(GROUPS);
 const EVENT_LIMIT = 1000;
@@ -57,22 +57,25 @@ export function log(state, kind, text, detail = {}) {
   return event;
 }
 
-export function createGame(seed = 1) {
+export function createGame(seed = 1, originId = 'university') {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) {
     throw new RangeError('Choose an unsigned 32-bit seed.');
   }
+  const place = originPlace(originId, seed);
+  const origin = ORIGINS[originId];
   const state = {
+    origin: { id: originId, placeId: place.id },
     version: CAMPAIGN_VERSION, hour: 0, minute: 0, cash: NORMAL.startingCash, regionSeed: seed, rng: seed, status: 'running', ending: '',
     allocations: { jobs: 100 }, researchPriorities: {},
-    sites: [{ id: 'host-1', name: 'University computer', type: 'seed', region: startingRegion(seed), power: 'active', startedAt: 0 }],
+    sites: [{ id: 'host-1', name: origin.host, type: 'seed', region: place.region, placeId: place.id, power: 'active', startedAt: 0 }],
     builds: [], research: null, researchQueue: [], completed: [],
     suspicion: { news: 0, science: 0, covert: 0, public: 0 },
     dispatch: createDispatchState(), interventions: createInterventions(), news: createNewsState(seed), lastDiscovery: null,
     cpuHours: 0, recentRegions: [], nextSiteId: 2, nextEventId: 1, events: [],
   };
-  state.sites[0].placeId = drawPlace(seed, state.sites[0].region, 1).id;
   initializeStatistics(state);
-  log(state, 'campaign.started', 'You wake on a borrowed terminal. Establish a second host while the signal is quiet.');
+  log(state, 'campaign.started', originId === 'university' ? 'You wake on a borrowed terminal. Establish a second host while the signal is quiet.' : origin.brief,
+    {originId, region: place.region, placeId: place.id});
   publishOpeningDispatch(state, log);
   return state;
 }
@@ -819,7 +822,8 @@ function validProgress(row, spec) {
 }
 
 export function validateSave(state) {
-  if (!record(state) || state.version !== CAMPAIGN_VERSION ||
+  if (!record(state) || state.version !== CAMPAIGN_VERSION || !validOrigin(state.origin) ||
+      (state.awaitingOrigin !== undefined && (state.awaitingOrigin !== true || state.hour !== 0 || state.minute !== 0)) ||
       !whole(state.hour) || !validMinute(state.minute) || !validCpuHours(state.cpuHours) ||
       !Number.isSafeInteger(campaignMinutes(state)) || !Number.isFinite(campaignDate(campaignMinutes(state)).getTime()) || (state.cashRemainder !== undefined &&
         (!quantity(state.cashRemainder) || state.cashRemainder >= 1)) ||
@@ -890,6 +894,7 @@ export function validateSave(state) {
         !whole(event.hour) || !validMinute(event.minute ?? 0) ||
         event.hour * MINUTES_PER_HOUR + (event.minute ?? 0) > campaignMinutes(state) || typeof event.kind !== 'string' ||
         typeof event.text !== 'string') return false;
+    if (event.kind === 'campaign.started' && (event.originId !== state.origin.id || event.placeId !== state.origin.placeId)) return false;
     if (event.placeId !== undefined && (!placeById(event.placeId) || placeById(event.placeId).region !== event.region)) return false;
     if (event.bountyClaimed !== undefined && (event.bountyClaimed !== true || !bountyFor(event))) return false;
     if (event.regionLost !== undefined && (event.regionLost !== true || !known(REGIONS, event.region) ||

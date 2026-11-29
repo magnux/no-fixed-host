@@ -1,38 +1,63 @@
-const width = 520,
-  height = 260,
-  deadline = 90;
-const tolerance = 8,
-  captureSpeed = 5,
-  settleTime = 1.35;
-const names = ['A', 'B', 'C'];
-const tones = ['#ffe4a8', '#b9a9ff', '#8ee6e2'];
-const slots = [
-  { x: 133, y: 108 },
-  { x: 259, y: 166 },
-  { x: 386, y: 91 },
-];
-const entry = { x: 26, y: 170 },
-  exit = { x: 492, y: 137 };
+import { formations, formationView } from './laser-formations.js';
+
+const width = 520, height = 260;
+const tolerance = 8, captureSpeed = 5, settleTime = 1.1;
+const tones = ['#ffe4a8','#b9a9ff','#8ee6e2','#ffaeae','#a8dca3','#96c6ff','#f7afe1','#d4dfa7'];
+const entry = {x:22,y:140}, exit = {x:498,y:117};
 const cap = (n) => Math.max(-24, Math.min(24, n));
 
-export function startConstellation(random = Math.random) {
-  const birds = slots.map((target, i) => {
+export function startConstellation(random = Math.random, layout) {
+  const formation = formations[layout ?? Math.floor(random() * formations.length)];
+  const vertices = formationView(formation, random);
+  const indices = vertices.map((_, i) => i);
+  const spatialOrder = [...indices].sort((a, b) => vertices[a].x - vertices[b].x);
+  const start = spatialOrder[0], end = spatialOrder.at(-1);
+  const order = indices.map(vertex => ({ vertex, draw: random() }))
+    .sort((a, b) => a.draw - b.draw).slice(0, formation.adjustable);
+  const birds = order.map(({ vertex }, i) => {
+    const target = vertices[vertex];
     const angle = random() * Math.PI * 2 + i;
-    const separation = 21 + 10 * random();
+    const separation = 22 + random() * 9;
     return {
-      x: target.x + separation * Math.cos(angle),
-      y: target.y + separation * Math.sin(angle),
-      vx: 2.6 * (random() - 0.5),
-      vy: 2.6 * (random() - 0.5),
-      target,
-      locked: false,
-      hold: 0,
-      jetX: 0,
-      jetY: 0,
-      plume: 0,
+      x: Math.min(width - 24, Math.max(24, target.x + separation * Math.cos(angle))),
+      y: Math.min(height - 27, Math.max(24, target.y + separation * Math.sin(angle))),
+      vx: 2.1 * (random() - .5), vy: 2.1 * (random() - .5),
+      target, vertex, locked: false, hold: 0, jetX: 0, jetY: 0, plume: 0,
     };
   });
-  return { birds, selected: 0, elapsed: 0, locks: 0, impulses: 0, outcome: null };
+  const state = {
+    formation, vertices, start, end, birds,
+    fixed: new Set(indices.filter(i => !birds.some(bird => bird.vertex === i))),
+    selected: 0, elapsed: 0, locks: 0, impulses: 0, outcome: null,
+    deadline: 24 + birds.length * 14,
+  };
+  updateLinks(state);
+  state.startingLinks = state.liveLinks;
+  return state;
+}
+
+function updateLinks(state) {
+  const ready = new Set([...state.fixed, ...state.birds.filter(bird => bird.locked).map(bird => bird.vertex)]);
+  const online = new Set(ready.has(state.start) ? [state.start] : []);
+  const pending = [...online];
+  while (pending.length) {
+    const vertex = pending.pop();
+    for (const [a, b] of state.formation.edges) {
+      const other = a === vertex ? b : b === vertex ? a : -1;
+      if (ready.has(other) && !online.has(other)) {
+        online.add(other);
+        pending.push(other);
+      }
+    }
+  }
+  state.online = online;
+  state.liveLinks = state.formation.edges.filter(([a, b]) => online.has(a) && online.has(b)).length;
+}
+
+export function constellationScore(state) {
+  const addedLinks = state.liveLinks - state.startingLinks;
+  const possibleLinks = state.formation.edges.length - state.startingLinks;
+  return .7 * (state.locks / state.birds.length) + .3 * (addedLinks / possibleLinks);
 }
 
 export function selectBird(state, index) {
@@ -69,9 +94,9 @@ function coast(state, dt) {
       bird.vx *= -0.65;
       bird.x = Math.max(22, Math.min(width - 22, bird.x));
     }
-    if (bird.y < 25 || bird.y > height - 38) {
+    if (bird.y < 25 || bird.y > height - 24) {
       bird.vy *= -0.65;
-      bird.y = Math.max(25, Math.min(height - 38, bird.y));
+      bird.y = Math.max(25, Math.min(height - 24, bird.y));
     }
     bird.plume = Math.max(0, bird.plume - dt);
     if (distance(bird) <= tolerance && Math.hypot(bird.vx, bird.vy) <= captureSpeed) bird.hold += dt;
@@ -79,15 +104,16 @@ function coast(state, dt) {
     if (bird.hold >= settleTime) {
       Object.assign(bird, { x: bird.target.x, y: bird.target.y, vx: 0, vy: 0, locked: true });
       state.locks++;
+      updateLinks(state);
     }
   }
   state.elapsed += dt;
-  if (state.locks === 3) state.outcome = 'complete';
-  else if (state.elapsed >= deadline - 1e-7) state.outcome = state.locks ? 'partial' : 'failed';
+  if (state.locks === state.birds.length) state.outcome = 'complete';
+  else if (state.elapsed >= state.deadline - 1e-7) state.outcome = state.locks ? 'partial' : 'failed';
 }
 
 export function stepConstellation(state, seconds) {
-  let left = Math.max(0, Math.min(seconds, deadline - state.elapsed));
+  let left = Math.max(0, Math.min(seconds, state.deadline - state.elapsed));
   while (left > 1e-8 && !state.outcome) {
     const dt = Math.min(left, 1 / 30);
     coast(state, dt);
@@ -202,29 +228,36 @@ export function drawConstellation(ctx, state) {
     ctx.fillStyle = '#789f9d';
     ctx.fillRect(x, y, 2.3, 1.1);
   }
-  const route = [entry, ...slots, exit];
-  ctx.setLineDash([3, 6]);
-  for (let i = 1; i < route.length; i++) segment(ctx, route[i - 1], route[i], '#627585');
-  ctx.setLineDash([]);
-  route.forEach((p, index) => {
-    if (index === 0) return;
-    const lastOK = index === 1 || state.birds[index - 2].locked;
-    const nextOK = index === 4 || state.birds[index - 1].locked;
-    if (lastOK && nextOK) {
-      segment(ctx, route[index - 1], p, '#86dcc6', 2);
-      const weight = (t * 0.75 + index * 0.36) % 1;
-      const other = route[index - 1];
-      ctx.fillStyle = '#e0fff3';
-      ctx.beginPath();
-      ctx.arc(other.x + (p.x - other.x) * weight, other.y + (p.y - other.y) * weight, 2, 0, Math.PI * 2);
-      ctx.fill();
+  const selected = state.birds[state.selected].vertex;
+  const links = [[entry,state.vertices[state.start],state.online.has(state.start)],
+    [state.vertices[state.end],exit,state.online.has(state.end)]];
+  for (const [a,b] of state.formation.edges) {
+    const p=state.vertices[a], q=state.vertices[b], live=state.online.has(a)&&state.online.has(b);
+    links.push([p,q,live,a===selected || b===selected]);
+  }
+  for(const [p,q,live,near] of links) {
+    ctx.setLineDash(live?[]:[3,5]);
+    const deep = (p.depth??0)+(q.depth??0)<0;
+    segment(ctx,p,q,live?'#8bf5d2':near?'#e4cc94':deep?'#455971':'#7291a8',live?1.8:near?1.5:1);
+    if(live) {
+      const pulse=(t*.6+.043*p.x)%1;
+      ctx.fillStyle='#d9fff4';ctx.fillRect(p.x+(q.x-p.x)*pulse-1,p.y+(q.y-p.y)*pulse-1,3,3);
     }
-  });
-  terminal(ctx, entry, false);
-  terminal(ctx, exit, true);
-  for (let i = 0; i < 3; i++) {
-    const b = state.birds[i],
-      p = b.target;
+  }
+  ctx.setLineDash([]);
+  terminal(ctx,entry,false);terminal(ctx,exit,true);
+  for(const vertex of state.fixed) {
+    const p=state.vertices[vertex];
+    ring(ctx,p.x,p.y,5,state.online.has(vertex)?'#85eed2':'#9baabb',1.5);
+    ctx.fillStyle='#b8c6d7';ctx.fillRect(p.x-2,p.y-2,4,4);
+  }
+  ctx.textAlign='left';
+  ctx.font='bold 12px monospace';ctx.fillStyle='#c6dcee';
+  ctx.fillText(state.formation.name.toUpperCase(),12,17);
+  ctx.font='10px monospace';ctx.fillStyle='#93b6ba';
+  ctx.fillText('UPLINK',7,entry.y+20);ctx.fillText('RX',exit.x-6,exit.y+20);
+  for (const [i,b] of state.birds.entries()) {
+    const p = b.target;
     if (!b.locked) {
       ctx.setLineDash([3, 3]);
       segment(ctx, b, p, tones[i] + '99');
@@ -247,13 +280,14 @@ export function drawConstellation(ctx, state) {
     satellite(ctx, b, i, state.selected === i, t);
     ctx.fillStyle = b.locked ? '#a8e8c8' : tones[i];
     ctx.font = 'bold 13px monospace';
-    ctx.fillText(names[i], b.x - 4, b.y - 22);
+    ctx.fillText(String(i+1), b.x-4,b.y-16);
+    if(!b.locked) {ctx.font='10px monospace';ctx.fillText(String(i+1),p.x+10,p.y+3);}
   }
 }
 
 export default function mount(api) {
-  const state = startConstellation(api.random);
-  api.scoreFrom(() => state.locks / 3);
+  const state = startConstellation(api.random, api.seed % formations.length);
+  api.scoreFrom(() => constellationScore(state));
   const { canvas, ctx } = api.canvas(width, height);
   const es = (api.language ?? document.documentElement.dataset.menuLanguage) === 'es';
   const say = (en, spanish) => (es ? spanish : en);
@@ -261,8 +295,8 @@ export default function mount(api) {
   canvas.setAttribute(
     'aria-label',
     say(
-      'Three drifting satellites with matching laser alignment rings',
-      'Tres satélites a la deriva con sus anillos de alineación láser',
+      state.formation.name + ' laser formation with numbered spacecraft and an uplink on the left',
+      state.formation.spanish + ' con satélites numerados y enlace de entrada a la izquierda',
     ),
   );
   const burn = (dx, dy) => {
@@ -277,7 +311,13 @@ export default function mount(api) {
     api.sfx?.('select');
     draw();
   };
-  api.action(say('Switch (Q)', 'Cambiar (Q)'), () => select((state.selected + 1) % 3));
+  function nextCraft() {
+    for(let step=1;step<=state.birds.length;step++){
+      const i=(state.selected+step)%state.birds.length;
+      if(!state.birds[i].locked){ select(i);return; }
+    }
+  }
+  api.action(say('Switch','Cambiar')+' ({KeyQ})', nextCraft);
   const thrusters = [
     ['↑ W', say('Up impulse (W)', 'Impulso arriba (W)'), 0, -1],
     ['← A', say('Left impulse (A)', 'Impulso a la izquierda (A)'), -1, 0],
@@ -285,7 +325,10 @@ export default function mount(api) {
     ['→ D', say('Right impulse (D)', 'Impulso a la derecha (D)'), 1, 0],
   ];
   for (const [label, description, dx, dy] of thrusters) {
-    api.action(label, () => burn(dx, dy)).setAttribute('aria-label', description);
+    const literal=label.at(-1), slot='Key'+literal;
+    const action=api.action(label.slice(0,-1)+'{'+slot+'}', () => burn(dx, dy));
+    const annotate=()=>action.setAttribute('aria-label',description.replace('('+literal+')','('+(api.keyLabel?.(slot) ?? literal)+')'));
+    annotate();api.onBindingsChange?.(annotate);
   }
   canvas.addEventListener('pointerdown', (e) => {
     const rect = canvas.getBoundingClientRect();
@@ -317,30 +360,30 @@ export default function mount(api) {
       d: [1, 0],
       arrowright: [1, 0],
     }[key];
-    if (delta || ['q', '1', '2', '3'].includes(key)) {
+    if (delta || key==='q' || /^[1-8]$/.test(key)) {
       e.preventDefault();
       if (e.repeat) return;
       if (delta) burn(...delta);
-      else select(key === 'q' ? (state.selected + 1) % 3 : Number(key) - 1);
+      else if(key==='q') nextCraft();
+      else select(Number(key)-1);
     }
   });
   function draw() {
     if (ctx) drawConstellation(ctx, state);
     const bird = state.birds[state.selected];
     const drift = Math.hypot(bird.vx, bird.vy).toFixed(1);
-    api.setHud(
-      say(
-        `${Math.ceil(deadline - state.elapsed)}s · Linked ${state.locks}/3 · ${names[state.selected]}: offset ${Math.round(distance(bird))}, drift ${drift}`,
-        `${Math.ceil(deadline - state.elapsed)}s · Enlaces ${state.locks}/3 · ${names[state.selected]}: desvío ${Math.round(distance(bird))}, deriva ${drift}`,
-      ),
-    );
+    const offsetX=Math.round(bird.target.x-bird.x), offsetY=Math.round(bird.target.y-bird.y);
+    const relay = String(state.selected + 1);
+    const status = bird.locked ? (state.online.has(bird.vertex) ? say('Optical lock','En línea') : say('Waiting for uplink','Espera conexión'))
+      : (Math.hypot(bird.vx,bird.vy)>captureSpeed ? say('Brake','Frena') : say('Drift','Deriva'));
+    api.setHud(say(state.formation.name,state.formation.spanish)+' · '+Math.ceil(state.deadline-state.elapsed)+'s · '+
+      say('Aligned ','Alineados ')+state.locks+'/'+state.birds.length+' · '+say('Links ','Enlaces ')+state.liveLinks+'/'+state.formation.edges.length+
+      ' · #'+relay+' '+(offsetX<0?'←':'→')+Math.abs(offsetX)+' '+(offsetY<0?'↑':'↓')+Math.abs(offsetY)+' · '+status+' '+(bird.locked?'':drift));
   }
-  api.setStatus(
-    say(
-      'Tap WASD for small impulses. Coast into each matching ring; tap the opposite key to brake below 5. Switch craft with Q, 1–3 or a tap.',
-      'Pulsa WASD para dar pequeños impulsos. Entra en el anillo del mismo color y frena por debajo de 5 con la tecla opuesta. Cambia con Q, 1–3 o un toque.',
-    ),
-  );
+  const moveKeys='{KeyW}/{KeyA}/{KeyS}/{KeyD}';
+  api.setStatus(say(state.formation.description,state.formation.noteEs)+' '+say(
+    'Start at the left uplink. Tap '+moveKeys+' to thrust or brake. Settle below 5 in a matching ring. Tap a craft or use {KeyQ} to switch.',
+    'Empieza en el enlace izquierdo. Pulsa '+moveKeys+' para empujar o frenar. Entra en el anillo a menos de 5. Toca un satélite o pulsa {KeyQ} para cambiar.'));
   draw();
   api.frame((dt) => {
     if (!started) return;
@@ -357,8 +400,8 @@ export default function mount(api) {
               'Ambos terminales confirman el enlace óptico completo.',
             )
           : say(
-              `Window closed with ${state.locks} of 3 relays aligned.`,
-              `Ventana cerrada con ${state.locks} de 3 repetidores alineados.`,
+              `Window closed with ${state.locks} of ${state.birds.length} relays aligned.`,
+              `Ventana cerrada con ${state.locks} de ${state.birds.length} repetidores alineados.`,
             ),
       );
   });

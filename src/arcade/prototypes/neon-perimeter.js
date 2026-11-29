@@ -353,7 +353,7 @@ export default function mount(api) {
   const launch = api.action('Send wave', launchWave, {primary:true});
   const surge = api.action('Overdrive', boost);
   const pace = api.action('Speed ×1', () => { speed = speed===1 ? 2 : 1; update(); });
-  const brief = 'Tap a socket or select 1–9. Pulse hits one unit, Delay slows a group, and Arc chains three nearby units.';
+  const brief = 'Tap a socket or use its assigned key. Pulse hits one unit, Delay slows a group, and Arc chains three nearby units.';
   function waveName() { return formations[state.wave].name; }
   function advice() {
     if (movingFrom!==null) return 'Moving '+towerTypes[state.towers[movingFrom].type].name+'. Choose an empty socket to confirm or cancel the move.';

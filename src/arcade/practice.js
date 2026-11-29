@@ -1,4 +1,6 @@
 import './practice.css';
+import { keyboardForGame } from './keyboard.js';
+import { mountKeyboardEditor } from './keyboard-editor.js';
 import { createArcadeRound } from './round.js';
 import { menuLanguage, translate } from '../ui/localization.js';
 
@@ -8,8 +10,20 @@ let currentSession;
 const practiceSeeds = {
   hide: [[1982, 'Close call at C3', 'Encuentro en C3']],
   soundings: [[0, 'Western wrecks', 'Pecios occidentales'], [1000, 'Central shelf', 'Plataforma central'], [1500, 'Eastern trench', 'Fosa oriental']],
-  rollout: [[61309, 'Clean run · one drone', 'Ruta limpia · un dron'], [777777, 'Recovery · long jump', 'Recuperación · salto largo']],
-  'tell-them-im-weather': [[0, 'Concert · original chart', 'Concierto · partitura original']],
+  rollout: [[61309, 'Polar delivery', 'Entrega polar'], [777777, 'Rain exchange', 'Cruce bajo la lluvia']],
+  'toll-skimmer': [[0, 'Golden Port · Sunset', 'Puerto Dorado · Atardecer'], [500, 'Glass Mile · Monsoon', 'Milla de Cristal · Monzón'], [1000, 'Alpine Ring · Snow', 'Anillo Alpino · Nevada'], [1500, 'Copper Mesa · Dust', 'Meseta Cobre · Polvo']],
+  'tell-them-im-weather': [
+    [0, 'Rooftop Rock · Guitar', 'Rock en la azotea · Guitarra'],
+    [1, 'Midnight Shuffle · 12-bar blues', 'Shuffle de medianoche · Blues de doce compases'],
+    [2, 'Observatory Waltz · Piano & strings', 'Vals del observatorio · Piano y cuerdas'],
+    [3, 'After Hours Relay · Jazz swing', 'Relevo nocturno · Swing de jazz'],
+    [4, 'Neon Doppler · Synth-pop', 'Doppler de neón · Pop de sintetizadores'],
+  ],
+  'laser-constellation': [
+    [0, 'Tetrahedron', 'Tetraedro'], [1, 'Pentagram', 'Pentagrama'], [2, 'Cube', 'Cubo'],
+    [3, 'Octahedron', 'Octaedro'], [4, 'Heptagram', 'Heptagrama'], [5, 'Icosahedron', 'Icosaedro'],
+    [6, 'Dodecahedron', 'Dodecaedro'],
+  ],
 };
 
 export async function openPractice(game, mount, { closeLabel = 'Back to tester', radio, sfx, resetAudioRound, setMusicMode } = {}) {
@@ -34,6 +48,7 @@ export async function openPractice(game, mount, { closeLabel = 'Back to tester',
       <p class="practice-hud" data-hud></p>
       <div class="practice-stage" data-stage></div>
       <div class="practice-controls" data-controls></div>
+      <div data-keymap></div>
       <div class="practice-footer">
         <div class="practice-status" role="status" aria-atomic="true">
           <strong data-result></strong><span data-status></span>
@@ -60,11 +75,12 @@ export async function openPractice(game, mount, { closeLabel = 'Back to tester',
   back.textContent = t(closeLabel);
   retry.textContent = language.startsWith('es') ? 'Reintentar' : t('Retry');
   let outcome = 'abandoned';
-  let dispose;
+  const keyboard = keyboardForGame(game.id);
+  let round;
   let mountError;
 
   function start() {
-    dispose?.();
+    round?.dispose();
     // A prototype can bind events directly to its stage or controls.
     // Replace both roots so a replay gets a completely new set of listeners.
     const stage = document.createElement('div');
@@ -86,13 +102,14 @@ export async function openPractice(game, mount, { closeLabel = 'Back to tester',
       mountError = error;
       dialog.close();
     }
-    const round = createArcadeRound({
+    round = createArcadeRound({
+      gameId:game.id, keyboard,
       practice: true,
       seed: layout.value === 'new' ? undefined : layout.value === 'repeat' ? currentSeed : Number(layout.value),
       stage, controls, hud, status, keyRoot: document, audio: { sfx, radio, setMusicMode },
       language,
       acceptsKeys(event) {
-        if (!dialog.open || event.target === back || event.target === retry) return false;
+        if (!dialog.open || event.target === back || event.target === retry || event.target.closest?.('[data-keymap]')) return false;
         if (dialog.contains(event.target)) return true;
         // A control which disables itself can return keyboard focus to body.
         if (event.target !== document.body || [...document.querySelectorAll('dialog:modal')].at(-1) !== dialog) return false;
@@ -109,7 +126,6 @@ export async function openPractice(game, mount, { closeLabel = 'Back to tester',
       onError: reportError,
     });
     currentSeed = round.api.seed;
-    dispose = round.dispose;
     try {
       mount(round.api);
       if (dialog.dataset.outcome === 'active') {
@@ -125,12 +141,16 @@ export async function openPractice(game, mount, { closeLabel = 'Back to tester',
   function restart() { resetAudioRound?.(); start(); }
   retry.addEventListener('click', restart);
   layout.addEventListener('change', () => { if (layout.value !== 'repeat') restart(); });
+  const disposeEditor = mountKeyboardEditor(el('[data-keymap]'), keyboard, {
+    language, onPause: value => round?.setPaused(value), onChange: () => round?.refreshBindings(),
+    focusGame: () => (dialog.dataset.outcome === 'active' ? el('[data-stage]') : retry).focus({preventScroll:true}),
+  });
   document.body.append(dialog);
   try {
     dialog.showModal();
     currentSession = new Promise((resolve, reject) => {
       dialog.addEventListener('close', () => {
-        dispose?.();
+        round?.dispose();
         if (mountError) reject(mountError);
         else resolve(outcome);
       }, { once: true });
@@ -138,6 +158,7 @@ export async function openPractice(game, mount, { closeLabel = 'Back to tester',
     start();
     return await currentSession;
   } finally {
+    disposeEditor();
     dialog.remove();
     currentSession = undefined;
     if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });

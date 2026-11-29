@@ -1,11 +1,14 @@
 import { ARCADE_ROLES } from './arcade-roles.js';
 import { REGIONS, TECHS, SITE_TYPES } from './content.js';
 import { geographyRoll, regionalSpec } from './geography.js';
+import { drawPlace, placeById } from './places.js';
+import { siteHardware } from './equipment.js';
 import { researchProjects } from './research-tasks.js';
 
 const DAY = 1440;
 const now = s => s.hour * 60 + s.minute;
 const ground = r => ['urban','polar'].includes(REGIONS[r].terrain);
+const cities = Object.keys(REGIONS).filter(region => REGIONS[region].terrain === 'urban');
 const active = site => site.power === 'active';
 const store = (site, order) => ({ region: site.region, siteId: site.id, orderId: order?.attentionKey ?? order?.id ?? null });
 const fieldOrder = build => ({ region: build.region, siteId: build.id, orderId: build.id });
@@ -46,16 +49,37 @@ export function attentionTargetAlive(state, offer) {
   return true;
 }
 
+function offerLocation(state, target, seed) {
+  const host = [...state.sites, ...state.builds].find(site => site.id === target.siteId);
+  let place = placeById(host?.placeId);
+  if (place && place.region === host.region) return place;
+  let region = host?.region || target.region;
+  // Locate a research review on a host capable of running the topic. Public
+  // broadcasts and independent press opportunities can originate in any city.
+  if (!region && target.techId) {
+    const tech = TECHS[target.techId];
+    const labs = state.sites.filter(site => active(site) && REGIONS[site.region].safety >= tech.safety &&
+      (!tech.regions || tech.regions.includes(site.region)) && siteHardware(state,site).cpu > 0);
+    const lab = labs.length ? labs[seed % labs.length] : null;
+    place = placeById(lab?.placeId);
+    if (place && place.region === lab.region) return place;
+    region = lab?.region;
+  }
+  return drawPlace(seed, region || cities[seed % cities.length], 'arcade');
+}
+
 // Campaign business and news have their own random sequences. A deterministic draw here
 // cannot change their next roll, even if the player never opens this dock.
-export function issueAttention(state, ids, event = null) {
+export function issueAttention(state, ids, event = null, thin = false) {
   const d = state.dispatch;
   if (!d || state.status !== 'running') return;
   const minute = now(state);
   d.offers = d.offers.filter(o => o.expiresAt > minute);
+  d.passed = d.passed.filter(o => o.expiresAt > minute);
+  const reserved = thin ? [...d.offers, ...d.passed] : d.offers;
   const candidates = [];
   for (const gameId of ids) {
-    if (d.offers.some(o => o.gameId === gameId && !o.used && attentionTargetAlive(state, o)) ||
+    if (reserved.some(o => o.gameId === gameId && !o.used && attentionTargetAlive(state, o)) ||
         d.cooldowns[gameId] > minute) continue;
     let targets = options(state, gameId);
     if (event?.siteId) targets = targets.filter(t => t.siteId === event.siteId);
@@ -66,10 +90,19 @@ export function issueAttention(state, ids, event = null) {
   candidates.sort((a,b) => a.previous - b.previous || a.seed - b.seed);
   const c = candidates[0];
   if (!c) return;
-  const offer = { eventId:d.nextId++, gameId:c.gameId, seed:c.seed, issuedAt:minute, expiresAt:minute + 3 * DAY, ...c.target };
+  const eventId = d.nextId++;
+  const place = offerLocation(state, c.target, c.seed);
+  const offer = { eventId, gameId:c.gameId, seed:c.seed, issuedAt:minute, expiresAt:minute + 3 * DAY,
+    ...c.target, region:place.region, placeId:place.id };
+  // Keep one eligible offer per pair, including offers triggered by building.
+  // The unissued slot stays in rotation so a missed offer does not immediately
+  // replace itself on the next trigger. The first campaign offer is guaranteed.
+  const pair = Math.floor((eventId - 2) / 2);
+  const passes = thin && (eventId % 2 !== geographyRoll(state.regionSeed, 'arcade-pair/' + pair) % 2);
   d.lastOffered[c.gameId] = minute;
-  d.offers.push(offer);
-  if (d.offers.length > 7) d.offers.shift();
+  (passes ? d.passed : d.offers).push(offer);
+  d.offers = d.offers.filter(o => eventId - o.eventId < 7);
+  d.passed = d.passed.filter(o => eventId - o.eventId < 7);
 }
 
 export function attentionEvent(state, event) {
@@ -78,7 +111,7 @@ export function attentionEvent(state, event) {
     'site.commissioned': ['soundings','orbital-insertion','clear-passage','laser-constellation'],
     'equipment.ordered': ['night-shift','rollout','soundings','orbital-insertion','clear-passage','laser-constellation'],
   }[event.kind];
-  if (candidates) issueAttention(state, candidates, event);
+  if (candidates) issueAttention(state, candidates, event, event.kind !== 'campaign.started');
 }
 
 const rotations = Object.keys(ARCADE_ROLES).filter(id => id !== 'hot-swap');
@@ -87,5 +120,5 @@ export function updateAttention(state) {
   for (const gameId in state.dispatch.effects) {
     if (state.dispatch.effects[gameId].endsAt <= minute) delete state.dispatch.effects[gameId];
   }
-  if (minute % 360 === 0) issueAttention(state, rotations);
+  if (minute % 360 === 0) issueAttention(state, rotations, null, true);
 }

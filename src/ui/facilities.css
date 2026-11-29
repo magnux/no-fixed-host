@@ -191,6 +191,9 @@
 .facility-comparison [aria-sort="ascending"] button::after { content: ' ↑'; }
 .facility-comparison [aria-sort="descending"] button::after { content: ' ↓'; }
 .facility-place { display: flex; align-items: center; gap: .65rem; }
+.facility-comparison tbody tr { cursor: pointer; }
+.facility-comparison tbody tr:hover { background: #1b2b30; }
+.facility-comparison tbody .chosen-region { background: #20342e; box-shadow: inset .16rem 0 #74b69e; }
 .facility-comparison button[aria-pressed="true"] { color: var(--mint); text-decoration: underline; }
 .facility-comparison table { width: 100%; border-collapse: collapse; margin: .45rem 0; font: .75rem var(--mono); }
 .facility-comparison th, .facility-comparison td { padding: .2rem; text-align: right; }

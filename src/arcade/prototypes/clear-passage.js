@@ -148,7 +148,7 @@ export function stepConvoy(game, dt) {
     const next = game.plan[game.wave++];
     game.rocks.push({ ...next });
     if (next.giant)
-      game.message = 'Monolith on scope, ' + laneName(next.lane) + ' corridor. Signal a clear lane with Q/E.';
+      game.message = 'Monolith on scope, ' + laneName(next.lane) + ' corridor. Signal a clear lane with {KeyQ}/{KeyE}.';
   }
   const tug = game.tug;
   const oldY = tug.y;
@@ -502,7 +502,7 @@ export default function mount(api) {
     fire.focus();
     canvas.style.cursor = 'crosshair';
     api.setStatus(
-      'Tap rocks to fire. Q/E orders the tug up/down one lane. R flies your escort in formation, or steer and thrust independently. Both ships must avoid ringed monoliths.',
+      'Tap rocks to fire. {KeyQ}/{KeyE} orders the tug up/down one lane. {KeyR} flies your escort in formation, or steer and thrust independently. Both ships must avoid ringed monoliths.',
     );
     render();
   }
@@ -513,13 +513,13 @@ export default function mount(api) {
     if (game.shots.length > shotsBefore) api.sfx?.('laser');
   }
   const start = api.action('Start escort', begin, { primary: true });
-  const left = api.action('Turn left (←)', () => control('left'));
-  const thrust = api.action('Thrust (↑)', () => control('thrust'));
-  const right = api.action('Turn right (→)', () => control('right'));
-  const fire = api.action('Fire (F)', () => control('fire'), { primary: true });
-  const tugUp = api.action('Tug ↑ (Q)', () => control('tugUp'));
-  const tugDown = api.action('Tug ↓ (E)', () => control('tugDown'));
-  const formation = api.action('Fly formation (R)', () => control('formation'));
+  const left = api.action('Turn left ({ArrowLeft})', () => control('left'));
+  const thrust = api.action('Thrust ({ArrowUp})', () => control('thrust'));
+  const right = api.action('Turn right ({ArrowRight})', () => control('right'));
+  const fire = api.action('Fire ({KeyF})', () => control('fire'), { primary: true });
+  const tugUp = api.action('Tug ↑ ({KeyQ})', () => control('tugUp'));
+  const tugDown = api.action('Tug ↓ ({KeyE})', () => control('tugDown'));
+  const formation = api.action('Fly formation ({KeyR})', () => control('formation'));
   const flightControls = [left, thrust, right, fire, tugUp, tugDown, formation];
   for (const b of flightControls) b.hidden = true;
   const keyMap = {

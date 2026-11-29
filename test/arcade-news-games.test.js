@@ -4,10 +4,12 @@ import {
   changeLane,
   climb,
   flightScore,
+  flightDistricts,
   startFlight,
   stepFlight,
 } from '../src/arcade/prototypes/toll-skimmer.js';
 import {
+  constellationScore,
   selectBird,
   startConstellation,
   stepConstellation,
@@ -37,6 +39,24 @@ test('the highway has a reachable coin in every row and stops at sixty seconds',
     assert.equal(climb(flight), false);
     assert.equal(changeLane(flight, 1), false);
   }
+});
+
+test('all four city and weather combinations have distinct traffic, steering and fully collectible routes', () => {
+  const signatures=new Set();
+  for(const [i,district] of flightDistricts.entries()) {
+    const f=startFlight(seeded(8712),i);
+    signatures.add(f.rows.slice(0,18).map(row=>row.coin).join(''));
+    assert.equal(f.rows.some(row=>row.secondMast!==undefined),['metro','mesa'].includes(district.id));
+    for(const row of f.rows) {
+      assert.notEqual(row.coin,row.secondMast);
+      while(f.target!==row.coin) changeLane(f,Math.sign(row.coin-f.target));
+      stepFlight(f,row.time-f.elapsed);
+    }
+    stepFlight(f,60);assert.equal(f.hits,0);assert.equal(f.collected,f.rows.length);
+    assert.equal(flightScore(f),1);
+  }
+  assert.equal(new Set(flightDistricts.map(d=>d.weather)).size,4);
+  assert.equal(new Set(flightDistricts.map(d=>d.speed)).size,4);assert.equal(signatures.size,4);
 });
 
 test('the first earned token counts and an unattended flight earns none', () => {
@@ -79,7 +99,7 @@ test('climbing a mast protects the haul, misses low coins, and needs two seconds
 
 test('laser controls move a single satellite, and a fast pass through a ring never locks it', () => {
   const orbit = startConstellation(seeded(3));
-  for (let i = 0; i < 3; i++)
+  for (let i = 0; i < orbit.birds.length; i++)
     assert.ok(
       Math.hypot(orbit.birds[i].x - orbit.birds[i].target.x, orbit.birds[i].y - orbit.birds[i].target.y) > 8,
     );
@@ -93,15 +113,15 @@ test('laser controls move a single satellite, and a fast pass through a ring nev
   Object.assign(bird, { ...bird.target, vx: 16, vy: 0 });
   stepConstellation(orbit, 1.4);
   assert.equal(bird.locked, false);
-  stepConstellation(orbit, 100);
+  stepConstellation(orbit, orbit.deadline);
   assert.equal(orbit.outcome, 'failed');
   assert.equal(thrust(orbit, -1, 0), false);
 });
 
-test('all three drifting relays can be locked by observing offset and issuing normal impulse commands', () => {
-  for (let seed = 0; seed < 30; seed++) {
-    const orbit = startConstellation(seeded(seed));
-    for (let i = 0; i < 3; i++) {
+test('all movable relays in every star and Platonic solid can be locked by observing offset and issuing normal impulse commands', () => {
+  for (let seed = 0; seed < 42; seed++) {
+    const orbit = startConstellation(seeded(seed), seed % 7);
+    for (let i = 0; i < orbit.birds.length; i++) {
       selectBird(orbit, i);
       const bird = orbit.birds[i];
       while (!bird.locked && !orbit.outcome) {
@@ -119,6 +139,33 @@ test('all three drifting relays can be locked by observing offset and issuing no
       assert.equal(thrust(orbit, -1, 0), false);
     }
     assert.equal(orbit.outcome, 'complete');
-    assert.ok(orbit.elapsed < 70);
+    assert.ok(orbit.elapsed < orbit.deadline);
+    assert.equal(orbit.liveLinks, orbit.formation.edges.length);
+    assert.equal(constellationScore(orbit),1);
+  }
+});
+
+test('every formation uses the true solid or star edges and distinct pilot targets', () => {
+  const geometry = [[4,6],[5,5],[8,12],[6,12],[7,7],[12,30],[20,30]];
+  for(const [layout,[vertices,edges]] of geometry.entries()) {
+    const orbit=startConstellation(seeded(42),layout);
+    assert.equal(orbit.vertices.length,vertices);
+    assert.equal(orbit.formation.edges.length,edges);
+    assert.equal(orbit.fixed.size+orbit.birds.length,vertices);
+    assert.equal(constellationScore(orbit),0);
+    for(const [i,p] of orbit.vertices.entries()) for(const q of orbit.vertices.slice(i+1)) {
+      assert.ok(Math.hypot(p.x-q.x,p.y-q.y)>18,orbit.formation.name+' clearance');
+    }
+    if(orbit.formation.planar) {
+      // Crossing star beams meet only at their numbered tips.
+      assert.ok(orbit.formation.edges.every(([a,b])=>Math.abs(a-b)>1));
+      for(const bird of orbit.birds) if(bird.vertex!==orbit.start) Object.assign(bird,bird.target,{vx:0,vy:0});
+      stepConstellation(orbit,1.2);
+      assert.equal(orbit.liveLinks,0,'the dark star waits for its entry');
+      assert.ok(constellationScore(orbit)>0 && constellationScore(orbit)<.7);
+      const entry=orbit.birds.find(b=>b.vertex===orbit.start);
+      Object.assign(entry,entry.target,{vx:0,vy:0});stepConstellation(orbit,1.2);
+      assert.equal(orbit.liveLinks,edges);
+    }
   }
 });
