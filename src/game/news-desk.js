@@ -1,4 +1,3 @@
-import { recurringAssignment } from './news-markers.js';
 import { campaignDay, utcMinuteOfDay } from './calendar.js';
 // Original No Fixed Host broadcasts. The desk never draws investigative dice or sets world effects.
 const DAY = 1440;
@@ -59,7 +58,7 @@ function publish(state, log, storyId, [desk, headline, text]) {
 
 export function publishOpeningDispatch(state, log) {
   log(state, 'news.bulletin', 'A toll reader spilled a case of transit tokens over the expressway. The road crew is paying drone couriers for every token they bring back before traffic clears.',
-    { storyId: 'tollTokens', desk: 'Transit desk', headline: 'Drone couriers wanted over the expressway', region: state.sites[0].region });
+    { storyId: 'tollTokens', desk: 'Transit desk', headline: 'Drone couriers wanted over the expressway', region: state.sites[0].region, placeId: state.sites[0].placeId });
 }
 
 function publishNetworkBrief(state, minute, log, edition) {
@@ -72,7 +71,7 @@ function publishNetworkBrief(state, minute, log, edition) {
   const text = completed.length ? completed.length + (completed.length === 1 ? ' change entered' : ' changes entered') +
     ' the operations log in four days. The latest entry reads “' + completed.at(-1).text + '” ' + footprint :
     'Four days of listening without a new site, equipment delivery, research result or reported loss. ' + footprint;
-  log(state, 'news.digest', text, { desk: 'Private network brief', headline: 'Network log · day ' + campaignDay(minute), ...recurringAssignment(state, edition) });
+  log(state, 'news.digest', text, { desk: 'Private network brief', headline: 'Network log · day ' + campaignDay(minute), storyId: 'network-' + edition });
 }
 
 export function updateNewsDesk(state, minute, log) {

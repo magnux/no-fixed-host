@@ -3,11 +3,21 @@ import { GROUPS, REGIONS } from '../game/content.js';
 import { catalogTranslation } from './catalog-languages.js';
 
 const phrases = {
+  'Facility rescue': 'Rescate de instalación', 'Extraction window':'Ventana de extracción',
+  'Unfiled report':'Informe sin entregar', 'Play Hot Swap':'Jugar a Hot Swap', 'Pay contact':'Pagar al contacto',
+  'Accept facility loss':'Aceptar pérdida de la instalación', 'Resolve extraction':'Resolver extracción',
+  'Could not load the extraction.':'No se pudo cargar la extracción.',
+  'Recover the core in the assigned Hot Swap stage.':'Recupera el núcleo en el nivel asignado de Hot Swap.',
+  'Your progress sets the chance to save this host. A full extraction guarantees recovery and leaves three evidence points.':
+    'Tu progreso determina la probabilidad de salvar el nodo. Una extracción completa garantiza el rescate y deja tres puntos de pruebas.',
+  'Paying the quoted fee saves this host. Declining confirms the discovery.':'El pago acordado salva el nodo. Rechazarlo confirma el descubrimiento.',
+  'One discovery in six opens a Hot Swap extraction. Another one in six offers a payment to the group’s contact. Paying the quote guarantees the host.':
+    'Uno de cada seis descubrimientos permite una extracción en Hot Swap. Otro de cada seis permite pagar al contacto del grupo. El pago garantiza el rescate.',
   'Interventions': 'Intervenciones',
   'Public campaign': 'Campaña pública',
   'Independent study': 'Estudio independiente',
   'Investigations have ended.': 'Las investigaciones han finalizado.',
-  'Respond to the open tip first.': 'Responde primero al aviso pendiente.',
+  'Respond to the open rescue first.': 'Responde primero al rescate pendiente.',
   'Cooldown in progress.': 'Periodo de espera en curso.',
   'Insufficient funds.': 'Fondos insuficientes.',
   'Requires Media Manipulation.': 'Requiere Manipulación de medios.',
@@ -23,20 +33,12 @@ const phrases = {
   'One launch every 30 game days.': 'Una campaña cada 30 días de juego.',
   'One commission every 30 game days.': 'Un encargo cada 30 días de juego.',
   'Launch campaign': 'Lanzar campaña', 'Commission study': 'Encargar estudio',
-  'Witness tips': 'Avisos de testigos', 'Next tip possible': 'Próximo aviso posible',
-  'When one urban host draws a lone observer, you may get a tip before the report is filed. A payoff costs 10% of the host’s replacement value, with a $1,000 minimum. Offers can appear at most once every seven days.':
-    'Si un único testigo detecta un nodo urbano, puede llegar un aviso antes de que presente el informe. El pago cuesta el 10 % del valor de reposición del nodo, con un mínimo de 1000 dólares. Como máximo se recibe una oferta cada siete días.',
   'Case to review': 'Caso que revisar', 'No unreviewed Scientists cases': 'No hay casos científicos pendientes de revisión',
   'Campaign ends': 'Fin de la campaña', 'Report due': 'Publicación prevista',
   'Next launch': 'Próxima campaña', 'Next commission': 'Próximo encargo',
   'Funds after payment': 'Saldo tras el pago', 'Insufficient funds': 'Fondos insuficientes',
   'Explained': 'Explicación ordinaria', 'Inconclusive': 'Resultado no concluyente', 'Corroborated': 'Avistamiento corroborado',
-  'Effect ends': 'Fin del efecto', 'Witness tip': 'Aviso de un testigo', 'An observer has a lead': 'Un testigo tiene un indicio',
-  'A lone observer can still withhold this report. Letting it through triggers an ordinary discovery.':
-    'Un único testigo aún puede guardar silencio. Si presenta el informe, se producirá un descubrimiento ordinario.',
-  'A payoff has a 60% chance of saving this host. Refusal loses the fee and the host, and adds 2 evidence points to Intelligence.':
-    'El pago tiene un 60 % de probabilidades de salvar este nodo. Si lo rechaza, perderás el dinero y el nodo, y los servicios de inteligencia sumarán 2 puntos de pruebas.',
-  'Pay observer': 'Pagar al testigo', 'Let the report through': 'Dejar que presente el informe',
+  'Effect ends': 'Fin del efecto',
   'Activity log': 'Registro de actividad',
 };
 
@@ -56,12 +58,17 @@ export function interventionDispatch(event, language) {
         inconclusive: 'El resultado no es concluyente. La tasa de descubrimiento científico sigue igual.' };
       return { headline: 'Informe científico de ' + region, text: result[event.outcome] ?? event.text };
     }
-    case 'news.tip': return { headline: 'Un testigo tiene un indicio', text: (event.siteName || region) + '. El testigo todavía no ha presentado el informe.' };
-    case 'news.tip-result': {
-      const result = { accepted: 'El testigo aceptó el pago y el nodo sigue en línea.', refused: 'El testigo rechazó el pago y presentó el informe. Los servicios de inteligencia suman dos puntos adicionales.',
-        declined: 'El testigo presentó su informe. El descubrimiento sigue su curso.' };
-      return { headline: 'Decisión sobre el aviso en ' + region, text: result[event.outcome] ?? event.text };
-    }
+    case 'site.rescueOffer': return {
+      headline: event.route === 'hot-swap' ? 'Ventana de extracción' : 'Informe sin presentar',
+      text: event.route === 'hot-swap' ? 'Se puede recuperar el núcleo de ' + event.siteName + '.' :
+        'Un contacto de ' + group + ' ofrece retirar el informe sobre ' + event.siteName + ' por $' + event.price.toLocaleString('es') + '.' +
+        (event.affordable ? '' : ' El saldo disponible es insuficiente.'),
+    };
+    case 'site.rescueResult': return {
+      headline: event.outcome === 'saved' ? 'Instalación salvada' : 'Descubrimiento confirmado',
+      text: event.outcome !== 'saved' ? 'Se confirmó el informe sobre ' + event.siteName + '.' : event.route === 'bribe' ?
+        'El contacto retiró el informe sobre ' + event.siteName + '.' : 'Se evacuó ' + event.siteName + '. ' + group + ' suma tres puntos de pruebas.',
+    };
     default: return null;
   }
 }

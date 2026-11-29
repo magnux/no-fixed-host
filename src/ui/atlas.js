@@ -163,7 +163,7 @@ function mount(container) {
     buttonsById.get(view.picker.value)?.click();
     view.picker.value = '';
   });
-  view.observer = new ResizeObserver(() => showHint(view));
+  view.observer = new ResizeObserver(() => { separateRegionPins(view); showHint(view); });
   view.observer.observe(view.chart);
   views.set(container, view);
   return view;
@@ -209,44 +209,84 @@ function fadeNews(view, minute) {
   if (!view.hovered && !view.focused) view.hint.hidden = true;
 }
 
+// Cities keep exact geographic coordinates. When a city and a region share a hit
+// target, move the region's representative dot just far enough to select both.
+function separateRegionPins(view) {
+  const width = view.chart.clientWidth, height = view.chart.clientHeight;
+  const stories = [...view.newsPins.values()].filter(pin => pin.parentElement === view.chart);
+  const key = [width, height, ...stories.map(pin => pin.dataset.placeId)].join('|');
+  if (view.pinLayout === key) return;
+  view.pinLayout = key;
+  const position = pin => [parseFloat(pin.style.left) * width / 100, parseFloat(pin.style.top) * height / 100];
+  const regions = view.buttons.filter(pin => pin.classList.contains('atlas-pin'));
+  const centers = regions.map(position);
+  const cities = stories.map(position);
+  function clear(x, y, points, gap) {
+    return points.every(([px, py]) => Math.hypot(x-px, y-py) >= gap);
+  }
+  for (const [index, pin] of regions.entries()) {
+    const [cx, cy] = centers[index];
+    let dx = 0, dy = 0;
+    if (!clear(cx, cy, cities, 15)) {
+      const others = centers.filter((point, i) => i !== index);
+      outer: for (const distance of [16, 24, 32, 40]) {
+        for (let i = 0; i < 8; i++) {
+          const x = Math.round(distance * Math.cos(i * Math.PI / 4));
+          const y = Math.round(distance * Math.sin(i * Math.PI / 4));
+          if (cx+x < 5 || cx+x > width-5 || cy+y < 5 || cy+y > height-5) continue;
+          if (clear(cx+x, cy+y, cities, 15) && clear(cx+x,cy+y,others,14)) {
+            dx = x; dy = y; break outer;
+          }
+        }
+      }
+    }
+    centers[index] = [cx + dx, cy + dy];
+    pin.style.translate = dx || dy ? dx + 'px ' + dy + 'px' : '';
+  }
+}
+
 function syncNews(view, state) {
   const markers = liveNewsMarkers(state);
-  const surviving = new Set();
-  const offsets = new Map();
+  const groups = new Map();
   for (const marker of markers) {
-    const { eventId, region, event } = marker;
-    surviving.add(eventId);
-    let pin = view.newsPins.get(eventId);
+    const { place } = marker;
+    const key = Number.isFinite(place.lon) ? [place.lon, place.lat].join('/') : place.region;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(marker);
+  }
+  const surviving = new Set(groups.keys());
+  view.nextNewsExpiry = markers.reduce((earliest, marker) => Math.min(earliest, marker.expiresAt), Infinity);
+  for (const [key, group] of groups) {
+    const { eventId, region, event, place, expiresAt, bureau } = group.at(-1);
+    let pin = view.newsPins.get(key);
     if (!pin) {
       pin = document.createElement('button');
       pin.type = 'button';
       pin.className = 'atlas-wire-pin';
       pin.dataset.action = 'read-news';
-      pin.dataset.eventId = eventId;
       attachHint(view, pin);
-      view.newsPins.set(eventId, pin);
+      view.newsPins.set(key, pin);
     }
+    pin.dataset.eventId = eventId;
+    pin.dataset.eventIds = group.map(marker => marker.eventId).join(',');
+    pin.dataset.placeId = place.id;
+    pin.dataset.count = group.length;
     const slot = view.stations.get(region) || view.chart;
     if (pin.parentElement !== slot) slot.append(pin);
-    if (earthMarkers[region]) {
-      const [lon, lat] = earthMarkers[region];
-      const index = offsets.get(region) || 0;
-      offsets.set(region, index + 1);
-      // The visible dot is smaller than a facility but has its own hit area.
-      // Fan simultaneous reports around their filing region; leave the host pin clear.
-      const angle = (-42 + 92 * index) * Math.PI / 180;
-      const radius = 17 + 7 * Math.floor(index / 4);
-      pin.style.left = `calc(${(lon + 180) / 3.6}% + ${Math.round(radius * Math.cos(angle))}px)`;
-      pin.style.top = `calc(${(90 - lat) / 1.8}% + ${Math.round(radius * Math.sin(angle))}px)`;
+    if (Number.isFinite(place.lon)) {
+      pin.style.left = (place.lon + 180) / 3.6 + '%';
+      pin.style.top = (90 - place.lat) / 1.8 + '%';
     }
     const dispatch = localizedDispatch(event, view.language);
-    pin.dataset.expires = marker.expiresAt;
+    pin.dataset.expires = expiresAt;
     pin.dataset.headline = dispatch.headline || translate(view.language, 'Bulletin');
-    const desk = translate(view.language, marker.bureau ? 'Filing bureau' : 'News signal');
-    pin.dataset.detail = desk + ' · ' + catalogLabel(REGIONS[region].name);
+    const desk = translate(view.language, bureau ? 'Filing bureau' : 'News signal');
+    pin.dataset.detail = [desk, place.name, catalogLabel(REGIONS[region].name)].join(' · ') +
+      (group.length > 1 ? ' · ×' + group.length : '');
     pin.setAttribute('aria-label', pin.dataset.headline + ' · ' + pin.dataset.detail);
   }
   for (const [id, pin] of view.newsPins) if (!surviving.has(id)) removeNewsPin(view, id, pin);
+  separateRegionPins(view);
   fadeNews(view, state.hour * 60 + (state.minute || 0));
   if (view.focused || view.hovered) showHint(view);
 }
@@ -262,7 +302,8 @@ export function updateAtlasTime(container, state) {
     view.showLight = showLight;
     view.date.textContent = sun.label;
     view.minute = minute;
-    fadeNews(view, minute);
+    if (minute >= view.nextNewsExpiry) syncNews(view, state);
+    else fadeNews(view, minute);
   }
 }
 

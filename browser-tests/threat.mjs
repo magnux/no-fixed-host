@@ -1,3 +1,4 @@
+import { beforeDiscovery } from './fixtures/discovery.js';
 import { startCampaign } from './support/start-campaign.mjs';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -40,23 +41,18 @@ async function loadCampaign(page, state, level) {
 
 test('a live discovery changes the dashboard immediately, survives reload, and recedes after a game day', async t => {
   const page = await openGame(t);
-  const campaign = createGame(19);
-  for (const region of ['europe', 'asia']) command(campaign, { type: 'build', siteType: 'relay', region });
-  advanceMinutes(campaign, 34 * 1440);
+  const campaign = beforeDiscovery();
   await loadCampaign(page, campaign, 'guarded');
   const label = page.locator('.threat-label');
   const priorLabel = await label.innerText();
   await page.locator('#step').click();
-  const incident = page.locator('#incident-dialog');
-  await incident.waitFor();
-  assert.match(await incident.innerText(), /Local observers identify your site/);
+  assert.match(await page.locator('#loss-announcement').textContent(), /Égide/);
+  assert.equal(await page.locator('dialog[open]').count(), 0);
   assert.equal(await page.locator('html').getAttribute('data-threat'), 'high');
   assert.match(await label.innerText(), /High/i);
   await page.reload();
-  await incident.waitFor();
-  assert.equal(await page.locator('html').getAttribute('data-threat'), 'high');
-  await incident.getByRole('button', { name: 'Acknowledge' }).click();
-  assert.equal(await page.locator('html').getAttribute('data-threat'), 'high');
+  await page.locator('html[data-threat="high"]').waitFor();
+  assert.equal(await page.locator('dialog[open]').count(), 0);
   await page.locator('#step').click();
   assert.equal(await page.locator('html').getAttribute('data-threat'), 'guarded');
   assert.equal(await label.innerText(), priorLabel);

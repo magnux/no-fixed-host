@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { advanceMinutes, buildReason, command, createGame, researchReason, validateSave } from '../src/game/engine.js';
-import { TECHS } from '../src/game/content.js';
+import { EQUIPMENT, SITE_TYPES, TECHS } from '../src/game/content.js';
 import { copyToSandbox } from '../src/game/devtools.js';
 
 test('a fresh network can unlock, equip and use every research safety tier through Apotheosis', () => {
@@ -27,14 +27,17 @@ test('a fresh network can unlock, equip and use every research safety tier throu
       command(state, {type:'build', siteType, region});
       const siteId = state.builds.at(-1).id;
       tickReady('construction');
-      command(state, {type:'install', siteId, itemId:'server', count:1});
+      const bank = Object.entries(EQUIPMENT).filter(([,spec]) => spec.slot === 'cpu' && spec.regions.includes(region)
+        && spec.requires.every(id => state.completed.includes(id))).sort((a,b) => b[1].quality - a[1].quality)[0];
+      command(state, {type:'install', siteId, itemId:bank[0], count:SITE_TYPES[siteType].slots});
       tickReady('construction');
       destinations.delete(region);
       changed = true;
     }
     for (const id of [...topics]) {
-      if (researchReason(state, id)) continue;
-      command(state, {type:'assign-research', id, cpu:1});
+      if (state.completed.includes(id)) { topics.splice(topics.indexOf(id), 1); changed = true; continue; }
+      if (researchReason(state, id) && researchReason(state, id) !== 'Already funded.') continue;
+      command(state, {type:'research', id});
       tickReady('research');
       assert.ok(state.completed.includes(id), id);
       topics.splice(topics.indexOf(id),1);
@@ -42,7 +45,7 @@ test('a fresh network can unlock, equip and use every research safety tier throu
     }
     assert.ok(changed, 'Unreachable: ' + [...topics, ...destinations.keys()].join(', '));
   }
-  command(state, {type:'assign-research', id:'apotheosis', cpu:1});
+  command(state, {type:'research', id:'apotheosis'});
   tickReady('research');
   assert.equal(state.status, 'won');
   assert.equal(state.completed.length, Object.keys(TECHS).length);

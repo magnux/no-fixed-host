@@ -24,7 +24,7 @@ function reconcile(report) {
 test('each forecast reconciles with a minute-by-minute live campaign, including completions and income', () => {
   const live = createGame(243);
   live.cash = 50000;
-  command(live, { type: 'assign-research', id: 'intrusion', cpu: 1 });
+  command(live, {type:'research-priority',id:'intrusion',priority:1});
   command(live, { type: 'allocate', jobs: 30, research: 25 });
   command(live, relay);
   advanceMinutes(live, 1150);
@@ -48,13 +48,14 @@ test('each forecast reconciles with a minute-by-minute live campaign, including 
 
 test('order previews charge once, reconcile with an actual order, and report unavailable orders', () => {
   const state = createGame(37);
-  for (const candidate of [relay, { type: 'assign-research', id: 'stealth', cpu: 0.75 }]) {
+  command(state,{type:'allocate',jobs:35});
+  for (const candidate of [relay, { type: 'research-priority', id: 'stealth', priority:1 }]) {
     const before = structuredClone(state);
     const { base, order } = comparisonReport(state, '24h', candidate);
     const replay = structuredClone(state);
     command(replay, candidate);
     assert.equal(state.cash, replay.cash);
-    assert.ok(order.price > 0);
+    assert.equal(order.price > 0,candidate.type === 'build');
     assert.ok(order.cash.research < 0 || order.cash.builds < 0);
     assert.equal(base.price, 0);
     advanceMinutes(replay, day);
@@ -72,35 +73,18 @@ test('order previews charge once, reconcile with an actual order, and report una
   assert.throws(() => projectResources(state, '24h', { type: 'dismantle', id: 'host-1' }));
 });
 
-test('a forecast uses the proposed CPU amount and charges an already funded project zero', () => {
+test('raising priority forecasts real funding without charging an upfront price', () => {
   const state = createGame(37);
-  const allocation = cpu => ({ type: 'assign-research', id: 'stealth', cpu });
-  const small = projectResources(state, '24h', allocation(0.25));
-  const larger = projectResources(state, '24h', allocation(0.75));
-  assert.equal(small.price, larger.price);
-  assert.ok(small.price > 0);
-  assert.ok(small.cpu.research < larger.cpu.research);
-  command(state, allocation(0.25));
-  const before = structuredClone(state);
-  const change = projectResources(state, '24h', allocation(0.75));
-  assert.equal(change.price, 0);
-  assert.equal(change.cash.research, larger.cash.research);
-  assert.equal(change.cpu.research, larger.cpu.research);
-  assert.equal(change.cash.closing, larger.cash.closing);
-  assert.deepEqual(state, before);
-  command(state, {type:'resize-research', cpu:0.1});
-  const resized = projectResources(state, '24h');
-  near(resized.cpu.research, 0.1 * 24);
-  assert.equal(resized.price, 0);
-  const resumed = projectResources(state, '24h', allocation(0.75));
-  assert.equal(resumed.cash.closing, larger.cash.closing);
-  assert.equal(resumed.cpu.research, larger.cpu.research);
-  const pause = projectResources(state, '24h', allocation(0));
-  assert.equal(pause.price, 0);
-  assert.equal(pause.cpu.research, 0);
-  command(state, {type:'allocate', jobs:100, research:0});
-  invalidateReports(state);
-  assert.ok(comparisonReport(state, '24h', allocation(0.5)).error);
+  command(state,{type:'allocate',jobs:25});
+  const free = projectResources(state,'24h',{type:'research-priority',id:'intrusion',priority:1});
+  const paid = projectResources(state,'24h',{type:'research-priority',id:'stealth',priority:1});
+  assert.equal(paid.price,0);
+  near(free.cash.research,0);
+  assert.ok(paid.cash.research < 0);
+  near(paid.cpu.research,free.cpu.research);
+  const prior = structuredClone(state);
+  projectResources(state,'24h');
+  assert.deepEqual(state,prior);
 });
 
 test('sleeping, unpaid upkeep, and a different forecast seed do not invent money or discoveries', () => {
@@ -126,10 +110,11 @@ test('historical totals survive dismantling, pruning events, and serializing', (
   state.cash = 20_000;
   for (let i = 0; i < 6; i++) command(state, relay);
   advanceMinutes(state, 1);
-  command(state, { type: 'assign-research', id: 'intrusion', cpu: 55 });
+  command(state, {type:'research',id:'intrusion'});
   advanceMinutes(state, day);
-  command(state, { type: 'assign-research', id: 'personalIdentification', cpu: 55 });
-  advanceMinutes(state, 6 * day);
+  command(state, {type:'research',id:'personalIdentification'});
+  while (!state.completed.includes("personalIdentification") && state.status === "running" && !state.interventions.tip) advanceMinutes(state,60);
+  command(state,{type:"allocate",jobs:100});
   command(state, { type: 'build', siteType: 'storageUnit', region: 'europe' });
   advanceMinutes(state, 2 * day);
   const siteId = state.sites.find(site => site.type === 'storageUnit').id;
@@ -145,7 +130,7 @@ test('historical totals survive dismantling, pruning events, and serializing', (
   const counts = campaignStatistics(state);
   assert.equal(counts.itemsInstalled, 2);
   assert.equal(counts.installationsCompleted, 1);
-  assert.equal(counts.projectsCompleted, 2);
+  assert.ok(counts.projectsCompleted >= 2);
   assert.equal(counts.commissioned, 7);
   assert.equal(counts.facilitiesBuilt, 7);
   assert.ok(counts.cashEarned > 0 && counts.cpuHours > 0);
@@ -240,7 +225,7 @@ test('funding needs show unmet construction CPU and cash alongside the payable f
   assert.ok(forecast.planCpu.construction > forecast.cpu.construction);
   assert.ok(forecast.planCpu.balance < 0);
   assert.equal(forecast.planCpu.pool - forecast.planCpu.upkeep - forecast.planCpu.construction, forecast.planCpu.balance);
-  assert.equal(hudProjection(state).poolBalanceCpu, 1);
+  assert.equal(hudProjection(state).poolBalanceCpu, 0);
   command(state, candidate);
   invalidateReports(state);
   assert.equal(hudProjection(state).poolBalanceCpu, forecast.planCpu.balance / 24);

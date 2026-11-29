@@ -53,7 +53,7 @@ export function networkThreat(state, grace = hasGrace(state)) {
     if (investigator || lostToDiscovery) {
       return { level: 'critical', sourceGroup: investigator ?? report.group, cause: 'investigation-loss', insight, rows };
     }
-  } else if (report && severity < 3 && (report.id > state.dismissedDiscoveryId || age < incidentMinutes)) {
+  } else if (report && severity < 3 && age < incidentMinutes) {
     return { level: 'high', sourceGroup: report.group, cause: 'discovery', insight, rows };
   }
 

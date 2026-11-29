@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { TECHS } from '../src/game/content.js';
-import { advanceMinutes, command, createGame, researchMarketQuote, validateSave } from '../src/game/engine.js';
+import { advanceMinutes, command, createGame, overview, researchMarketQuote, validateSave } from '../src/game/engine.js';
 import { projectResources } from '../src/game/reports.js';
 
 const buy = (s, id) => command(s, { type: 'license-research', id });
 const rent = (s, id) => command(s, { type: 'rent-research', id });
-const assign = (s, id, cpu) => command(s, { type: 'assign-research', id, cpu });
+const focus = (state, id) => command(state, {type:'research', id});
+const native = state => overview(state).nativeCpu;
+const near = (actual, expected) => assert.ok(Math.abs(actual-expected)<1e-6, actual + ' versus ' + expected);
 
 test('market quotes follow catalog depth, credit prior work and preserve safety gates', () => {
   const s = createGame(15);
@@ -19,8 +21,8 @@ test('market quotes follow catalog depth, credit prior work and preserve safety 
     assert.throws(() => buy(s, id), /Field research/);
     assert.throws(() => rent(s, id), /Field research/);
   }
-  assign(s, 'intrusion', 1);
-  advanceMinutes(s, 60 * 6);
+  focus(s, 'intrusion');
+  advanceMinutes(s, Math.ceil(60 * 6 / native(s)));
   assert.equal(researchMarketQuote(s, 'intrusion').license.price, 59);
   const before = s.cash;
   buy(s, 'intrusion');
@@ -38,15 +40,15 @@ test('licensed fieldwork saves and finishes only while a real host is awake', ()
   const s = createGame();
   s.completed.push('intrusion', 'personalIdentification');
   s.cash = 10_000;
-  assign(s, 'contracts', 1);
+  focus(s, 'contracts');
   advanceMinutes(s, 60);
   const clock = s.research.hours;
   buy(s, 'contracts');
   assert.equal(s.research.hours, clock);
   assert.equal(s.research.work, TECHS.contracts.work);
-  assert.equal(s.research.cpu, 0);
+  assert.equal(researchMarketQuote(s,"contracts").rental.capacity, 0);
   assert.ok(validateSave(s));
-  assert.throws(() => assign(s, 'contracts', 1), /licensed/);
+  assert.ok(researchMarketQuote(s,'contracts').rental.reason);
   command(s, { type: 'power', id: 'host-1', power: 'sleep' });
   advanceMinutes(s, 60);
   assert.equal(s.research.hours, clock);
@@ -61,14 +63,14 @@ test('licensed fieldwork saves and finishes only while a real host is awake', ()
 test('escrow bills only rented CPU-hours delivered and returns the rest without income', () => {
   const s = createGame();
   buy(s, 'intrusion');
-  assign(s, 'personalIdentification', 1);
+  focus(s, 'personalIdentification');
   const q = researchMarketQuote(s, 'personalIdentification');
-  assert.equal(q.rental.deposit, 8);
+  assert.equal(q.rental.deposit, Math.ceil(7.5*native(s)));
   rent(s, 'personalIdentification');
-  assert.equal(s.cash, 932);
+  assert.equal(s.cash,940-q.rental.deposit);
   advanceMinutes(s, 60);
-  assert.equal(s.research.work, 2);
-  assert.equal(s.research.rental.deliveredUnits, 6000);
+  near(s.research.work,2*native(s));
+  assert.equal(s.research.rental.deliveredUnits,Math.round(6000*native(s)));
   assert.ok(validateSave(s));
   const bad = structuredClone(s);
   bad.research.rental.deposit += 1;
@@ -76,7 +78,7 @@ test('escrow bills only rented CPU-hours delivered and returns the rest without 
   const start = s.statistics.earnedDollars;
   const closing = s.cash;
   command(s, { type: 'cancel-research-rental', id: 'personalIdentification' });
-  assert.equal(s.cash, closing + 7.6875);
+  near(s.cash,closing + q.rental.deposit - native(s)*7.5/24);
   assert.equal(s.statistics.earnedDollars, start);
   assert.throws(() => command(s, { type: 'cancel-research-rental', id: 'personalIdentification' }), /No active/);
   assert.ok(validateSave(s));
@@ -84,27 +86,28 @@ test('escrow bills only rented CPU-hours delivered and returns the rest without 
 
 test('a paused rental expires at 24 hours, credits the unused funds and forecasts the same balance', () => {
   const s = createGame();
-  assign(s, 'intrusion', 1);
+  focus(s, 'intrusion');
   rent(s, 'intrusion');
-  assign(s, 'intrusion', 0);
+  command(s,{type:'allocate',jobs:100});
   const report = projectResources(s);
   advanceMinutes(s, 1439);
   assert.ok(s.research.rental);
   advanceMinutes(s);
   assert.equal(s.research.rental, undefined);
   assert.equal(s.research.work, 0);
-  assert.equal(s.cash, 1005);
+  near(s.cash,1000+native(s)*5);
   assert.equal(report.cash.closing, s.cash);
   assert.ok(validateSave(s));
 });
 
 test('completion refunds a nearly finished rental and licensing repeats no one-time effects', () => {
   const s = createGame();
-  assign(s, 'intrusion', 1);
-  s.research.work = 359;
+  focus(s, 'intrusion');
+  advanceMinutes(s);
+  s.research.work = TECHS.intrusion.work-native(s);
   rent(s, 'intrusion');
   advanceMinutes(s, 30);
-  assert.equal(s.cash, 1000 - .15625);
+  near(s.cash,1000-native(s)*.15625);
   assert.equal(s.completed[0], 'intrusion');
   assert.equal(s.research, null);
   assert.ok(validateSave(s));
@@ -128,12 +131,12 @@ test('completion refunds a nearly finished rental and licensing repeats no one-t
 test('host bursts increase local work while only matching ordinary CPUs earn rented capacity', () => {
   const s = createGame(47);
   command(s, { type: 'boost-site', id: 'host-1', active: true });
-  assign(s, 'intrusion', 2);
-  assert.equal(researchMarketQuote(s, 'intrusion').rental.capacity, 100);
+  focus(s, 'intrusion');
+  assert.equal(researchMarketQuote(s, 'intrusion').rental.capacity, Math.round(100*native(s)));
   rent(s, 'intrusion');
   advanceMinutes(s, 60);
-  assert.equal(s.research.work, 3);
-  assert.equal(s.research.rental.deliveredUnits, 6000);
+  near(s.research.work,3*native(s));
+  assert.equal(s.research.rental.deliveredUnits,Math.round(6000*native(s)));
   assert.ok(validateSave(s));
 });
 
@@ -143,15 +146,21 @@ test('extra time-limited research accepts only work beyond the native allocation
   command(s, { type: 'build', siteType: 'relay', region: 'europe' });
   command(s, { type: 'build', siteType: 'relay', region: 'africa' });
   advanceMinutes(s);
-  assign(s, 'contracts', 5);
+  focus(s,'contracts');
+  command(s,{type:'allocate',jobs:50});
+  const funded = researchMarketQuote(s,'contracts').rental.capacity / 100;
   rent(s, 'contracts');
   advanceMinutes(s, 60);
   const billed = s.research.rental.deliveredUnits;
   assert.ok(billed > 0);
-  assert.equal(billed, (s.research.work - 5) * 6000);
-  assign(s, 'contracts', 20);
+  near(billed, (s.research.work - funded) * 6000);
+  for (let i=0;i<6;i++) command(s,{type:'build',siteType:'relay',region:'europe'});
+  s.cash=50_000;
+  advanceMinutes(s);
+  command(s,{type:'allocate',jobs:0});
+  const before = s.research.rental.deliveredUnits;
   advanceMinutes(s, 60);
   // The fieldwork clock now caps useful work below the native assignment.
-  assert.equal(s.research.rental.deliveredUnits, billed);
+  assert.equal(s.research.rental.deliveredUnits, before);
   assert.ok(validateSave(s));
 });

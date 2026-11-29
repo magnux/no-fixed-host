@@ -1,5 +1,4 @@
-import { liveNewsMarkers } from '../game/news-markers.js';
-import { newsAssignment } from './news-assignment.js';
+import { articleHtml, datelineText } from './news-copy.js';
 import { interventionText } from './intervention-language.js';
 import { campaignStamp } from '../game/calendar.js';
 import { EQUIPMENT, GROUPS, REGIONS, SITE_TYPES, TECHS } from '../game/content.js';
@@ -43,20 +42,18 @@ const btn = (label, action, attrs = '', cls = '') =>
 const isNews = event => event.kind.startsWith('news.');
 const changesCoverage = event => ['news.world', 'news.expired'].includes(event.kind);
 
-function eventRows(events, limit, assignments) {
+function eventRows(events, limit) {
   const t = label => translate(menuLanguage(), label);
   return events.slice(-limit).reverse().map(event => {
     const dispatch = localizedDispatch(event);
     const eventAttr = 'data-id="' + event.id + '" data-event-id="' + event.id + '"';
     const headline = dispatch.headline ? '<strong>' + (isNews(event) ? btn(esc(dispatch.headline), 'read-news', eventAttr, 'news-headline') : esc(dispatch.headline)) + '</strong>' : '';
-    const assignment = assignments?.get(event.id);
-    const play = assignment ? btn(esc(assignment.label), 'play-dispatch', eventAttr + (assignment.disabled ? ' disabled' : ''), 'text-button wire-assignment') : '';
     const category = isNews(event) ? 'news' : event.kind === 'site.discovered' ? 'discovery' : 'activity';
     const chapter = storyKey(event);
     const readChapter = chapter && event.kind !== 'campaign.started' ? btn(t('Read chapter'), 'chapter', 'data-id="' + chapter + '"', 'text-button') : '';
     const desk = changesCoverage(event) ? t('Investigation update') : isNews(event) ? (event.desk || t('Bulletin')) : '';
-    return '<li data-kind="' + category + '"><time>' + stamp(event.hour, event.minute) + (desk ? ' · ' + esc(desk) : '') + '</time>' +
-      '<div>' + headline + '<span>' + esc(dispatch.text) + '</span>' + readChapter + play + '</div></li>';
+    return '<li data-kind="' + category + '"><time>' + stamp(event.hour, event.minute) + (desk ? ' · ' + esc(desk) : '') + (isNews(event) ? ' · ' + esc(datelineText(event, menuLanguage())) : '') + '</time>' +
+      '<div>' + headline + '<span>' + articleHtml(event, dispatch.text, menuLanguage(), esc) + '</span>' + readChapter + '</div></li>';
   }).join('');
 }
 
@@ -64,14 +61,13 @@ export function newsPanel(state) {
   const t = label => translate(menuLanguage(), label);
   const news = state.events.filter(isNews);
   const latest = news.slice(-4);
-  const assignments = new Map(liveNewsMarkers(state).filter(marker => marker.gameId).map(marker => [marker.eventId, newsAssignment(state, marker)]));
   const update = news.findLast(changesCoverage);
   // Keep a recent change in investigator behavior readable through several editions of the wire.
   if (update && !latest.includes(update) && state.hour - update.hour <= 22 * 24) latest[0] = update;
   const active = Object.keys(state.news.stories).length;
   const coverage = active ? btn(t('Coverage') + ' (' + active + ')', 'tab', 'data-id="activity"', 'text-button') : icon('globe');
   return cardHeader(t('Newswire'), coverage) + (news.length
-    ? '<ul class="event-list dock-events news-events" data-keep-scroll>' + eventRows(latest, 4, assignments) + '</ul>'
+    ? '<ul class="event-list dock-events news-events" data-keep-scroll>' + eventRows(latest, 4) + '</ul>'
     : '<p class="waiting-news">' + t(state.hour < 6 ? 'Listening for the first broadcast.' : 'No recent broadcasts.') + '</p>');
 }
 
@@ -111,7 +107,7 @@ export function objectivePanel(s) {
     const host = SITE_TYPES[emptyHost.type].name + ' (' + REGIONS[emptyHost.region].name + ')';
     title = installing ? 'Finish processor installation' : 'Fit your second host';
     desc = installing
-      ? host + ' has processors on order. Leave compute in the shared pool and advance time to finish installing them.'
+      ? host + ' has processors on order. Funded installations automatically reserve available native CPU.'
       : host + ' has empty processor bays. Install a processor there to give yourself a second place to survive.';
     action = 'host';
     id = emptyHost.id;
@@ -119,7 +115,7 @@ export function objectivePanel(s) {
   } else if (needsSecondHost && construction) {
     title = 'Finish construction';
     desc = SITE_TYPES[construction.type].name + ' is under construction in ' + REGIONS[construction.region].name +
-      '. Leave compute in the shared pool and advance time to finish it.';
+      '. Funded construction automatically reserves available native CPU.';
     action = 'region';
     id = construction.region;
     cta = 'View construction';
@@ -132,9 +128,9 @@ export function objectivePanel(s) {
       regionalSpec(s, region, SITE_TYPES.relay).cost < regionalSpec(s, best, SITE_TYPES.relay).cost ? region : best);
     cta = 'Plan a relay';
   } else if (s.research) {
-    const project = researchProjects(s).find(row => row.cpu > 0) ?? s.research;
+    const project = researchProjects(s).reduce((best, row) => (s.researchPriorities[row.id] || 0) > (s.researchPriorities[best.id] || 0) ? row : best, s.research);
     title = 'Complete ' + TECHS[project.id].name;
-    desc = 'Assign CPU to the project, then advance time to contribute work.';
+    desc = 'Rank available topics and choose the share of native CPU going to research.';
     action = 'technology';
     id = project.id;
     cta = 'View research';

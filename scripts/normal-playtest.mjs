@@ -1,7 +1,7 @@
 // Runs the production minute simulation with the same commands available in the browser.
 import {
   advanceMinutes as simulate, autoInstallQuote, autoUpgradeQuote, campaignMinutes, command, createGame,
-  overview, researchCpuLimit, siteHardware, validateSave,
+  overview, siteHardware, validateSave,
 } from '../src/game/engine.js';
 
 const DAY = 1440;
@@ -48,10 +48,12 @@ function playWorkshop() {
   advanceMinutes(state);
   observe('Leased relays');
   for (const id of ['intrusion', 'personalIdentification']) {
-    act({ type: 'assign-research', id, cpu: researchCpuLimit(state, id) });
+    act({ type: 'research-priority', id, priority: 1 });
+    act({ type: 'allocate', jobs: 15 });
     until(() => state.completed.includes(id));
     observe(id);
   }
+  act({ type: 'allocate', jobs: 100 });
   act({ type: 'build', siteType: 'storageUnit', region: 'europe' });
   observe('Commissioned workshop', { order: state.builds.at(-1) });
   advanceMinutes(state, DAY / 2);
@@ -64,10 +66,17 @@ function playWorkshop() {
   observe('Two PCs');
   const build = autoInstallQuote(state, site.id);
   act({ type: 'auto-install', siteId: site.id, expectedOrders: build.orders });
+  // Keep the contract income running until the bank can afford another unit.
+  until(() => autoUpgradeQuote(state, site.id).orders.length > 0);
   const upgrade = autoUpgradeQuote(state, site.id);
   act({ type: 'auto-upgrade', siteId: site.id, expectedOrders: upgrade.orders });
   observe('Refitting', { offline: siteHardware(state, site).offlineSlots, build: build.orders, upgrade: upgrade.orders });
-  until(() => siteHardware(state, site).installed.cpu?.itemId === 'server');
+  until(() => !site.installations?.length);
+  const next = autoUpgradeQuote(state, site.id);
+  if (next.orders.length) {
+    act({ type: 'auto-upgrade', siteId: site.id, expectedOrders: next.orders });
+    until(() => !site.installations?.length);
+  }
   observe('Restored workshop', { rawCpu: siteHardware(state, site).rawCpu, gear: site.equipment });
   advanceMinutes(state, 60 * DAY - campaignMinutes(state));
   observe('Day 60', { status: state.status, suspicion: state.suspicion,

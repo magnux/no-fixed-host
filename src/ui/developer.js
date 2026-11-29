@@ -1,5 +1,5 @@
 import { GROUPS, REGIONS, SITE_TYPES, TECHS } from '../game/content.js';
-import { advanceMinutes, buildReason, campaignMinutes, command, createGame, overview, regionDiscoveryPercent, researchAllocation, researchCpuLimit, researchProjects, researchReason, siteExposure } from '../game/engine.js';
+import { advanceMinutes, buildReason, campaignMinutes, command, createGame, overview, regionDiscoveryPercent, siteExposure } from '../game/engine.js';
 import { regionAvailable, regionFactors, regionalSpec } from '../game/geography.js';
 import { copyToSandbox } from '../game/devtools.js';
 import { groupDangerForState, newsDiscoveryBonus, storyExpiryMinute, WORLD_NEWS, WORLD_NEWS_RATE } from '../game/events.js';
@@ -71,8 +71,8 @@ function mount(root) {
         </fieldset>
         <fieldset><legend>Research and construction</legend>
           <label>Research project <select data-ref="project"></select></label>
-          <label>CPU assignment <input data-ref="studyCpu" type="number" step="0.01" min="0" value="1"></label>
-          <button type="button" data-dev="study">Assign CPU</button>
+          <label>Priority <input data-ref="studyPriority" type="number" step="1" min="-1000000" max="1000000" value="1"></label>
+          <button type="button" data-dev="study">Apply priority</button>
           <button type="button" data-dev="research">Complete ordered research</button>
           <label>Destination <select data-ref="region"></select></label>
           <label>Facility design <select data-ref="type"></select></label>
@@ -178,14 +178,11 @@ function mount(root) {
     for (const key of ['hour','day','super','funds','withdraw','suspicion','research','construction']) buttons[key].disabled = !running;
     buttons.trigger.disabled = !running || active;
     buttons.expire.disabled = !running || !active || !story.days;
-    const project = researchProjects(s).find(project => project.id === refs.project.value);
-    const allocation = researchAllocation(s, balance);
-    const cpuLimit = researchCpuLimit(s, refs.project.value, balance, allocation);
-    refs.studyCpu.max = String(cpuLimit);
-    const cpu = refs.studyCpu.valueAsNumber;
-    const current = allocation.byProject.get(refs.project.value);
-    buttons.study.disabled = !running || !refs.studyCpu.validity.valid || !Number.isFinite(cpu) ||
-      (project ? cpu === current : cpu === 0 || Boolean(researchReason(s, refs.project.value)));
+    const techId = refs.project.value;
+    const priority = refs.studyPriority.valueAsNumber;
+    buttons.study.disabled = !running || !refs.studyPriority.validity.valid || !Number.isSafeInteger(priority) ||
+      (s.researchPriorities[techId] ?? 0) === priority || s.completed.includes(techId) ||
+      !TECHS[techId]?.requires.every(parent => s.completed.includes(parent));
     buttons.build.disabled = !running || !refs.type.value || !!buildReason(s, refs.type.value, refs.region.value);
     buttons.super.textContent = hudText(session.timer === null ? 'Run superspeed' : 'Pause superspeed');
     refs.detect.disabled = refs.analysis.disabled = !running;
@@ -222,7 +219,7 @@ function mount(root) {
             refresh();
           }, 250);
         }
-      } else if (op === 'study') command(game(),{type:'assign-research', id:refs.project.value, cpu:refs.studyCpu.valueAsNumber});
+      } else if (op === 'study') command(game(),{type:'research-priority', id:refs.project.value, priority:refs.studyPriority.valueAsNumber});
       else if (op === 'build') command(game(),{type:'build', region:refs.region.value, siteType:refs.type.value});
       else if (op === 'snapshot') refs.snapshot.textContent = JSON.stringify(sandboxSnapshot(game()), null, 2);
       else if (op === 'funds' || op === 'withdraw') dev(op,{amount:refs.amount.valueAsNumber});
@@ -241,7 +238,7 @@ function mount(root) {
   refs.detect.onchange = () => perform(() => dev('detection', {enabled: refs.detect.checked}));
   refs.analysis.onchange = () => perform(() => dev('analysis', {level: refs.analysis.value}));
   refs.region.onchange = () => { updateTypes(); refresh(); };
-  refs.studyCpu.oninput = refresh;
+  refs.studyPriority.oninput = refresh;
   for (const key of ['story','project','type']) refs[key].onchange = refresh;
   session.stop = stop;
   sessions.set(root, session);

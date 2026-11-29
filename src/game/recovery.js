@@ -1,3 +1,4 @@
+import { confirmedPlace, placeById } from './places.js';
 import { EQUIPMENT, REGIONS, SITE_TYPES, TECHS } from './content.js';
 import { siteHardware } from './equipment.js';
 import { regionAvailable, regionalSpec } from './geography.js';
@@ -88,10 +89,11 @@ export function standbyQuote(state, siteId, primaryId, techId = '') {
   return { cost, reason, primaries, topics };
 }
 
-function handover(state, region, replacement, log) {
+function handover(state, region, replacement, log, placeId) {
   const site = newCenter(state, region);
   site.id = 'host-' + state.nextSiteId;
-  site.name = facilityName(state, site.type, region, state.nextSiteId, undefined, 'Datacenter');
+  site.placeId = confirmedPlace(state, region, state.nextSiteId, placeId).id;
+  site.name = facilityName(state, site.type, region, state.nextSiteId, undefined, 'Datacenter', site.placeId);
   state.nextSiteId++;
   if (replacement) site.vendorReplacement = true;
   state.sites.push(site);
@@ -103,8 +105,9 @@ function handover(state, region, replacement, log) {
 
 function insure(state, site, region, log) {
   site.replacementRegion = region;
+  site.replacementPlaceId = confirmedPlace(state, region, 'retainer/' + site.id).id;
   log(state, 'site.retainer', 'Replacement datacenter reserved in ' + REGIONS[region].name + '.', {
-    siteId: site.id, region, cashFlow: -RETAINER_PRICE, cashCategory: 'retainer',
+    siteId: site.id, region, placeId: site.replacementPlaceId, cashFlow: -RETAINER_PRICE, cashCategory: 'retainer',
   });
 }
 
@@ -137,9 +140,10 @@ export function applyRecoveryCommand(state, action, log) {
       const { region, replacementRegion = '' } = action;
       const quote = datacenterQuote(state, region, replacementRegion);
       if (quote.reason) throw new Error(quote.reason);
+      const place = confirmedPlace(state, region, state.nextSiteId, action.placeId);
       spendTreasury(state, quote.cost);
       state.frontierOperated = true;
-      const site = handover(state, region, false, log);
+      const site = handover(state, region, false, log, place.id);
       if (replacementRegion) insure(state, site, replacementRegion, log);
       return true;
     }
@@ -177,7 +181,7 @@ export function recoverAfterRemovals(state, removals, tools, surviving = state.s
   for (const [site, event] of removals) {
     if (site.upkeepEscrow) releaseReserve(state, site.id, site.upkeepEscrow, 'Unused standby upkeep returned to the treasury.', log);
     if (surviving && site.replacementRegion && event.kind === 'site.discovered') {
-      handover(state, site.replacementRegion, true, log);
+      handover(state, site.replacementRegion, true, log, site.replacementPlaceId);
     }
   }
   if (!state.standby) return;
@@ -203,6 +207,7 @@ export function validRecovery(state) {
   if ([...state.sites, ...state.builds].some(site => {
     if (site.vendorCenter !== undefined && (site.vendorCenter !== true || site.type !== 'largeWarehouse' || !urban(site.region) || !site.power)) return true;
     if (site.replacementRegion !== undefined && (!site.vendorCenter || site.vendorReplacement || !eligibleCity(state, site.replacementRegion) || site.region === site.replacementRegion)) return true;
+    if (site.replacementPlaceId !== undefined && placeById(site.replacementPlaceId)?.region !== site.replacementRegion) return true;
     if (site.vendorReplacement !== undefined && (site.vendorReplacement !== true || !site.vendorCenter)) return true;
     if (site.upkeepEscrow === undefined) return false;
     const week = 7 * regionalSpec(state, site.region, SITE_TYPES[site.type]).upkeep;

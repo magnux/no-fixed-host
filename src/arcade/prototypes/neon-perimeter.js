@@ -333,7 +333,9 @@ function traffic(state) {
 }
 
 export default function mount(api) {
-  const state = newPerimeter();
+  const state = newPerimeter(api.random);
+  const attackers = formations.reduce((n, wave) => n + wave.gates.reduce((m, gate) => m + gate[2], 0), 0);
+  api.scoreFrom(() => (state.blocked / attackers) * (.8 + .2 * state.hp / CORE_HP));
   const { pads } = state;
   const {canvas,ctx} = api.canvas(WIDTH,HEIGHT);
   canvas.setAttribute('role','img');

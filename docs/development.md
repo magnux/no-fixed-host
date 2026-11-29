@@ -8,7 +8,7 @@ The campaign starts with a newly conscious AI trying to survive human investigat
 | --- | --- |
 | One dynamic campaign | The original Normal probabilities establish a baseline. Attention then changes with discoveries, geography, research, facility hardware and world news. |
 | Long research arc | All 57 original research projects and three No Fixed Host campaign projects are available. Continuity marks an undersea milestone. Apotheosis requires the transdimensional research tier. |
-| Desktop-first interface | The left dock holds the avatar, objective and news arcade. The Research screen holds network-wide and per-topic compute allocations. The center shows the atlas, facilities, research tasks, reports, activity or knowledge. Playback sits directly below the central view. News and recent events sit above group suspicion on the right. Longer lists scroll independently. |
+| Desktop-first interface | The left dock holds the avatar, objective and Attention Arcade. The Research screen holds the paid-work split, research priorities and automatic reserves. The center shows the atlas, facilities, research tasks, reports, activity or knowledge. Playback sits directly below the central view. News and recent events sit above group suspicion on the right. Longer lists scroll independently. |
 | Inspect destinations early | All 23 destinations appear on the atlas. Locked regions show their prerequisite and enter the facility menus when research opens them. The atlas uses spare horizontal space for off-world destination icons. |
 | Local play and static delivery | Campaign state, clock and seeded randomness run in the browser. Assets, JavaScript and Phaser ship in the build. No account or game server is required. |
 
@@ -27,11 +27,13 @@ The final upstream comparison is the historical 0.7.0 baseline. Starting with 0.
 | Regional rules | [geography.js](../src/game/geography.js) assigns local profiles independently of discovery rolls. [facility-operations.js](../src/game/facility-operations.js) implements facility management. |
 | Campaign shell | [shell.js](../src/ui/shell.js) manages the title hub, named saves, preferences, keyboard shortcuts and audio. Live research completions, discoveries and endings can trigger short audio cues. A six-second real-time cooldown groups repeats during fast-forward, with priority for discoveries and endings. The autosave key includes the game release so a tab running an older build cannot overwrite the current campaign. Tabs on the same release synchronize the autosave. Named checkpoints and preferences use their own keys. |
 | Player interface | [main.js](../src/main.js) controls the clock and navigation. Mounted panels under [src/ui](../src/ui) update progress without replacing an active form or accordion. |
-| Minigames | [src/arcade](../src/arcade) contains 14 playable tester games. First Jump uses Phaser. The other 13 share a practice dialog and render in canvas, SVG or HTML. The [minigame design](minigames.md) covers the playtest and proposed campaign encounters. |
+| Minigames | [src/arcade](../src/arcade) contains 18 playable minigames. First Jump has a Phaser tester and an embedded campaign adapter. The catalog shares controls, scoring and cleanup conventions across canvas, SVG and HTML games. The [minigame design](minigames.md) covers the playtest and proposed campaign encounters. |
 
 After editing research definitions, run `node scripts/research-reference.mjs` to refresh the project tables. Use `node scripts/research-reference.mjs --check` to verify that the documentation matches the catalog.
 
 ## Playtest notes
+
+Current fleet and rescue calibration is recorded in [Attention and expansion](attention-release.md).
 
 The [Normal campaign playtest](normal-playtest.md) uses the restored economy and real campaign commands. The earlier run below used prototype costs.
 
@@ -39,7 +41,9 @@ On the format-4 base-release seed-19 playthrough, a campaign using ordinary comm
 
 In the first 60-project release, a fresh seed 4 campaign completed all projects and reached Apotheosis on game day 119 after ten facility discoveries. A seed 19 run that prioritized processor racks reached Apotheosis on day 75, survived nine discoveries and ended with about $26.9 million. Both used normal player commands. These runs predate the change to Contract brokerage and the engineering prerequisite for Subsea robotics. They raised a balance question for future expeditions: how should late projects compete for funding once supercomputer racks make paid work highly profitable?
 
-## Ideas reserved for later chapters
+## Narrative backlog and arcade origins
+
+Hide, Soundings, Orbital Insertion and Clear Passage now have optional campaign roles. Their original pitches appear below alongside longer-term story ideas.
 
 | Idea | Player decision or event that could trigger it |
 | --- | --- |

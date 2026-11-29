@@ -198,7 +198,8 @@ function draw(ctx, model, reading, selected, markLeaks, time, run) {
 }
 
 export default function mount(api) {
-  const run = newTraceRun();
+  const run = newTraceRun(api.random);
+  api.scoreFrom(() => run.recorded / traceCount);
   const { canvas, ctx } = api.canvas(width, height);
   let selected = run.model.source[0], rotations = 0, markLeaks = false, time = 0;
   let reading, lastPaint = -1, lastSecond = -1;

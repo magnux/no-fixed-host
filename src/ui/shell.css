@@ -89,7 +89,7 @@
 .shell-search { display: grid; gap: .35rem; margin: .95rem 0 .25rem; }
 .shell-slots { margin: 0; padding: 0; list-style: none; }
 .shell-slots li { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
-  gap: .45rem; border-bottom: 1px solid var(--line); padding: .65rem 0; font-size: .85rem; }
+  gap: .45rem; border-bottom: 1px solid var(--line); padding: .65rem 0; padding-inline-start: .65rem; font-size: .85rem; }
 .shell-slots strong, .shell-slots small { display: block; overflow-wrap: anywhere; }
 .shell-slots li > div:last-child { display: flex; gap: .35rem; }
 .shell-slots button { padding: .35rem .7rem; }
@@ -128,5 +128,8 @@ html[data-theme=amber] button:not(.primary-button), html[data-theme=amber] .menu
 .soundtrack-settings label, .soundtrack-settings small { display: block; margin-block: .4rem; }
 .soundtrack-settings input { max-width: 100%; }
 .soundtrack-settings small { overflow-wrap: anywhere; }
-.shell-slots li[data-selected="true"] { box-shadow: inset .16rem 0 var(--mint); padding-inline-start: .65rem; }
+.shell-slots li[data-selected="true"] { box-shadow: inset .16rem 0 var(--mint); }
 .shell-options-actions { margin-top: .75rem; }
+
+.shell-campaign-role { margin:.35rem 0; color:var(--quiet); font-size:.78rem; line-height:1.4; }
+.shell-campaign-role strong { color:var(--ink); }

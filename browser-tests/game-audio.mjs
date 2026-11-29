@@ -1,3 +1,4 @@
+import { beforeDiscovery } from './fixtures/discovery.js';
 import { openTesterFromCampaign, startCampaign } from './support/start-campaign.mjs';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -126,7 +127,7 @@ test('every tester entry produces music with the effects fader down; hiding paus
   await openTesterFromCampaign(page);
   const tester = page.locator('#campaign-shell');
   const entries = await tester.locator('[data-minigame]').all();
-  assert.equal(entries.length, 17);
+  assert.equal(entries.length, 18);
   for (const entry of entries) {
     const id = await entry.getAttribute('data-minigame');
     await clearNotes(page);
@@ -210,7 +211,7 @@ test('the weather radio can be heard with master sound off, then muted and close
   await staysSilent(page, 'the opt-in never enables the campaign soundtrack');
 });
 
-test('all 17 minigames produce action effects with the music fader down', async t => {
+test('all 18 minigames produce action effects with the music fader down', async t => {
   const page = await fresh(t);
   await options(page, false, true);
   await openTesterFromCampaign(page);
@@ -220,7 +221,7 @@ test('all 17 minigames produce action effects with the music fader down', async 
     'night-shift': ['Jump'], 'proof-of-pattern': ['Rotate ↻'], 'orbital-insertion': [/Transfer burn/],
     'clear-passage': ['Start escort'], 'hot-swap': [/Enter Foundry/, 'Fire'],
     'escape-character': ['Jump'], 'neon-perimeter': [/^Pulse/], 'dead-drop-circuit': ['Dispatch courier'],
-    'shadow-exchange': ['Jump'], 'toll-skimmer': ['Launch drone'], 'laser-constellation': ['Right impulse (D)'],
+    rollout: ['Start run'], 'shadow-exchange': ['Jump'], 'toll-skimmer': ['Launch drone'], 'laser-constellation': ['Right impulse (D)'],
     'black-start': ['Plunger'], 'tell-them-im-weather': ['Tune in'], 'ram-jam': ['Start meadow', /Twitt/],
   };
   for (const entry of await tester.locator('[data-minigame]').all()) {
@@ -240,9 +241,7 @@ test('all 17 minigames produce action effects with the music fader down', async 
 test('a live discovery sounds once and its saved incident stays silent when reopened', async t => {
   const page = await fresh(t);
   await options(page, false, true);
-  const campaign = createGame(19);
-  for (const region of ['europe', 'asia']) command(campaign, { type: 'build', siteType: 'relay', region });
-  advanceMinutes(campaign, 34 * 1440);
+  const campaign = beforeDiscovery();
   await page.locator('#file').setInputFiles({
     name: 'campaign.json', mimeType: 'application/json', buffer: Buffer.from(encodeCampaign(campaign)),
   });
@@ -250,11 +249,10 @@ test('a live discovery sounds once and its saved incident stays silent when reop
   await staysSilent(page, 'loading a saved campaign stays quiet');
   await resetPeak(page);
   await page.locator('#step').click();
-  const report = page.locator('#incident-dialog');
-  await report.waitFor();
+  assert.match(await page.locator('#loss-announcement').textContent(), /Égide/);
   await audible(page, 'live discovery');
   await page.reload();
-  await report.waitFor();
-  await report.getByRole('button', { name: 'Acknowledge' }).click();
-  await staysSilent(page, 'reading and acknowledging a saved discovery stays quiet');
+  await page.locator('html[data-threat="high"]').waitFor();
+  assert.equal(await page.locator('dialog[open]').count(), 0);
+  await staysSilent(page, 'restoring a saved discovery stays quiet');
 });

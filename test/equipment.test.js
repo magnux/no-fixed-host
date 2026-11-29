@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  advance, autoInstallQuote, autoUpgradeQuote, command, createGame, equipmentRank, hostRank, installQuote, installReason,
+  advance, advanceMinutes, autoInstallQuote, autoUpgradeQuote, command, createGame, equipmentRank, hostRank, installQuote, installReason,
   overview, researchReason, siteExposure, siteHardware, validateSave,
 } from '../src/game/engine.js';
 import { EQUIPMENT, SITE_TYPES, TECHS } from '../src/game/content.js';
@@ -42,7 +42,7 @@ test('expanding and replacing a processor stack takes the bank offline and respe
   advance(state, 23);
   assert.equal(siteHardware(state, site).cpu, 0);
   advance(state);
-  assert.equal(overview(state).activeCpu, backupCpu + 4);
+  assert.equal(overview(state).activeCpu, backupCpu + 2);
   assert.equal(installQuote(state, site.id, 'pc', 4).maxCount, 4);
   install(state, site, 'pc', 4);
   assert.equal(siteHardware(state, site).rawCpu, 0);
@@ -57,7 +57,7 @@ test('expanding and replacing a processor stack takes the bank offline and respe
   assert.deepEqual(siteHardware(state, site).offlineSlots, ['cpu']);
   advance(state);
   assert.deepEqual(siteHardware(state, site).installed.cpu, { itemId: 'gamingPc', count: 2 });
-  assert.equal(overview(state).activeCpu, backupCpu + 10);
+  assert.equal(overview(state).activeCpu, backupCpu + 5);
 });
 
 test('terrain, capacity and research gates guard installations before any mutation', () => {
@@ -81,19 +81,19 @@ test('installed peripherals modify CPU and concealment and survive a mid-project
   const resumed = decodeCampaign(encodeCampaign(state));
   for (const s of [state, resumed]) advance(s, 360);
   assert.deepEqual(resumed, state);
-  assert.equal(siteHardware(state, site).cpu, Math.floor(350 * 1.05));
+  assert.equal(siteHardware(state, site).cpu, 175 * 1.05);
   state.hour = 600;
   const expectedReduction = (1 - .05) * (1 - .025);
-  assert.equal(siteExposure(state, site).rates.news, Math.floor(75 * expectedReduction) / 10000);
+  assert.equal(siteExposure(state, site).rates.news, 37.5 * expectedReduction / 10000);
   assert.ok(installReason(state, site.id, 'warningSigns'));
   install(state, site, 'perimeterFencing');
   assert.equal(siteHardware(state, site).installed.security, null);
   assert.equal(siteHardware(state, site).installed.reactor.itemId, 'dieselGenerator');
   assert.equal(siteHardware(state, site).exposureFactor, 0.975);
-  assert.equal(siteHardware(state, site).cpu, Math.floor(350 * 1.05));
+  assert.equal(siteHardware(state, site).cpu, 175 * 1.05);
   install(state, site, 'highSpeedInternet');
   assert.equal(siteHardware(state, site).networkBonus, 0);
-  assert.equal(siteHardware(state, site).cpu, 350);
+  assert.equal(siteHardware(state, site).cpu, 175);
   const preview = decodeCampaign(encodeCampaign(state));
   assert.deepEqual(siteHardware(preview, preview.sites.at(-1)).offlineSlots, ['security', 'network']);
 });
@@ -139,7 +139,7 @@ test('orbital builds need satellite access and the orbital capsule also needs pr
   command(state, { type: 'developer', operation: 'construction' });
   advance(state);
   const capsule = state.sites.find(site => site.region === 'orbit');
-  assert.equal(siteHardware(state, capsule).rawCpu, 1);
+  assert.equal(siteHardware(state, capsule).rawCpu, 0.5);
   assert.match(installReason(state, capsule.id, 'server'), /fixed hardware/);
   command(state, { type: 'power', id: capsule.id, power: 'sleep' });
   assert.equal(decodeCampaign(encodeCampaign(state)).sites.find(site => site.id === capsule.id).power, 'sleep');
@@ -167,7 +167,7 @@ test('an orbital server commissions, accepts two processors and orbital gear, an
     install(state, site, itemId, itemId === 'server' ? 2 : 1);
   }
   advance(state, 120);
-  assert.equal(siteHardware(state, site).rawCpu, 20);
+  assert.equal(siteHardware(state, site).rawCpu, 10);
   assert.equal(siteHardware(state, site).networkBonus, 200);
   assert.equal(overview(state).tiers[1], siteHardware(state, site).cpu);
   assert.equal(overview(state).tiers[2], 0);
@@ -202,7 +202,7 @@ test('undersea Continuity cannot run or start entirely on remote dry-land safe C
   grantTechs(state, 'contracts', 'robotics', 'autonomousVehicles');
   state.sites.push({ id: 'host-2', type: 'capsule', region: 'moon', startedAt: 0, power: 'active' });
   state.nextSiteId++;
-  assert.equal(overview(state).safeCpu, 1);
+  assert.equal(overview(state).safeCpu, 0.5);
   assert.ok(researchReason(state, 'continuity'));
 });
 
@@ -214,7 +214,7 @@ test('discovery takes queued installations with the host; a surviving host with 
   state.sites.reverse();
   site.equipment = { ...siteHardware(state, site).installed, cpu: { itemId: 'pc', count: 1 } };
   install(state, site, 'warningSigns');
-  advance(state);
+  advanceMinutes(state, 60, {tipPolicy: 'decline'});
   assert.equal(state.sites.some(s => s.id === site.id), false);
   assert.ok(state.events.some(e => e.kind === 'site.discovered' && e.siteId === site.id));
   assert.equal(state.status, 'running');
@@ -226,13 +226,13 @@ test('discovery takes queued installations with the host; a surviving host with 
   other.site.equipment = { ...siteHardware(other.state, other.site).installed, cpu: { itemId: 'pc', count: 1 } };
   install(other.state, other.site, 'pc');
   assert.equal(siteHardware(other.state, other.site).rawCpu, 0);
-  advance(other.state);
+  advanceMinutes(other.state, 60, {tipPolicy: 'decline'});
   assert.equal(other.state.status, 'lost');
   assert.ok(other.state.sites.some(s => s.type === 'storageUnit' && siteHardware(other.state, s).cpu === 0));
   assert.ok(validateSave(other.state));
 });
 
-test('compute-priced installs draw on spare work and still respect their labor minimum', () => {
+test('compute-priced installs reserve native work and still respect their labor minimum', () => {
   const { state, site } = newWorkshop();
   state.cash = 2e6;
   grantTechs(state, 'quantumComputing');
@@ -241,25 +241,44 @@ test('compute-priced installs draw on spare work and still respect their labor m
   assert.equal(installQuote(state, site.id, 'quantumComputer', 2).work, spec.work * 2);
   command(state, { type: 'allocate', jobs: 100, research: 0 });
   advance(state, 3);
-  assert.equal(site.installations[0].work, 0);
-  assert.equal(site.installations[0].hours, 0);
+  assert.equal(site.installations[0].work, 3 * overview(state).activeCpu);
+  assert.ok(site.installations[0].hours <= 3);
   command(state, { type: 'allocate', jobs: 50, research: 0 });
   advance(state, 2);
-  assert.equal(site.installations[0].work, overview(state).activeCpu);
+  assert.equal(site.installations[0].work, 5 * overview(state).activeCpu);
+});
+
+test('partial racks fill the affordable portion of the fitted model ahead of stronger upgrades', () => {
+  const {state, site} = newWorkshop();
+  site.equipment = { ...siteHardware(state, site).installed, cpu: {itemId: 'gamingPc', count: 2} };
+  grantTechs(state, 'autonomousVehicles');
+  const unit = EQUIPMENT.gamingPc.cost;
+  state.cash = unit * 2 + unit / 2;
+  const request = autoUpgradeQuote(state, site.id);
+  assert.deepEqual(request.orders, [{itemId:'gamingPc', count:2, cost:unit*2}]);
+  state.cash = unit - 1;
+  assert.equal(autoUpgradeQuote(state, site.id).nextUnitCost, unit);
+  assert.deepEqual(autoUpgradeQuote(state, site.id).orders, []);
+  state.cash = unit * 15;
+  const full = autoUpgradeQuote(state, site.id);
+  assert.equal(full.orders[0].count, SITE_TYPES[site.type].slots - 2);
+  command(state, {type:'auto-upgrade', siteId:site.id, expectedOrders:full.orders});
+  assert.match(autoUpgradeQuote(state, site.id).reason, /in progress/);
 });
 
 test('auto-upgrade replaces only researched stronger occupied gear, preserving bank count and funding terms', () => {
   const { state, site } = newWorkshop();
+  const slots = SITE_TYPES[site.type].slots;
   site.equipment = {
-    cpu: { itemId: 'gamingPc', count: 3 }, network: null,
+    cpu: { itemId: 'gamingPc', count: slots }, network: null,
     reactor: { itemId: 'dieselGenerator', count: 1 }, security: { itemId: 'warningSigns', count: 1 },
   };
   grantTechs(state, 'autonomousVehicles', 'fuelOxidation');
   install(state, site, 'perimeterFencing');
   const quote = autoUpgradeQuote(state, site.id);
   assert.equal(quote.reason, '');
-  assert.deepEqual(quote.orders.map(({ itemId, count }) => [itemId, count]), [['mainframe', 3], ['fuelCell', 1]]);
-  assert.equal(quote.cost, EQUIPMENT.mainframe.cost * 3 + EQUIPMENT.fuelCell.cost);
+  assert.deepEqual(quote.orders.map(({ itemId, count }) => [itemId, count]), [['mainframe', slots], ['fuelCell', 1]]);
+  assert.equal(quote.cost, EQUIPMENT.mainframe.cost * slots + EQUIPMENT.fuelCell.cost);
   const before = structuredClone(state);
   const candidate = { type: 'auto-upgrade', siteId: site.id, expectedOrders: quote.orders };
   const forecast = projectResources(state, '24h', candidate);
@@ -276,7 +295,7 @@ test('auto-upgrade replaces only researched stronger occupied gear, preserving b
   assert.throws(() => command(state, candidate), /quote changed/);
   assert.deepEqual(state, submitted);
   advance(state, EQUIPMENT.fuelCell.hours);
-  assert.deepEqual(site.equipment.cpu, { itemId: 'mainframe', count: 3 });
+  assert.deepEqual(site.equipment.cpu, { itemId: 'mainframe', count: slots });
   assert.equal(site.equipment.reactor.itemId, 'fuelCell');
   assert.equal(site.equipment.security.itemId, 'perimeterFencing');
   assert.equal(site.equipment.network, null);
@@ -329,14 +348,14 @@ test('switching unfinished hardware forfeits paid work, releases its old commitm
   const cash = state.cash;
   const signature = slotSignature(site, 'cpu');
   assert.equal(installQuote(state, site.id, 'server').maxCount, 8);
-  assert.equal(projectedCompute(state, site, 'server', 8), 80);
+  assert.equal(projectedCompute(state, site, 'server', 8), 40);
   const replace = { type: 'install', siteId: site.id, itemId: 'server', count: 8, expectedSlot: signature };
   command(state, replace);
   const [replacement] = site.installations;
   assert.equal(site.installations.length, 2);
   assert.equal(site.installations[1], reactor);
   assert.equal(state.cash, cash);
-  assert.equal(replacement.cashRequired, 16000);
+  assert.equal(replacement.cashRequired, 11200);
   assert.equal(replacement.cashPaid, 0);
   assert.equal(replacement.work, 0);
   assert.equal(replacement.hours, 0);
@@ -354,9 +373,9 @@ test('adding to an installed CPU stack carries its completed procurement through
   advance(state, 24);
   install(state, site, 'pc', 4);
   const expanded = site.installations[0];
-  assert.deepEqual([expanded.cashRequired, expanded.cashPaid, expanded.hours], [4000, 2000, 0]);
+  assert.deepEqual([expanded.cashRequired, expanded.cashPaid, expanded.hours], [2800, 1400, 0]);
   advance(state, 8);
-  assert.equal(expanded.cashPaid, 2000);
+  assert.equal(expanded.cashPaid, 1400);
   assert.equal(expanded.hours, 8);
   const copy = decodeCampaign(encodeCampaign(state));
   advance(copy, 16);
@@ -364,7 +383,7 @@ test('adding to an installed CPU stack carries its completed procurement through
   install(state, site, 'server', 1);
   install(state, site, 'pc', 1);
   const restarted = site.installations[0];
-  assert.deepEqual([restarted.cashRequired, restarted.cashPaid, restarted.count], [500, 0, 1]);
+  assert.deepEqual([restarted.cashRequired, restarted.cashPaid, restarted.count], [350, 0, 1]);
   assert.equal(siteHardware(state, site).installed.cpu, null);
 });
 
@@ -372,6 +391,6 @@ test('CPU purchase preview distinguishes the current network from the network st
   const { state, site } = newWorkshop();
   grantTechs(state, 'internetTrafficManipulation');
   install(state, site, 'networkBackbone');
-  assert.equal(projectedCompute(state, site, 'server', 8, false), 80);
-  assert.equal(projectedCompute(state, site, 'server', 8), 84);
+  assert.equal(projectedCompute(state, site, 'server', 8, false), 40);
+  assert.equal(projectedCompute(state, site, 'server', 8), 42);
 });

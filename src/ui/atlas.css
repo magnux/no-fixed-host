@@ -193,3 +193,8 @@
 .atlas-wire-pin:is(:hover, :focus-visible)::before { opacity: 1; outline: 1px solid #ffe2d7; outline-offset: 2px; }
 .atlas-station-news { position: absolute; display: flex; right: 1px; top: 0; }
 #world-atlas .atlas-station-news .atlas-wire-pin { position: static; transform: none; }
+#world-atlas .atlas-wire-pin { z-index: 4; }
+.atlas-wire-pin:not([data-count="1"])::after {
+  content: attr(data-count); position: absolute; top: -3px; left: 13px; font: 9px var(--mono);
+  color: #ffcdc3; text-shadow: 0 1px 2px black;
+}

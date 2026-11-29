@@ -3,7 +3,7 @@ import test from 'node:test';
 import { EQUIPMENT, REGIONS, SITE_TYPES, TECHS } from '../src/game/content.js';
 import { ORIGINAL_TECHS } from '../src/game/research-tree.js';
 import { laborHours, researchEffects } from '../src/game/research.js';
-import { advance, buildReason, command, createGame, installReason, researchReason } from '../src/game/engine.js';
+import { advance, advanceMinutes, overview, buildReason, command, createGame, installReason, researchReason } from '../src/game/engine.js';
 
 test('all research can be reached from starting regions and eventually provides the four safety tiers', () => {
   assert.equal(Object.keys(ORIGINAL_TECHS).length, 57);
@@ -39,11 +39,12 @@ test('research unlocks its own designs and checks every parent of a joint projec
   // Establish capacity through regular lease orders while discovery grace is active.
   for (let i = 0; i < 8; i++) command(state, { type: 'build', siteType: 'relay', region: 'europe' });
   advance(state, 1);
-  command(state, { type: 'assign-research', id: 'intrusion', cpu: 30 });
-  advance(state, TECHS.intrusion.work / 30);
+  command(state, {type:'research',id:'intrusion'});
+  advanceMinutes(state, Math.ceil(60 * TECHS.intrusion.work / overview(state).nativeCpu));
   assert.deepEqual(state.completed, ['intrusion']);
-  command(state, { type: 'assign-research', id: 'personalIdentification', cpu: 30 });
-  advance(state, TECHS.personalIdentification.work / 30);
+  command(state, {type:'research',id:'personalIdentification'});
+  advanceMinutes(state, Math.ceil(60 * TECHS.personalIdentification.work / overview(state).nativeCpu));
+  command(state,{type:"allocate",jobs:100});
   assert.equal(buildReason(state, 'storageUnit', 'europe'), '');
   assert.match(researchReason(state, 'databaseManipulation'), /Stealth/);
   command(state, { type: 'build', siteType: 'storageUnit', region: 'europe' });

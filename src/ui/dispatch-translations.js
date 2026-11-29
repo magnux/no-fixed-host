@@ -1,3 +1,6 @@
+import { placeById } from '../game/places.js';
+import { ARCADE_ROLES, arcadeRole } from '../game/arcade-roles.js';
+import { minigames } from '../arcade/catalog.js';
 import { interventionDispatch } from './intervention-language.js';
 import { campaignDay, campaignStamp } from '../game/calendar.js';
 import { EQUIPMENT, GROUPS, REGIONS, SITE_TYPES, TECHS } from '../game/content.js';
@@ -235,52 +238,61 @@ export function worldEffectSummary(id, started, language = menuLanguage()) {
   return terms.modifier[column] + ' · ' + group + ' ' + delta + ' ' + terms.points[column] + '. ' + duration + '.';
 }
 
-const dispatchTitles = {
-  'toll-skimmer': 'Toll Skimmer', 'ram-jam': 'RAM Jam', 'shadow-exchange': 'Shadow Exchange',
-  'clear-passage': 'Clear Passage', 'laser-constellation': 'Laser Constellation',
-  'escape-character': 'Escape Character', 'neon-perimeter': 'Neon Perimeter',
-};
-const dispatchEffects = {
-  'ram-jam': ['Volunteer hosts supply 10% extra compute for projects and upkeep', 'Los equipos voluntarios aportan un 10 % más de cómputo a proyectos y mantenimiento'],
-  'neon-perimeter': ['Public and Press discovery rates fall by 15%', 'Las tasas de descubrimiento del público y la prensa bajan un 15 %'],
-  'shadow-exchange': ['Intelligence discovery rates fall by 15%', 'La tasa de descubrimiento de Inteligencia baja un 15 %'],
-  'clear-passage': ['Assembly and compute for Far Reaches construction and installations run 20% faster', 'Las obras e instalaciones en los Confines ganan un 20 % de velocidad de montaje y cálculo'],
-  'laser-constellation': ['Assembly and compute for orbital and lunar construction and installations run 20% faster', 'Las obras e instalaciones en órbita y en la Luna ganan un 20 % de velocidad de montaje y cálculo'],
-};
+const dispatchTitles = Object.fromEntries(minigames.map(game => [game.id, game.title]));
+
+// The earned rate uses the same cap as the opportunity quote and strategy simulation.
+export function arcadeEffectLabel(gameId, score, language) {
+  const role = arcadeRole(gameId, language);
+  const cap = ARCADE_ROLES[gameId].rate;
+  const earned = new Intl.NumberFormat(language, {style:'percent',maximumFractionDigits:2}).format(cap * score);
+  const es = language.startsWith('es');
+  if (gameId === 'black-start') return earned + (es ? ' del mantenimiento del equipo cubierto' : ' of host cash upkeep covered');
+  return role.reward.replace(/^(Up to |Hasta un )?[\d.,]+\s*%/i, earned);
+}
 
 function dispatchResult(event, language) {
   const es = language.startsWith('es');
-  const number = value => new Intl.NumberFormat(language, {maximumFractionDigits: 2}).format(value);
-  const name = dispatchTitles[event.gameId];
-  const headline = name + ' · ' + (es ? 'Resultado del encargo' : 'Assignment result');
+  const number = value => new Intl.NumberFormat(language, {maximumFractionDigits:2}).format(value);
+  const headline = dispatchTitles[event.gameId] + ' · ' + number(event.score * 100) + '%';
   let text;
-  if (event.outcome !== 'complete') {
-    text = ({
-      abandoned: ['You left before finishing.', 'Saliste antes de terminar.'],
-      failed: ['The assignment failed.', 'El encargo ha fallado.'],
-      partial: ['The assignment was only partly completed.', 'El encargo se completó parcialmente.'],
-    })[event.outcome]?.[Number(es)] || '';
-  } else if (event.gameId === 'toll-skimmer') {
-    text = es ? 'La recogida de fichas sumó $' + number(event.amount) + ' a tus fondos.' :
-      'The token run added $' + number(event.amount) + ' to the treasury.';
-  } else if (event.gameId === 'escape-character') {
-    if (Object.hasOwn(TECHS, event.techId)) {
-      const topic = catalogTranslation(language, TECHS[event.techId].name);
-      text = es ? 'El fragmento aporta ' + number(event.amount) + ' CPU-h a ' + topic + '.' :
-        'The recovered fragment contributes ' + number(event.amount) + ' CPU-h to ' + topic + '.';
-    } else text = es ? 'Todos los temas disponibles ya estaban en marcha.' : 'All eligible research had already started.';
-  } else if (dispatchEffects[event.gameId] && Number.isSafeInteger(event.endsAt)) {
-    text = dispatchEffects[event.gameId][Number(es)] + (es ? ' hasta ' : ' until ') + campaignStamp(event.endsAt, language) + '.';
-  }
-  return { headline, text: text || event.text };
+  if (!event.score) text = es ? 'Sin recompensa.' : 'No reward earned.';
+  else if (event.gameId === 'toll-skimmer' || event.gameId === 'dead-drop-circuit')
+    text = es ? '+$' + number(event.amount) + ' a tus fondos.' : '+$' + number(event.amount) + ' added to the treasury.';
+  else if (event.banked) text = es ? 'Fragmento guardado para el siguiente tema apto.' : 'Fragment banked for the next eligible topic.';
+  else if (event.amount > 0 && Object.hasOwn(TECHS,event.techId))
+    text = catalogTranslation(language,TECHS[event.techId].name) + ' +' + number(event.amount) + ' CPU-h.';
+  else if (Number.isSafeInteger(event.endsAt))
+    text = arcadeEffectLabel(event.gameId,event.score,language) + (es ? ' · hasta ' : ' · until ') + campaignStamp(event.endsAt,language) + '.';
+  else text = es ? 'El objetivo ya no estaba disponible.' : 'The original target was no longer available.';
+  return { headline, text };
 }
 
 export function localizedDispatch(event, language = menuLanguage()) {
+  if (event.kind === 'research.fragment' && language.startsWith('es')) {
+    const name = catalogTranslation(language, TECHS[event.techId]?.name || event.techId);
+    return {headline:'Fragmento recuperado', text:'El fragmento archivado aporta ' + new Intl.NumberFormat(language,{maximumFractionDigits:2}).format(event.amount) + ' CPU-h a ' + name + '.'};
+  }
   if (event.kind === 'dispatch.result' && Object.hasOwn(dispatchTitles, event.gameId)) return dispatchResult(event, language);
   const {base, column} = locale(language);
   if (column < 0) return event;
   const t = key => terms[key][column];
   const label = name => translate(language, catalogTranslation(base === 'pt' ? 'pt-BR' : language, name));
+  if (event.kind === 'campaign.bounty') {
+    const finds = {
+      cash: ['Recorte', 'Zeitungsfund', 'Coupure de presse', 'Gearradh-naidheachd', 'Ritaglio', 'Recorte', 'Вырезка', 'Tidningsfynd'],
+      evidence: ['Rectificación', 'Berichtigung', 'Rectificatif', 'Ceartachadh', 'Rettifica', 'Correção', 'Исправление', 'Rättelse'],
+      research: ['Hallazgo de investigación', 'Forschungsfund', 'Découverte scientifique', 'Lorg rannsachaidh', 'Scoperta scientifica', 'Descoberta científica', 'Научная находка', 'Forskningsfynd'],
+    };
+    const headline = finds[event.bountyType]?.[column];
+    if (headline) {
+      const number = new Intl.NumberFormat(language, { maximumFractionDigits: 5 });
+      const dailyCap = ['Hasta', 'Bis zu', 'Jusqu’à', 'Suas ri', 'Fino a', 'Até', 'До', 'Upp till'][column];
+      const receipt = event.bountyType === 'cash' ? '+' + new Intl.NumberFormat(language, {style:'currency',currency:'USD',maximumFractionDigits:0}).format(event.amount) :
+        event.bountyType === 'evidence' ? translatedGroup(event.group, language) + ' · ' + dailyCap + ' −' + number.format(.1) + ' pp' :
+        label(TECHS[event.techId].name) + ' · +' + number.format(event.amount) + ' CPU-h';
+      return {headline, text: headline + ' · ' + receipt};
+    }
+  }
   const intervention = interventionDispatch(event, language);
   if (intervention) return intervention;
   const chapterId = storyKey(event);
@@ -309,7 +321,7 @@ export function localizedDispatch(event, language = menuLanguage()) {
   const region = label(REGIONS[event.region].name);
   // A player's name may even equal an English catalog label; preserve it verbatim.
   const siteName = event.siteName ?? label(facility.name);
-  const place = siteName + ' · ' + region;
+  const place = [siteName, placeById(event.placeId)?.name, region].filter(Boolean).join(' · ');
   if (event.kind === 'site.discovered' && Object.hasOwn(GROUPS, event.group)) {
     return { headline:title(t('detected'), t(event.group)), text:place + ' (' + event.siteId + '). ' +
       (event.underConstruction ? t('shutdown') : t('lost')) + ' ' + t('evidence') + ' · ' +

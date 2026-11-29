@@ -39,6 +39,16 @@ test('the highway has a reachable coin in every row and stops at sixty seconds',
   }
 });
 
+test('the first earned token counts and an unattended flight earns none', () => {
+  const active=startFlight(seeded(7)), row=active.rows[0];
+  while(active.target!==row.coin) changeLane(active,Math.sign(row.coin-active.target));
+  stepFlight(active,row.time);
+  assert.equal(active.collected,1);
+  assert.equal(flightScore(active),1/35);
+  const idle=startFlight(seeded(7));
+  stepFlight(idle,60);assert.equal(flightScore(idle),0);
+});
+
 test('climbing a mast protects the haul, misses low coins, and needs two seconds to recharge', () => {
   const flight = startFlight(seeded(4));
   const mast = flight.rows[0].mast;

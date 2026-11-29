@@ -61,7 +61,7 @@
         <aside class="command-dock" aria-label="Campaign management">
           <section id="ai-avatar" class="panel avatar-panel" aria-label="AI avatar"></section>
           <section id="objective" class="panel objective"></section>
-          <section id="arcade-dock" class="panel arcade-dock" aria-label="News arcade"></section>
+          <section id="arcade-dock" class="panel arcade-dock" aria-label="Attention Arcade"></section>
         </aside>
         <div class="primary">
           <nav id="nav" aria-label="Campaign views"></nav>
@@ -82,6 +82,7 @@
           <section id="suspicion" class="panel dock-panel"></section>
         </aside>
       </div>
+      <div id="loss-announcement" class="sr-loss" role="status" aria-live="polite"></div>
       <div id="notice" role="status" aria-live="polite"></div>
       <noscript>Enable JavaScript to play No Fixed Host.</noscript>
     </main>
@@ -91,21 +92,13 @@
       <p class="tip-description" id="tip-description"></p>
       <p class="tip-consequence" id="tip-consequence"></p>
       <p class="tip-balance"></p>
-      <div class="dialog-actions">
-        <button type="button" data-action="decline-tip" autofocus></button>
-        <button type="button" class="primary-button" data-action="pay-tip"></button>
+      <div class="rescue-round" hidden>
+        <p class="rescue-hud"></p><div class="rescue-stage" tabindex="-1" role="group" aria-label="Hot Swap"></div>
+        <div class="rescue-controls"></div><p class="rescue-status" role="status"></p>
       </div>
-    </dialog>
-    <dialog id="incident-dialog" aria-labelledby="incident-title" aria-describedby="incident-text">
-      <p class="incident-label">Discovery report</p>
-      <h2 id="incident-title"></h2>
-      <p class="incident-source" id="incident-source"></p>
-      <p id="incident-text"></p>
-      <p class="incident-consequence" id="incident-consequence"></p>
       <div class="dialog-actions">
-        <button type="button" id="incident-batch" data-action="discovery-batch" hidden>Read all dispatches</button>
-        <button type="button" data-action="inspect-discovery">Inspect region</button>
-        <button type="button" class="primary-button" data-action="acknowledge-discovery" autofocus>Acknowledge</button>
+        <button type="button" data-action="decline-tip"></button>
+        <button type="button" class="primary-button" data-action="pay-tip" autofocus></button>
       </div>
     </dialog>
     <dialog id="version-dialog" aria-labelledby="version-title" aria-describedby="version-message">

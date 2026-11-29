@@ -5,7 +5,6 @@ import { overview, previewWork } from './engine.js';
 import { regionalSpec } from './geography.js';
 import { siteHasGrace } from './normal-difficulty.js';
 import { laborHours } from './research.js';
-import { taskReservations } from './research-tasks.js';
 import { spendableDollars, spendTreasury } from './treasury.js';
 
 export const WEEK = 7 * 1440;
@@ -69,7 +68,7 @@ export function contractorQuote(state, type, region, build) {
   if (reason) return quote;
   const economy = overview(state);
   const work = previewWork(state, economy);
-  let pool = economy.activeCpu - taskReservations(state, economy).jobs - work.researchCpu - economy.cpuUpkeep;
+  let pool = Math.max(0, economy.nativeCpu - economy.cpuUpkeep);
   for (const queued of state.builds) {
     if (queued.id === build?.id) break;
     pool -= work.orders.get(queued)?.cpu || 0;

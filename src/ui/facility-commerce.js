@@ -1,3 +1,4 @@
+import { placeById } from '../game/places.js';
 import { campaignStamp } from '../game/calendar.js';
 import { REGIONS, SITE_TYPES, TECHS } from '../game/content.js';
 import { campaignMinutes, siteExposure } from '../game/engine.js';
@@ -14,8 +15,8 @@ export const crewMarkup = `<div class="facility-crew" data-ref="crewPanel" hidde
   <label><input data-ref="useCrew" type="checkbox"> Hire ground contractors</label>
   <small data-ref="crewTerms"></small></div>`;
 
-export const acquisitionMarkup = `<details class="facility-offer" data-ref="acquisition" hidden>
-  <summary>Acquire an operating datacenter</summary>
+export const acquisitionMarkup = `<section class="facility-offer" data-ref="acquisition" hidden>
+  <h4>Acquire an operating datacenter</h4>
   <div class="facility-offer-body">
     <small data-ref="acquireTerms"></small>
     <section class="facility-risk"><h4>Discovery risk on handover</h4><dl data-ref="acquireRisk"></dl></section>
@@ -23,16 +24,16 @@ export const acquisitionMarkup = `<details class="facility-offer" data-ref="acqu
     <small data-ref="acquireRetainer"></small>
     <div class="facility-command"><button type="button" data-ref="acquire" class="accent-button">Acquire datacenter</button>
       <small data-ref="acquirePrice"></small></div>
-  </div></details>`;
+  </div></section>`;
 
 export const hostServicesMarkup = `<small data-ref="boostTerms"></small>
-  <details class="facility-offer" data-ref="retainerPanel" hidden><summary>Datacenter replacement</summary>
+  <section class="facility-offer" data-ref="retainerPanel" hidden><h4>Datacenter replacement</h4>
     <div class="facility-offer-body">
       <label data-ref="retainerField">Replacement district<select aria-label="Replacement district" data-ref="retainerDistrict"></select></label>
       <small data-ref="retainerTerms"></small>
       <div class="facility-command"><button type="button" data-ref="buyRetainer">Prepay replacement</button></div>
-    </div></details>
-  <details class="facility-offer" data-ref="standbyPanel" hidden><summary>Standby host</summary>
+    </div></section>
+  <section class="facility-offer" data-ref="standbyPanel" hidden><h4>Standby host</h4>
     <div class="facility-offer-body">
       <div class="facility-service-fields" data-ref="standbyFields">
         <label>Primary to protect<select aria-label="Primary to protect" data-ref="primary"></select></label>
@@ -40,7 +41,7 @@ export const hostServicesMarkup = `<small data-ref="boostTerms"></small>
       </div>
       <small data-ref="standbyTerms"></small>
       <div class="facility-command"><button type="button" data-ref="standby">Designate standby</button></div>
-    </div></details>`;
+    </div></section>`;
 
 const stamp = minute => campaignStamp(minute, menuLanguage());
 const nameOf = site => site.name || catalogLabel(SITE_TYPES[site.type].name);
@@ -167,8 +168,6 @@ export function updateHostServices(session, site) {
   const newHost = e.standbyPanel.dataset.siteId !== site.id;
   if (newHost) {
     e.standbyPanel.dataset.siteId = site.id;
-    e.standbyPanel.open = false;
-    e.retainerPanel.open = false;
     e.primary.value = '';
     e.standbyTopic.value = '';
     e.retainerDistrict.value = '';
@@ -185,7 +184,7 @@ export function updateHostServices(session, site) {
       retainer = retainerQuote(state, site.id, e.retainerDistrict.value);
       setText(e.retainerTerms, [formatPrice(retainer.cost), t('One replacement after discovery while a viable copy survives.'), t(retainer.reason)].filter(Boolean).join(' · '));
       e.buyRetainer.disabled = Boolean(retainer.reason);
-    } else setText(e.retainerTerms, covered ? t('Covered in {region}.', {region: catalogLabel(REGIONS[site.replacementRegion].name)}) : t('The prepaid replacement has been used.'));
+    } else setText(e.retainerTerms, covered ? t('Covered in {region}.', {region: [placeById(site.replacementPlaceId)?.name, catalogLabel(REGIONS[site.replacementRegion].name)].filter(Boolean).join(', ')}) : t('The prepaid replacement has been used.'));
   }
   const designation = state.standby;
   const armed = designation?.siteId === site.id;
@@ -225,7 +224,7 @@ export function bindFacilityCommerce(session, perform, refresh, confirm) {
     const quote = contractorQuote(session.state, build.type, build.region, build);
     if (!quote.reason) confirm({ type: 'hire-contractors', id }, t('Hire ground contractors'), crewTerms(quote), t('Hire crew'), t('Crew hired'));
   });
-  e.acquire.addEventListener('click', () => perform({type: 'acquire-datacenter', region: session.region,
+  e.acquire.addEventListener('click', () => perform({type: 'acquire-datacenter', region: session.region, placeId: session.place.id,
     replacementRegion: e.acquireDistrict.value}, t('Datacenter acquired.')));
   e.buyRetainer.addEventListener('click', () => perform({type: 'buy-retainer', siteId: session.expandedId,
     region: e.retainerDistrict.value}, t('Replacement secured.')));

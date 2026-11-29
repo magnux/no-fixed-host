@@ -1,3 +1,4 @@
+import { spendableDollars } from './treasury.js';
 import { EQUIPMENT, SITE_TYPES, TECHS } from './content.js';
 import { regionFactors } from './geography.js';
 import { validOrderFunding } from './work-order.js';
@@ -47,7 +48,7 @@ export function siteHardware(state, site) {
   const rawCpu = spec.fixedCpu ? spec.cpu : quality('cpu') * (installed.cpu?.count || 0);
   const networkBonus = quality('network');
   const exposureNumerator = (10_000 - quality('reactor')) * (10_000 - quality('security'));
-  const nativeCpu = rawCpu ? Math.max(1, Math.floor(rawCpu * (10_000 + networkBonus) / 10_000 * regionFactors(state, site.region).cpu)) : 0;
+  const nativeCpu = rawCpu ? Math.max(.01, Math.round(rawCpu * (10_000 + networkBonus) / 100 * regionFactors(state, site.region).cpu) / 100) : 0;
   const burstCpu = site.power === 'active' && boostActive(state, site) ? nativeCpu : 0;
   return {
     installed, cpu: nativeCpu + burstCpu, nativeCpu, burstCpu, rawCpu, capacity: spec.slots, fixedProcessor: spec.fixedCpu || null,
@@ -131,6 +132,17 @@ function equipmentPackage(state, siteId, upgrading) {
     return { orders, cost, reason: 'Choose an operating campaign and a customizable facility.' };
   }
   const installed = installedEquipment(site);
+  const bank = installed.cpu;
+  if (upgrading && bank && bank.count < slotsOf(site).slots && !site.vendorCenter && state.standby?.siteId !== site.id) {
+    if (site.installations?.some(order => EQUIPMENT[order.itemId].slot === 'cpu'))
+      return { orders, cost, reason: 'Processor installation already in progress.' };
+    const { itemId } = bank;
+    const unit = EQUIPMENT[itemId].cost;
+    const count = Math.min(slotsOf(site).slots - bank.count, Math.floor(spendableDollars(state) / unit));
+    if (!count) return { orders, cost, nextUnitCost: unit, reason: 'Insufficient cash for the next processor.' };
+    cost = count * unit;
+    return { orders: [{ itemId, count, cost }], cost, reason: installReason(state, siteId, itemId, count) };
+  }
   for (const slot of SLOTS) {
     const current = installed[slot];
     if (slot === 'cpu' && (site.vendorCenter || state.standby?.siteId === site.id)) continue;
@@ -192,6 +204,7 @@ export function orderInstallation(state, siteId, itemId, count, expectedSlot) {
   const credit = !pending && previous?.itemId === itemId ? previous.count : 0;
   if (previous && !credit) site.equipment = { ...installed, [terms.slot]: null };
   const order = {
+    attentionKey: siteId + '/' + itemId + '/' + state.nextEventId,
     siteId, itemId, count, cashRequired: terms.cost * (count + credit), cashPaid: terms.cost * credit,
     workRequired: terms.work * (count + credit), work: terms.work * credit,
     laborHours: laborHours(state, terms), hours: 0,

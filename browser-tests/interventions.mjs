@@ -1,3 +1,4 @@
+import { beforeDiscovery } from './fixtures/discovery.js';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
@@ -65,31 +66,13 @@ test('the investigation desk quotes independent cooldowns and retains a reviewed
   await page.locator('.chronicle-console').getByRole('button', { name: 'Estudio científico encargado' }).waitFor();
 });
 
-test('fast-forward holds an unfiled tip at the discovery minute through reload and resolution', async t => {
-  // The first detector draw is zero. Search a few survey seeds for an accepted
-  // offer while keeping the normal site exposure and campaign commands intact.
-  let beforeTip;
-  for (let seed = 1; seed <= 256; seed++) {
-    const game = createGame(seed);
-    game.hour = 25 * 24;
-    game.cash = 10_000;
-    game.rng = 634785765;
-    const simulation = structuredClone(game);
-    advanceMinutes(simulation, 1);
-    const offer = simulation.interventions.tip;
-    if (!offer) continue;
-    command(simulation, {type: 'resolve-tip', siteId: offer.siteId, pay: true});
-    if (simulation.events.some(e => e.kind === 'news.tip-result' && e.outcome === 'accepted')) {
-      beforeTip = game;
-      break;
-    }
-  }
-  assert.ok(beforeTip);
+test('fast-forward holds a journalist’s quote through reload and pays exactly once', async t => {
+  const beforeTip = beforeDiscovery('bribe');
   const page = await openSavedGame(t, beforeTip);
   await page.locator('#fast').click();
-  const tip = page.getByRole('dialog', { name: 'An observer has a lead' });
+  const tip = page.getByRole('dialog', { name: 'Unfiled report' });
   await tip.waitFor();
-  const paid = tip.getByRole('button', { name: /Pay observer/ });
+  const paid = tip.getByRole('button', { name: /Pay contact/ });
   assert.ok(await paid.isEnabled());
   const current = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)).campaign, CAMPAIGN_STORAGE_KEY);
   const pending = await current();
@@ -107,4 +90,31 @@ test('fast-forward holds an unfiled tip at the discovery minute through reload a
   assert.equal(settled.cash, pending.cash - pending.interventions.tip.price);
   assert.equal(settled.minute, 1);
   assert.equal(await page.locator('#pause').getAttribute('aria-pressed'), 'true');
+});
+
+test('Hot Swap mounts one local stage and restores the interrupted grade without restarting', async t => {
+  const page = await openSavedGame(t, beforeDiscovery('hot-swap'));
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.locator('#run').click();
+  const dialog = page.getByRole('dialog', { name:'Extraction window' });
+  await dialog.getByRole('button', {name:'Play Hot Swap'}).click();
+  await dialog.locator('canvas').waitFor();
+  assert.equal(await dialog.getByRole('button', {name:/Pay contact/}).count(), 0);
+  assert.ok(await dialog.getByRole('button', {name:/Resolve extraction/}).isEnabled());
+  const snapshot = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)).campaign, CAMPAIGN_STORAGE_KEY);
+  const playing = await snapshot();
+  assert.ok(playing.interventions.tip.playing);
+  assert.equal(playing.minute,1);
+  await page.reload();
+  await dialog.waitFor();
+  assert.equal(await dialog.locator('canvas').count(), 0);
+  assert.equal(await dialog.getByRole('button', {name:'Play Hot Swap'}).count(), 0);
+  assert.equal(await dialog.getByRole('button', {name:'Accept facility loss'}).isVisible(), false);
+  await dialog.getByRole('button', {name:/Resolve extraction/}).click();
+  await dialog.waitFor({state:'hidden'});
+  const resolved = await snapshot();
+  assert.equal(resolved.interventions.tip, null);
+  assert.equal(resolved.events.filter(e => e.kind === 'site.rescueResult').length,1);
+  assert.deepEqual(errors,[]);
 });

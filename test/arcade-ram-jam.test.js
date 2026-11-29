@@ -69,7 +69,9 @@ test('all sheep can be greeted, and timeout distinguishes partial and empty floc
       stepMeadow(s, 1 / 60, { destination: ram, sync });
     }
     assert.equal(s.phase, 'complete');
-    assert.ok(s.time < 60);
+    assert.ok(s.time < 48);
+    assert.equal(s.rams.length, 5);
+    assert.ok(s.obstacles.some(o=>o.kind==='gpu'));
     assert.ok(s.rams.every(ram => ram.happy));
   }
   const empty = fresh(), one = fresh();

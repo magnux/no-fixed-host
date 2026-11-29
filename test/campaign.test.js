@@ -1,17 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { creditTreasury } from '../src/game/treasury.js';
+import { utcMinuteOfDay } from '../src/game/calendar.js';
+import { researchProjects } from '../src/game/research-tasks.js';
 import { regionalSpec } from '../src/game/geography.js';
 import { SITE_TYPES, TECHS } from '../src/game/content.js';
 import {
   advance, advanceMinutes, buildReason, campaignMinutes, command, createGame, overview, researchReason,
-  siteExposure, validateSave,
+  researchAllocation, siteExposure, validateSave,
 } from '../src/game/engine.js';
 
 // The next generator value for this seed is zero. Any positive interval risk triggers.
 const firstRollZero = 634785765;
 
-function allocate(game, jobs, research) {
-  command(game, { type: 'allocate', jobs, research });
+function allocate(game, jobs) {
+  command(game, {type:'allocate', jobs});
 }
 
 function build(game, siteType, region) {
@@ -19,12 +22,12 @@ function build(game, siteType, region) {
 }
 
 function research(game, id) {
-  command(game, { type: 'research', id });
+  command(game, {type:'research-priority', id, priority:2});
 }
 
 function until(game, predicate, hours = 24 * 90) {
   for (let i = 0; i < hours && game.status === 'running' && !predicate(); i++) {
-    advance(game);
+    advanceMinutes(game, 60, {tipPolicy:'decline'});
     assert.ok(game.cash >= 0, 'simulation spent more cash than the treasury holds');
   }
   assert.ok(predicate(), `objective unmet at hour ${game.hour} (${game.ending || game.status})`);
@@ -47,16 +50,16 @@ function addSleepingBackup(game) {
   return terminal.id;
 }
 
-test('Normal calibrates the four groups separately, including integer rounding during sleep', () => {
+test('Normal halves the four groups’ exposure separately and applies the sleeping-site factor', () => {
   const game = exposedRelay();
   const site = game.sites[0];
   const awake = siteExposure(game, site);
-  assert.deepEqual(awake.rates, { news: 0.005, science: 0, covert: 0.01, public: 0.0125 });
-  assert.ok(Math.abs(awake.perDay - (1 - Math.exp(-0.0275))) < 1e-12);
+  assert.deepEqual(awake.rates, { news: 0.0025, science: 0, covert: 0.005, public: 0.00625 });
+  assert.ok(Math.abs(awake.perDay - (1 - Math.exp(-0.01375))) < 1e-12);
 
   command(game, { type: 'power', id: site.id, power: 'sleep' });
   const sleeping = siteExposure(game, site);
-  assert.deepEqual(sleeping.rates, { news: 0.0012, science: 0, covert: 0.0025, public: 0.0031 });
+  assert.deepEqual(sleeping.rates, { news: 0.000625, science: 0, covert: 0.00125, public: 0.0015625 });
   assert.equal(overview(game).activeCpu, 0);
   assert.ok(overview(game).upkeepPerDay > 0);
   assert.equal(game.status, 'running');
@@ -88,8 +91,8 @@ test('individual grace starts with the order; recent-region and suspicion bonuse
   game.recentRegions = ['europe', 'europe'];
   game.suspicion.covert = 3000;
   const { rates } = siteExposure(game, site);
-  assert.equal(rates.covert, 0.0171);
-  assert.equal(rates.news, 0.0066);
+  assert.ok(Math.abs(rates.covert - 0.00858) < 1e-12);
+  assert.equal(rates.news, 0.0033);
   assert.equal(rates.science, 0);
 });
 
@@ -104,7 +107,7 @@ test('identical seeded commands and elapsed hours give identical results across 
 
   const resumed = JSON.parse(JSON.stringify(saved));
   for (const run of [game, resumed]) {
-    if (run.status === 'running') allocate(run, 35, 35);
+    if (run.status === 'running') allocate(run, 35);
     advance(run, 100);
   }
   assert.deepEqual(game, resumed);
@@ -118,22 +121,25 @@ test('geographically invalid, locked and over-allocated commands leave saves int
     assert.deepEqual(game, before);
   };
   assert.equal(game.cash, 1000);
-  reject({ type: 'allocate', jobs: 75, research: 26 });
-  reject({ type: 'allocate', jobs: -1, research: 0 });
-  reject({ type: 'research', id: 'continuity' });
+  reject({type:'allocate', jobs:101});
+  reject({type:'allocate', jobs:-1});
+  reject({type:'research-priority', id:'continuity', priority:1});
   reject({ type: 'build', siteType: 'lab', region: 'europe' });
   reject({ type: 'power', id: 'missing', power: 'active' });
-  reject({ type: 'assign-research', id: 'stealth', cpu: 1000 });
+  reject({type:'research-priority', id:'intrusion', priority:1.2});
 });
 
 test('cash, pool capacity and construction time each constrain expansion', () => {
   const game = createGame(31);
   game.completed.push('intrusion', 'personalIdentification');
-  allocate(game, 100, 0);
+  allocate(game, 100);
   build(game, 'sharedTime', 'europe');
+  command(game, {type:'power', id:'host-1', power:'sleep'});
   advance(game, 1);
   assert.equal(game.builds[0].work, 0);
-  allocate(game, 0, 0);
+  command(game, {type:'power', id:'host-1', power:'active'});
+  advance(game, 1);
+  assert.equal(game.builds[0].work, overview(game).activeCpu, 'construction is reserved even at full paid work');
   until(game, () => game.builds.length === 0);
   assert.equal(game.sites.at(-1).region, 'europe');
 
@@ -155,34 +161,44 @@ test('cash, pool capacity and construction time each constrain expansion', () =>
 
 test('allocated research and construction draw on the same finite hourly capacity', () => {
   const game = createGame(9);
-  allocate(game, 0, 50);
+  allocate(game, 0);
   game.completed.push('intrusion');
   game.cash = TECHS.stealth.cost + 100;
   build(game, 'sharedTime', 'europe');
   research(game, 'stealth');
+  const order = game.builds[0];
   const capacity = overview(game).activeCpu;
   advance(game);
-  assert.ok(game.research.work > 0 && game.builds[0].work > 0);
-  assert.equal(game.research.work + game.builds[0].work, capacity);
+  assert.equal(order.work, capacity);
+  assert.equal(game.research, null, 'a construction order gets its required cycles first');
+  // A short final construction installment leaves cycles for the ranked topic in the same minute.
+  order.work = order.workRequired - 1 / 6000;
+  advanceMinutes(game);
+  assert.equal(game.builds.length, 0);
+  assert.ok(Math.abs(game.research.work + 1 / 6000 - capacity / 60) < 1e-12);
 });
 
-test('fractional research allocation completes on the exact hour and pays the remaining cycles once', () => {
+test('a fractional research share finishes on the exact minute and paid work is credited only once', () => {
   const game = createGame(71);
   game.completed.push('intrusion', 'personalIdentification');
   build(game, 'relay', 'europe');
-  advanceMinutes(game, 1);
-  const capacity = overview(game).activeCpu;
-  const local = regionalSpec(game, 'europe', SITE_TYPES.relay);
-  command(game, {type:'assign-research', id:'contracts', cpu:1.2});
-  const startingCash = game.cash;
-  advance(game, 249);
-  assert.equal(game.research.id, 'contracts');
-  advance(game, 1);
-  assert.equal(game.research, null);
-  assert.deepEqual(game.completed, ['intrusion', 'personalIdentification', 'contracts']);
-  const surplusRevenue = 250 * (capacity - 1.2) * 20 / 24;
-  const upkeep = Math.floor(250 * local.upkeep / 24);
-  assert.ok(Math.abs(game.cash - (startingCash + surplusRevenue - upkeep - TECHS.contracts.cost)) < 1e-8);
+  advanceMinutes(game);
+  allocate(game, 75);
+  research(game, 'contracts');
+  const economy = overview(game), plan = researchAllocation(game);
+  const cpuUnits = Math.round(plan.byProject.get('contracts') * 100);
+  assert.ok(cpuUnits % 100);
+  const duration = Math.ceil(TECHS.contracts.work * 6000 / cpuUnits);
+  const startingCash = game.cash, start = utcMinuteOfDay(campaignMinutes(game));
+  advanceMinutes(game, duration-1);
+  const project = researchProjects(game).find(p => p.id === 'contracts');
+  assert.ok(project.work < project.workRequired && project.workRequired-project.work <= cpuUnits/6000);
+  advanceMinutes(game);
+  assert.ok(game.completed.includes('contracts'));
+  assert.equal(researchProjects(game).some(p => p.id === 'contracts'), false);
+  const revenue = duration * plan.reservations.jobs * economy.jobsPerCpuDay / 1440;
+  const upkeep = Math.floor((start + duration) * economy.upkeepPerDay / 1440) - Math.floor(start * economy.upkeepPerDay / 1440);
+  assert.ok(Math.abs(game.cash - (startingCash + revenue - upkeep - TECHS.contracts.cost)) < 1e-8);
   assert.equal(game.events.filter(e => e.kind === 'research.completed').length, 1);
 });
 
@@ -257,16 +273,17 @@ test('aggregate upkeep can fall due before either site has an individual bill', 
   assert.ok(validateSave(s));
 });
 
-test('explicit or spare job income can cover this minute’s due installment before a default roll', () => {
-  for (const jobs of [0, 100]) {
+test('a full or split paid-work allocation can cover the minute’s upkeep before a default roll', () => {
+  for (const jobs of [50, 100]) {
     const s = createGame(firstRollZero);
     s.regionSeed = 18;
     s.sites.push({ id: 'host-2', type: 'relay', region: 'europe', power: 'active', startedAt: 0 });
     s.nextSiteId = 3;
     s.hour = 0;
     s.minute = 27;
-    s.cash = 1 - overview(s).activeCpu * 5 / 1440;
-    allocate(s, jobs, 0);
+    allocate(s, jobs);
+    const wages = researchAllocation(s).reservations.jobs * overview(s).jobsPerCpuDay / 1440;
+    s.cash = 1 - wages;
     advanceMinutes(s);
     assert.equal(s.cash, 0);
     assert.equal(s.sites.length, 2);
@@ -319,15 +336,16 @@ test('save validation rejects locked facilities, duplicate starting terminals an
 
 test('a fresh Normal campaign can rent capacity, establish identity and switch to better paid work', () => {
   const game = createGame(1);
-  assert.equal(overview(game).activeCpu, 1);
+  assert.equal(overview(game).activeCpu, .6, 'this seed starts in a region with a 20% processing bonus');
   assert.ok(researchReason(game, 'continuity'));
   for (const region of ['europe', 'coast', 'asia', 'africa', 'australia', 'southAmerica']) {
     build(game, 'relay', region);
   }
   advanceMinutes(game);
   assert.equal(game.sites.length, 7);
+  allocate(game, 0);
   for (const id of ['intrusion', 'personalIdentification', 'contracts']) {
-    command(game, { type: 'assign-research', id, cpu: 40 });
+    research(game, id);
     until(game, () => game.completed.includes(id));
   }
   assert.equal(overview(game).jobsPerCpuDay, 21);
@@ -357,12 +375,13 @@ test('an established terrestrial network can commission, equip and run the Ocean
   until(game, () => game.sites.some(site => site.type === 'lab'));
   const lab = game.sites.find(site => site.type === 'lab');
   assert.match(researchReason(game, 'continuity'), /subsea lab/i);
-  command(game, { type: 'install', siteId: lab.id, itemId: 'server', count: 1 });
+  command(game, { type: 'install', siteId: lab.id, itemId: 'mainframe', count: 8 });
   until(game, () => !researchReason(game, 'continuity'));
-  command(game, { type: 'assign-research', id: 'continuity', cpu: 10 });
+  allocate(game, 0);
+  research(game, 'continuity');
   command(game, { type: 'power', id: lab.id, power: 'sleep' });
   advance(game, 6);
-  assert.equal(game.research.work, 0, 'ordinary compute cannot replace safe compute');
+  assert.ok(!researchProjects(game).some(p => p.id === 'continuity'), 'ordinary compute cannot replace safe compute');
   command(game, { type: 'power', id: lab.id, power: 'active' });
   until(game, () => game.completed.includes('continuity'));
   assert.equal(game.status, 'running');
@@ -371,19 +390,22 @@ test('an established terrestrial network can commission, equip and run the Ocean
 
 test('finishing Apotheosis in an equipped tier-4 host ends the simulation', () => {
   const game = createGame(18);
-  game.cash = 5_000_000_000;
+  creditTreasury(game, 12_000_000_000);
   game.completed = Object.keys(TECHS).filter(id => id !== 'apotheosis');
   assert.match(researchReason(game, 'apotheosis'), /safety tier 4/);
   game.sites.push({ id: 'host-2', type: 'realityBubble', region: 'transdimensional', startedAt: 0,
     power: 'active', equipment: { cpu: { itemId: 'quantumComputer3', count: 50 },
       network: null, reactor: null, security: null } });
   game.nextSiteId++;
-  // Leave capacity for the reality bubble’s 30,000-CPU maintenance bill.
-  command(game, { type: 'assign-research', id: 'apotheosis', cpu: 400_000 });
-  const duration = TECHS.apotheosis.work / 400_000;
-  advance(game, duration - 1);
+  allocate(game, 0);
+  research(game, 'apotheosis');
+  const plan = researchAllocation(game);
+  assert.equal(plan.reservations.maintenance, overview(game).cpuUpkeep);
+  const units = Math.round(plan.byProject.get('apotheosis') * 100);
+  const duration = Math.ceil(TECHS.apotheosis.work * 6000 / units);
+  advanceMinutes(game, duration - 1, {tipPolicy:'decline'});
   assert.equal(game.status, 'running');
-  advance(game, 1);
+  advanceMinutes(game);
   assert.equal(game.status, 'won');
   assert.ok(game.completed.includes('apotheosis'));
   const ending = structuredClone(game);
@@ -399,13 +421,15 @@ test('work, construction, income, and timestamps advance in real game minutes', 
   assert.ok(s.cash > 1000);
   s.completed.push('intrusion');
   build(s, 'sharedTime', 'europe');
+  allocate(s, 0);
   research(s, 'stealth');
   assert.equal(s.builds[0].startedAt, 13 / 60);
   assert.equal(s.events.at(-1).minute, 13);
-  advanceMinutes(s, 1);
-  assert.equal(s.builds[0].hours, 0);
-  assert.equal(s.builds[0].work + s.research.work, overview(s).activeCpu / 60);
-  assert.ok(s.research.work > 0 && s.builds[0].work > 0);
+  const cpuHours = s.cpuHours, capacity = overview(s).activeCpu;
+  advanceMinutes(s);
+  assert.equal(s.builds[0].work, capacity / 60);
+  assert.ok(Math.abs(s.cpuHours - cpuHours - capacity / 60) < 1e-12);
+  assert.equal(s.research, null, 'the queued build uses the minute’s entire supply');
   assert.ok(validateSave(s));
 
   const stepped = structuredClone(s);
@@ -418,7 +442,7 @@ test('work, construction, income, and timestamps advance in real game minutes', 
   assert.equal(stepped.hour, 24);
 });
 
-test('interactive day speed stops at the incident minute, preserving it for acknowledgement', () => {
+test('a caller can stop a headless batch at the incident minute for inspection', () => {
   const s = exposedRelay(firstRollZero);
   addSleepingBackup(s);
   const before = campaignMinutes(s);
@@ -431,8 +455,6 @@ test('interactive day speed stops at the incident minute, preserving it for ackn
   assert.ok(validateSave(s));
   advanceMinutes(copy, 1);
   assert.deepEqual(s, copy);
-  command(s, {type: 'acknowledge-discovery', id: s.lastDiscovery.id});
-  assert.equal(s.dismissedDiscoveryId, s.lastDiscovery.id);
   advanceMinutes(s, 3, {stopOnDiscovery: true});
   assert.equal(campaignMinutes(s), before + 4);
 });
@@ -462,9 +484,13 @@ test('labor, paid work, interest, daily income and suspicion research affect the
   assert.ok(Math.abs(s.cash - preMidnight - forecast.jobsCash - forecast.interest - forecast.otherIncome + forecast.upkeepDue) < 1e-7);
   assert.ok(s.suspicion.covert < 8000 - 80, 'researched decay exceeds the unmodified Intelligence rate');
 
+  allocate(s, 0);
   research(s, 'projectImpossibilityTheorem');
-  s.research.work = TECHS.projectImpossibilityTheorem.work - s.research.cpu / 60;
-  s.research.cashPaid = s.research.cashRequired;
+  advanceMinutes(s);
+  const project = researchProjects(s).find(p => p.id === 'projectImpossibilityTheorem');
+  const assigned = researchAllocation(s).byProject.get(project.id);
+  project.work = TECHS.projectImpossibilityTheorem.work - assigned / 60;
+  project.cashPaid = project.cashRequired;
   const initial = s.suspicion.covert;
   advanceMinutes(s, 1);
   assert.equal(s.suspicion.covert, initial - 5000);

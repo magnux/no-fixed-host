@@ -3,6 +3,7 @@ import test from 'node:test';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import { advanceMinutes, command, createGame } from '../src/game/engine.js';
+import { TECHS } from '../src/game/content.js';
 import { PREF_KEY } from '../src/shell-storage.js';
 import { dossierLabel } from '../src/ui/dossier-translations.js';
 import { CAMPAIGN_STORAGE_KEY, encodeCampaign } from '../src/persistence.js';
@@ -26,17 +27,32 @@ async function researchPage(t, campaign, viewport, language = 'en') {
   return page;
 }
 
+function learn(state, ...targets) {
+  function complete(id) {
+    if (state.completed.includes(id)) return;
+    TECHS[id].requires.forEach(complete);
+    state.completed.push(id);
+  }
+  targets.forEach(complete);
+}
+
+function network() {
+  const state = createGame(19);
+  learn(state,'advancedAutonomousVehicles','advancedDatabaseManipulation','voiceSynthesis','advancedMediaManipulation','quantumComputing','solarCollectors','stockManipulation');
+  state.cash = 200_000;
+  state.sites.push({ id:'host-2', type:'storageUnit', region:'europe', power:'active', startedAt:0,
+    equipment:{cpu:{itemId:'clusterProcessor',count:4},reactor:null,network:null,security:null} });
+  state.nextSiteId++;
+  return state;
+}
 for (const language of ['en','de']) test('research funding updates preserve the dossier frame and reading position (' + language + ')', async t => {
-  const campaign = createGame(19);
-  for (const region of ['europe', 'asia']) command(campaign, { type: 'build', siteType: 'relay', region });
-  advanceMinutes(campaign, 34 * 1440);
-  command(campaign, { type: 'assign-research', id: 'telepresence', cpu: 10 });
-  command(campaign, { type: 'allocate', jobs: 25 });
+  const campaign = network();
+  command(campaign, {type:'research-priority', id:'advancedMemetics', priority:2});
+  command(campaign, {type:'allocate', jobs:5});
+  advanceMinutes(campaign,1);
   campaign.cash = 2;
   const page = await researchPage(t, campaign, { width: 1060, height: 720 }, language);
-  await page.locator('[data-tech-id=telepresence]').click();
-  await page.locator('#step').click();
-  await page.locator('#incident-dialog [data-action=acknowledge-discovery]').click();
+  await page.locator('[data-tech-id=advancedMemetics]').click();
   await page.locator('#fast').click();
   await page.locator('.research-dossier').evaluate(view => { view.scrollTop = 45; });
 
@@ -87,14 +103,12 @@ function readLayout() {
 
 for (const viewport of [{width:1200, height:720}, {width:1920, height:900}]) {
   test('at the end of both research panes the border and last lines hold still at Run and Fast speeds (' + viewport.width + ')', async t => {
-    const campaign = createGame(19);
-    for (const region of ['europe', 'asia']) command(campaign, {type:'build', siteType:'relay', region});
-    advanceMinutes(campaign, 1);
-    command(campaign, {type:'assign-research', id:'telepresence', cpu:10});
-    campaign.cash = 2201;
-    const page = await researchPage(t, campaign, viewport);
-    await page.locator('#research-unavailable').check();
-    await page.locator('[data-tech-id=telepresence]').click();
+    const campaign = network();
+    command(campaign,{type:'research-priority',id:'socioanalytics',priority:2});
+    command(campaign,{type:'allocate',jobs:0});
+    advanceMinutes(campaign,1);
+    const page = await researchPage(t,campaign,viewport);
+    await page.locator('[data-tech-id=socioanalytics]').click();
     for (const selector of ['.research-directory', '.research-dossier']) {
       await page.locator(selector).evaluate(el => { el.scrollTop = el.scrollHeight; });
     }
@@ -118,8 +132,11 @@ for (const viewport of [{width:1200, height:720}, {width:1920, height:900}]) {
 
 test('completing the selected topic preserves the frame and the ends of the changing lists', async t => {
   const campaign = createGame(19);
-  command(campaign, {type:'assign-research', id:'intrusion', cpu:1});
-  advanceMinutes(campaign, 360 * 60 - 2);
+  learn(campaign,'advancedAutonomousVehicles','advancedMediaManipulation','quantumComputing','solarCollectors','stockManipulation');
+  command(campaign,{type:'research-priority',id:'intrusion',priority:2});
+  command(campaign,{type:'allocate',jobs:0});
+  advanceMinutes(campaign,1);
+  campaign.research.work = 360 - .01;
   const page = await researchPage(t, campaign, {width:1200, height:720});
   await page.locator('[data-tech-id=intrusion]').click();
   assert.ok(await page.getByRole('region', {name: 'Reserved compute'}).isVisible());

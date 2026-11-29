@@ -23,7 +23,7 @@ export function createMigrationView(parent, getState, onSelect, onPulse) {
     this.mesh = this.add.graphics();
     layers.forEach(layer => layer.forEach(node => this.add.text(node.x, node.y + 15, node.name.toUpperCase(), caption).setOrigin(.5, 0)));
     const click = event => {
-      const rect = parent.getBoundingClientRect();
+      const rect = this.game.canvas.getBoundingClientRect();
       const x = (event.clientX - rect.left) * viewWidth / rect.width, y = (event.clientY - rect.top) * viewHeight / rect.height;
       const state = getState(), options = candidates(state);
       if (state.outcome !== 'active') return;
@@ -37,7 +37,9 @@ export function createMigrationView(parent, getState, onSelect, onPulse) {
       onPulse();
     };
     parent.addEventListener('pointerdown', click);
-    this.events.once('shutdown', () => parent.removeEventListener('pointerdown', click));
+    const remove = () => parent.removeEventListener('pointerdown', click);
+    this.events.once('shutdown', remove);
+    this.events.once('destroy', remove);
   }
   function update() {
     const state = getState(), g = this.mesh;

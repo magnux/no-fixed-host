@@ -1,3 +1,4 @@
+import { newResearchProject, researchProjects, trackResearch } from './research-tasks.js';
 import { TECHS } from './content.js';
 import { setWorldStory, WORLD_NEWS } from './events.js';
 import { creditTreasury, spendTreasury, spendableDollars, MAX_TREASURY } from './treasury.js';
@@ -35,9 +36,12 @@ export function developerCommand(state, action, { log, researchAllocation }) {
     }
     case 'research': {
       const assigned = researchAllocation(state).byProject;
-      const rows = [state.research, ...(state.researchQueue || [])].filter(row => row && assigned.get(row.id) > 0);
-      if (!rows.length) throw new Error('Assign CPU to sandbox research first.');
-      for (const row of rows) {
+      const active = [...assigned].filter(([, cpu]) => cpu > 0);
+      if (!active.length) throw new Error('Fund research CPU or activate a research boost first.');
+      const projects = new Map(researchProjects(state).map(project => [project.id, project]));
+      for (const [id] of active) {
+        const row = projects.get(id) ?? newResearchProject(id);
+        if (!projects.has(id)) trackResearch(state, row);
         row.cashPaid = row.cashRequired;
         row.work = TECHS[row.id].work;
         row.hours = TECHS[row.id].hours;

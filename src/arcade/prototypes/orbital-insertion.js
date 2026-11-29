@@ -96,6 +96,8 @@ export function trimOrbit(c, direction) {
 
 export function depart(c) {
   if (c.phase !== 'orbit') return false;
+  const instruments = telemetry(c);
+  c.crossedGate = instruments.circular && Math.abs(instruments.error) < .22;
   burn(c, impulse);
   c.phase = 'transfer';
   c.coast = 0;
@@ -104,6 +106,7 @@ export function depart(c) {
 
 function finishFlight(c, outcome, detail) {
   c.phase = outcome === 'failed' ? 'wreck' : 'landed';
+  c.landing = outcome === 'complete' ? 1 : outcome === 'partial' ? .5 : 0;
   c.braking = false;
   return { outcome, detail };
 }
@@ -150,6 +153,7 @@ export function stepFlight(c, dt) {
       const moon = moonAt(c.time);
       const separation = Math.hypot(moon.x - c.px, moon.y - c.py);
       if (separation < captureRadius) {
+        c.captured = true;
         c.phase = 'descent';
         const relativeX = c.dx + lunarRate * moon.y,
           relativeY = c.dy - lunarRate * moon.x;
@@ -446,6 +450,8 @@ function drawOrbit(ctx, c) {
 export default function mount(api) {
   const craft = startOrbit(),
     { canvas, ctx } = api.canvas(width, height);
+  craft.time = api.random() * 1.4;
+  api.scoreFrom(() => (Number(Boolean(craft.crossedGate || craft.captured)) + Number(Boolean(craft.captured)) + (craft.landing || 0)) / 3);
   canvas.setAttribute(
     'aria-label',
     'Live orbital trajectory, moving transfer gate and lunar landing instruments',

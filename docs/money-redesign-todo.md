@@ -6,9 +6,9 @@ Version 0.9.0 introduces ten ways to spend campaign dollars. Open a topic’s **
 
 - [x] **License research.** Credit work and cash already invested. Price the outstanding compute at 80% through 1,000% of its published job-value benchmark as prerequisite depth rises. Opening quotes include $60 for Intrusion and $1,875 for Personal Identification. Keep project prerequisites, physical fieldwork, Continuity’s ocean requirement and the prohibition on outside research at safety tiers 2–4.
 - [x] **Rent compute for a research topic.** A 24-hour reservation supplies up to one external CPU per eligible, unboosted owned CPU assigned. Charge 1.5× the higher of the published benchmark or earned job rate on additional CPU-hours actually delivered. Release unused funds.
-- [x] **Boost a host.** Add a host-bar action for 2× usable output for seven days followed by seven days of cooldown. The prepaid fee is twice a week’s local cash upkeep, with a $5/day minimum tariff on zero-cash-upkeep hosts. Early shutdown ends the extra exposure. Simpler processors incur up to 2× normal discovery hazard and the most advanced incur 1.10×. Extra cycles serve the AI’s own work.
+- [x] **Boost a host.** Add a host-bar action for a research-only bonus equal to native output for seven days followed by seven days of cooldown. The prepaid fee is twice a week’s local cash upkeep, with a $5/day minimum tariff on zero-cash-upkeep hosts. Early shutdown ends the extra exposure. Simpler processors incur up to 2× normal discovery hazard and the most advanced incur 1.10×. Extra cycles serve the AI’s own work.
 - [x] **Hire ground contractors.** Offer 2× speed on remaining ground assembly for a 25% surcharge on the remaining regional shell price. CPU work and procurement still apply. A crew leaves a temporary 1.20× local discovery hazard. Show the actual time saved before purchase.
-- [x] **Buy an operating datacenter.** Offer a mature urban site for $300 million once the campaign has operated an equipped lunar or Far Reaches host. The sealed bank supplies 96,000 CPU in a neutral district on handover. The buyer supplies cash alone. Include available safeguards. Earth-based construction can restore a frontier facility, which still needs its own bank for secure research.
+- [x] **Buy an operating datacenter.** Offer a mature urban site for $300 million once the campaign has operated an equipped lunar or Far Reaches host. The sealed bank supplies 48,000 CPU in a neutral district on handover. The buyer supplies cash alone. Include available safeguards. Earth-based construction can restore a frontier facility, which still needs its own bank for secure research.
 - [x] **Prepay a replacement datacenter.** A $150 million retainer buys one handover in another district if investigators discover the first center and a viable AI copy survives. The replacement inherits ordinary mature-site exposure. The first discovery remains on record.
 - [x] **Designate standby.** Select an existing equipped host, the research it should resume and a reserve of seven days’ local cash upkeep. On loss of the primary, wake the standby and restore eligible assignments. Sleeping sites still require upkeep and can still be found.
 
@@ -24,7 +24,9 @@ After Media Manipulation and the end of opening protection, offer a **$25,000** 
 
 Roll once per campaign for a **20% chance of a sponsorship exposé** during its run. On exposure, either Press or Intelligence receives **three evidence points**. Publish a short news item naming the group that connected the spending to the AI. This gives a player near the Intelligence loss threshold a reason to tolerate public suspicion. The next public campaign can start 30 days after launch. Quote the price, the reputational risk and the expiration before purchase.
 
-### Respond to an uncorroborated tip
+### Historical witness prototype (through 0.10.0)
+
+From 0.11.0 every discovered host rolls its own response. One-sixth offer a guaranteed paid contact, one-sixth offer Hot Swap and two-thirds record an immediate loss. See [the release rules](attention-release.md).
 
 Occasionally pause on an urban encounter *before* a formal report. For example, a contract technician notices a suspicious job on a server. One observer holds the only copy of the tip. An official raid, several simultaneous finds, and a report already filed always follow ordinary discovery rules.
 
@@ -38,7 +40,7 @@ Offer a **$50,000**, seven-day replication study after a Scientists discovery. T
 
 Dr. Mara Vale’s lab has a **50% chance** of identifying an ordinary explanation, a **30% chance** of an inconclusive result and a **20% chance** of corroboration. Apply **0.75×, 1× or 1.25×** to *future Scientists discovery hazard in that region* for 14 days after publication. All outcomes are published. The fee buys an independent test, so a player planning to rebuild in the region has to consider what a corroboration would do. The original discovery, lost site and its evidence remain in the history.
 
-## Release playtests
+## Historical 0.9 playtests
 
 Buying Intrusion and Personal Identification through the campaign commands beat computing both in all 24 three-relay openings tested. Computing both won in all 24 five-relay openings. An additional 32 paired 90-day Normal runs reproduced the no-tip baseline when every tip was declined, including treasury, surviving hosts, suspicion and both random streams.
 

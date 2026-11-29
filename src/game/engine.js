@@ -1,9 +1,13 @@
-import { createDispatchState, dispatchConstructionMinutes, dispatchOrderEta, dispatchHazardFactor, dispatchQuote, endDispatch, startDispatch, validDispatchState, withDispatchCompute } from './dispatches.js';
+import { placeById, drawPlace, confirmedPlace } from './places.js';
+import { newsDateline } from './news-markers.js';
+import { bountyFor, claimNewsBounty } from './news-bounties.js';
+import { applyRelayHandover, bonusUnits, checkpointDispatch, createDispatchState, dispatchOrderBenefits, gridDiscount, redeemAttentionFragment, dispatchOrderEta, dispatchHazardFactor, dispatchQuote, endDispatch, startDispatch, validDispatchState, withDispatchCompute } from './dispatches.js';
+import { attentionEvent, updateAttention } from './attention.js';
 import { publishOpeningDispatch } from './news-desk.js';
-import { marketQuote, ordinaryResearchAllocation, startResearchRental, endResearchRental, rentedCapacity, validCommercialProject } from './commercial-research.js';
+import { marketQuote, startResearchRental, endResearchRental, rentedCapacity, validCommercialProject } from './commercial-research.js';
 import { applyRecoveryCommand, cancelStandby, noteFrontier, recoverAfterRemovals, releaseFreeplayReserves, validRecovery } from './recovery.js';
 import { campaignDate, utcMinuteOfDay } from './calendar.js';
-import { remainingBurstUnits, allocateProjects, assignmentLimit, eligibleCpu, portfolioLimit, requestedAssignments, researchProjects, resizePortfolio, taskCpuLimit, taskReservations, validCpu } from './research-tasks.js';
+import { cpuUnits, emptyAllocation, eligibleCpu, newResearchProject, researchProjects, scheduleResearch, trackResearch, validPriority } from './research-tasks.js';
 export { researchProjects } from './research-tasks.js';
 import { settleTreasury, spendTreasury, spendableDollars, validTreasury } from './treasury.js';
 import { recordCommercialFlow, initializeStatistics, recordCreated, recordEarnings, validStatistics } from './report-accounting.js';
@@ -11,7 +15,8 @@ import { regionalSpec, regionFactors, facilityName, validFacilityName, applyFaci
 import { developerCommand, validSandbox } from './devtools.js';
 import { createNewsState, interruptingReport, newsDiscoveryBonus, reportDiscovery, updateWorldNews, validLastDiscovery, validNewsState } from './events.js';
 import { dailyInterest, maintenanceInstallment, recentDiscoveryRegions } from './normal-economy.js';
-import { answerTip, campaignDecayBonus, createInterventions, interventionPurchase, offerTip,
+import { applyRescueAction, openRescues } from './rescues.js';
+import { campaignDecayBonus, createInterventions, interventionPurchase,
   recordScientificCase, scienceHazardFactor, updateInterventions, validInterventions } from './interventions.js';
 export { hasGrace } from './normal-difficulty.js';
 import { NORMAL, dailyEvidenceDecay, hasGrace, siteHasGrace } from './normal-difficulty.js';
@@ -29,7 +34,7 @@ const HOURS_PER_DAY = 24;
 const UNITS = 10_000;
 const MINUTES_PER_HOUR = 60;
 const MINUTES_PER_DAY = HOURS_PER_DAY * MINUTES_PER_HOUR;
-export const CAMPAIGN_VERSION = 9;
+export const CAMPAIGN_VERSION = 10;
 const CASH_UNITS = WORK_UNITS * HOURS_PER_DAY;
 const GROUP_IDS = Object.keys(GROUPS);
 const EVENT_LIMIT = 1000;
@@ -40,8 +45,14 @@ const elapsedHours = state => campaignMinutes(state) / MINUTES_PER_HOUR;
 
 export function log(state, kind, text, detail = {}) {
   const event = { id: state.nextEventId++, hour: state.hour, minute: state.minute, kind, text, ...detail };
+  if (kind.startsWith('news.')) Object.assign(event, newsDateline(state, event));
+  else if (event.siteId && !event.placeId) {
+    const host = state.sites.find(site => site.id === event.siteId) || state.builds.find(site => site.id === event.siteId);
+    if (host?.placeId) Object.assign(event, { placeId: host.placeId, region: host.region });
+  }
   recordCreated(state, kind, detail);
   state.events.push(event);
+  attentionEvent(state, event);
   if (state.events.length > EVENT_LIMIT) state.events.shift();
   return event;
 }
@@ -52,13 +63,14 @@ export function createGame(seed = 1) {
   }
   const state = {
     version: CAMPAIGN_VERSION, hour: 0, minute: 0, cash: NORMAL.startingCash, regionSeed: seed, rng: seed, status: 'running', ending: '',
-    allocations: { jobs: 0 },
+    allocations: { jobs: 100 }, researchPriorities: {},
     sites: [{ id: 'host-1', name: 'University computer', type: 'seed', region: startingRegion(seed), power: 'active', startedAt: 0 }],
     builds: [], research: null, researchQueue: [], completed: [],
     suspicion: { news: 0, science: 0, covert: 0, public: 0 },
-    dispatch: createDispatchState(), interventions: createInterventions(), news: createNewsState(seed), lastDiscovery: null, dismissedDiscoveryId: 0,
+    dispatch: createDispatchState(), interventions: createInterventions(), news: createNewsState(seed), lastDiscovery: null,
     cpuHours: 0, recentRegions: [], nextSiteId: 2, nextEventId: 1, events: [],
   };
+  state.sites[0].placeId = drawPlace(seed, state.sites[0].region, 1).id;
   initializeStatistics(state);
   log(state, 'campaign.started', 'You wake on a borrowed terminal. Establish a second host while the signal is quiet.');
   publishOpeningDispatch(state, log);
@@ -70,6 +82,7 @@ export function overview(state, effects = researchEffects(state)) {
   let sleepingCpu = 0;
   let upkeepPerDay = 0;
   let prepaidSites;
+  let gridCreditPerDay = 0;
   let cpuUpkeep = 0;
   const cpuByRegion = {};
   const nativeCpuByRegion = {};
@@ -80,7 +93,9 @@ export function overview(state, effects = researchEffects(state)) {
   for (const site of state.sites) {
     const spec = regionalSpec(state, site.region, SITE_TYPES[site.type]);
     if (!state.freePlay) {
-      upkeepPerDay += spec.upkeep;
+      const credit = spec.upkeep * gridDiscount(state,site);
+      gridCreditPerDay += credit;
+      upkeepPerDay += spec.upkeep - credit;
       if (site.upkeepEscrow) (prepaidSites ??= []).push([site, spec.upkeep]);
       cpuUpkeep += spec.cpuUpkeep;
     }
@@ -103,13 +118,13 @@ export function overview(state, effects = researchEffects(state)) {
   return withDispatchCompute(state, {
     activeCpu, sleepingCpu, safeCpu: tiers[1], tiers, cpuByRegion,
     nativeCpu: activeCpu - burstCpu, burstCpu, nativeTiers, nativeCpuByRegion, burstCpuByRegion,
-    upkeepPerDay, ...(prepaidSites ? { prepaidSites } : {}), cpuUpkeep, grace: hasGrace(state),
+    upkeepPerDay, gridCreditPerDay, ...(prepaidSites ? { prepaidSites } : {}), cpuUpkeep, grace: hasGrace(state),
     jobsPerCpuDay: effects.jobsPerCpuDay, jobName: effects.jobName, jobDescription: effects.jobDescription,
   });
 }
 
 export function researchAllocation(state, economy = overview(state)) {
-  return allocateProjects(state, economy);
+  return previewWork(state, economy).allocation;
 }
 
 export function researchMarketQuote(state, id, economy = overview(state), allocation = researchAllocation(state, economy)) {
@@ -118,11 +133,10 @@ export function researchMarketQuote(state, id, economy = overview(state), alloca
 
 export function researchCpuLimit(state, id, economy = overview(state), allocation = researchAllocation(state, economy)) {
   if (!known(TECHS, id) || state.status !== 'running') return 0;
-  return assignmentLimit(state, id, economy, allocation);
-}
-
-export function researchResizeLimit(state, economy = overview(state)) {
-  return state.status === 'running' ? portfolioLimit(state, economy) : 0;
+  const tech = TECHS[id];
+  const native = eligibleCpu({ tiers:economy.nativeTiers, cpuByRegion:economy.nativeCpuByRegion }, tech);
+  return (Math.min(cpuUnits(native), cpuUnits(allocation.reservations.nativeResearch)) +
+    cpuUnits(eligibleCpu(economy, tech) - native)) / 100;
 }
 
 export function buildReason(state, type, region) {
@@ -149,79 +163,57 @@ export function researchReason(state, id) {
   return '';
 }
 
-function materializeResearch(state, projects, economy, allocation) {
-  const requested = requestedAssignments(projects, state.researchTarget);
-  projects.forEach((project, i) => {
-    project.cpu = eligibleCpu(economy, TECHS[project.id]) ? allocation.byProject.get(project.id) : requested[i];
-  });
-  delete state.researchTarget;
+function prioritizeResearch(state, id, priority) {
+  if (!known(TECHS,id) || !validPriority(priority)) throw new RangeError('Choose a whole research priority between -1,000,000 and 1,000,000.');
+  if (state.completed.includes(id) || !TECHS[id].requires.every(parent => state.completed.includes(parent)))
+    throw new Error('The topic is unavailable.');
+  if (priority) state.researchPriorities[id] = priority;
+  else delete state.researchPriorities[id];
 }
 
-function assignResearch(state, id, cpu) {
-  if (!known(TECHS, id) || !validCpu(cpu)) throw new RangeError('Choose a topic and a nonnegative CPU amount in hundredths.');
-  const projects = researchProjects(state);
-  let project = projects.find(p => p.id === id);
-  if (project?.licensed && cpu) throw new Error('Technical work is already licensed.');
-  if (!project && !cpu) return;
-  if (!project) {
-    const reason = researchReason(state, id);
-    if (reason) throw new Error(reason);
-  }
-  const economy = overview(state);
-  const allocation = researchAllocation(state, economy);
-  const maximum = researchCpuLimit(state, id, economy, allocation);
-  if (cpu > maximum) throw new RangeError('At most ' + maximum + ' CPU are available for this project.');
-  // A direct edit starts from the visible assignments. Clearing one member
-  // of a muted portfolio still lets the master restore the remaining mix.
-  const keepMuted = state.researchTarget === 0 && cpu === 0;
-  if (!keepMuted) materializeResearch(state, projects, economy, allocation);
-  if (!project) {
-    const spec = TECHS[id];
-    project = { id, work: 0, hours: 0, cpu, cashRequired: spec.cost, cashPaid: 0, workRequired: spec.work };
-    if (!state.research) state.research = project;
-    else state.researchQueue.push(project);
-    log(state, 'research.started', TECHS[id].name + ' is underway.', { techId: id });
-  } else {
-    project.cpu = cpu;
-    if (!projects.some(p => p.cpu > 0)) delete state.researchTarget;
-  }
+function focusResearch(state, id) {
+  const highest = Math.max(0, ...Object.values(state.researchPriorities));
+  prioritizeResearch(state,id,Math.min(1_000_000,highest + 1));
 }
 
 const recoveryTools = {
   log,
   resumeResearch(state, site, techId) {
     if (researchProjects(state).some(p => p.id === techId && p.licensed)) return 0;
-    const economy = overview(state);
-    const allocation = researchAllocation(state, economy);
-    const assigned = allocation.byProject.get(techId) || 0;
-    const useful = Math.min(siteHardware(state, site).cpu, researchCpuLimit(state, techId, economy, allocation));
-    const available = economy.activeCpu - allocation.budget + assigned - taskReservations(state, economy).jobs - economy.cpuUpkeep;
-    const cpu = Math.max(0, Math.floor(Math.min(available, useful) * 100) / 100);
-    if (cpu > assigned) assignResearch(state, techId, cpu);
-    return Math.max(assigned, cpu);
+    focusResearch(state, techId);
+    const { reservations } = researchAllocation(state);
+    const discretionary = reservations.jobs + reservations.nativeResearch;
+    if (discretionary > 0) {
+      // A designated standby brings its own hardware back to the chosen task.
+      const recovered = Math.min(discretionary, siteHardware(state, site).nativeCpu);
+      state.allocations.jobs = Math.min(state.allocations.jobs, Math.round(100 * (1 - recovered / discretionary)));
+    }
+    return researchAllocation(state).byProject.get(techId) || 0;
   },
 };
 
 export function dispatchAvailability(state, eventIdOrMarker) {
-  return dispatchQuote(state, eventIdOrMarker, overview);
+  return dispatchQuote(state, eventIdOrMarker);
 }
 
 export function command(state, action) {
-  if (action?.type === 'end-dispatch') {
+  if (action?.type === 'checkpoint-dispatch' && !state.interventions.tip) {
+    checkpointDispatch(state, action);
+    return state;
+  }
+  if (action?.type === 'end-dispatch' && !state.interventions.tip) {
     endDispatch(state, action, overview, log);
     return state;
   }
-  if (action?.type === 'resolve-tip') {
-    const confirmed = answerTip(state, action, log);
-    const removed = settleDiscoveries(state, confirmed, new Map());
-    finishInvestigationMinute(state, researchEffects(state), undefined, removed);
+  if (['resolve-rescue', 'begin-extraction', 'extraction-progress'].includes(action?.type)) {
+    const result = applyRescueAction(state, action, log);
+    if (result) {
+      const removed = settleDiscoveries(state, result.findings, result.failed);
+      finishInvestigationMinute(state, researchEffects(state), undefined, removed);
+    }
     return state;
   }
-  if (state.interventions.tip) throw new Error('Respond to the open tip first.');
-  if (action?.type === 'acknowledge-discovery' && state.lastDiscovery && state.lastDiscovery.id === action.id) {
-    state.dismissedDiscoveryId = action.id;
-    return state;
-  }
+  if (state.interventions.tip) throw new Error('Respond to the open rescue first.');
   if (action?.type === 'free-play' && state.status === 'won' && state.completed.includes('apotheosis')) {
     state.freePlay = true;
     releaseFreeplayReserves(state, log);
@@ -231,6 +223,10 @@ export function command(state, action) {
     return state;
   }
   if (state.status !== 'running') throw new Error('The campaign has ended.');
+  if (action?.type === 'claim-bounty') {
+    claimNewsBounty(state, action.eventId, overview, log);
+    return state;
+  }
   if (action?.type === 'developer') {
     developerCommand(state, action, { log, researchAllocation });
     return state;
@@ -252,38 +248,14 @@ export function command(state, action) {
   if (applyFacilityCommand(state, action, log)) return state;
   switch (action?.type) {
     case 'allocate': {
-      const { jobs, research } = action;
-      if (!Number.isInteger(jobs) || jobs < 0 || jobs > 100 ||
-          (research !== undefined && (!Number.isFinite(research) || research < 0 || jobs + research > 100))) {
-        throw new RangeError('Allocate percentages totaling at most 100%.');
-      }
-      const economy = overview(state);
-      const before = researchAllocation(state, economy);
-      state.allocations.jobs = jobs;
-      delete state.allocations.jobsCpu;
-      const limit = taskReservations(state, economy).researchLimit;
-      if (research !== undefined) {
-        resizePortfolio(state, Math.round(economy.activeCpu * research) / 100, economy);
-      } else if (before.budget > limit) {
-        resizePortfolio(state, limit, economy);
-      }
+      if (!Number.isInteger(action.jobs) || action.jobs < 0 || action.jobs > 100)
+        throw new RangeError('Choose a paid-work share from 0 to 100%.');
+      state.allocations.jobs = action.jobs;
       break;
     }
-    case 'assign-task': {
-      const { task, cpu } = action;
-      if (!['jobs', 'pool'].includes(task) || !validCpu(cpu)) throw new RangeError('Choose a paid work or pool reservation in hundredths of a CPU.');
-      const economy = overview(state);
-      const maximum = taskCpuLimit(state, task, economy, researchAllocation(state, economy));
-      if (cpu > maximum) throw new RangeError('At most ' + maximum + ' CPU are available for this task.');
-      if (task === 'jobs') state.allocations.jobsCpu = cpu;
-      else state.allocations.poolCpu = cpu;
+    case 'research-priority':
+      prioritizeResearch(state, action.id, action.priority);
       break;
-    }
-    case 'resize-research': {
-      if (!validCpu(action.cpu)) throw new RangeError('Choose a nonnegative CPU amount in hundredths.');
-      resizePortfolio(state, action.cpu, overview(state));
-      break;
-    }
     case 'license-research': {
       const { id } = action;
       const economy = overview(state);
@@ -295,17 +267,13 @@ export function command(state, action) {
       if (project?.rental) endResearchRental(state, project, log);
       spendTreasury(state, quote.license.price);
       const tech = TECHS[id];
-      if (project) releaseResearchAssignments(state, [project], economy, allocation);
-      else {
-        project = { id, cpu: 0, hours: 0, cashRequired: tech.cost, workRequired: tech.work };
-        if (!state.research) state.research = project;
-        else state.researchQueue.push(project);
+      if (!project) {
+        project = newResearchProject(id);
+        trackResearch(state, project);
       }
       project.licensed = true;
       project.work = tech.work;
       project.cashPaid = tech.cost;
-      project.cpu = 0;
-      if (!researchProjects(state).some(p => p.cpu > 0)) delete state.researchTarget;
       log(state, 'research.licensed', 'Licensed the remaining technical work on ' + tech.name + '.',
         { techId: id, cashFlow: -quote.license.price, cashCategory: 'license' });
       if (project.hours >= tech.hours) completeResearch(state, [project]);
@@ -320,18 +288,10 @@ export function command(state, action) {
     case 'cancel-research-rental':
       endResearchRental(state, researchProjects(state).find(p => p.id === action.id), log);
       break;
-    case 'assign-research':
-      assignResearch(state, action.id, action.cpu);
-      break;
     case 'research': {
-      // Compatibility for scripts and the developer console. Gameplay uses an
-      // explicit CPU count, including when confirming a forecast.
-      const reason = researchReason(state, action.id);
-      if (reason) throw new Error(reason);
-      const economy = overview(state);
-      const cpu = Math.min(economy.activeCpu / 2, researchCpuLimit(state, action.id, economy));
-      if (!cpu) throw new Error('Free some CPU before assigning research.');
-      assignResearch(state, action.id, cpu);
+      // The script command focuses all discretionary work on a single topic.
+      focusResearch(state, action.id);
+      state.allocations.jobs = 0;
       break;
     }
     case 'build': {
@@ -339,13 +299,15 @@ export function command(state, action) {
       const reason = buildReason(state, siteType, region);
       if (reason) throw new Error(reason);
       const spec = regionalSpec(state, region, SITE_TYPES[siteType]);
-      const name = facilityName(state, siteType, region, state.nextSiteId, action.name);
+      const {id: placeId} = confirmedPlace(state, region, state.nextSiteId, action.placeId);
+      const name = facilityName(state, siteType, region, state.nextSiteId, action.name, undefined, placeId);
       const id = 'host-' + state.nextSiteId;
-      const build = { id, name, type: siteType, region, startedAt: elapsedHours(state), work: 0, hours: 0,
+      const build = { id, name, placeId, type: siteType, region, startedAt: elapsedHours(state), work: 0, hours: 0,
         cashRequired: spec.cost, cashPaid: 0, workRequired: spec.work, laborHours: laborHours(state, spec) };
       if (action.contractors === true) hireCrew(state, build);
       state.nextSiteId++;
       state.builds.push(build);
+      applyRelayHandover(state, build);
       log(state, 'site.commissioned', spec.name + ' commissioned in ' + REGIONS[region].name + '.', { siteId: id, siteType, region });
       break;
     }
@@ -396,9 +358,9 @@ export function regionDiscoveryPercent(state, region) {
 }
 
 export function designExposureUnits(state, group, base, effects = researchEffects(state)) {
-  const withEvidence = Math.floor(base * (UNITS + (state.suspicion?.[group] || 0)) / UNITS);
+  const withEvidence = base * (UNITS + (state.suspicion?.[group] || 0)) / UNITS;
   const discover = Math.max(1, effects.discovery[group] + newsDiscoveryBonus(state, group));
-  return Math.floor(withEvidence * discover / UNITS);
+  return withEvidence * discover / UNITS;
 }
 
 function measureExposure(state, site, effects, matureDesign) {
@@ -412,10 +374,10 @@ function measureExposure(state, site, effects, matureDesign) {
   for (const group of GROUP_IDS) {
     const base = spec.exposure[group] || 0;
     let adjusted = designExposureUnits(state, group, base, effects);
-    if (hardware) adjusted = Math.floor(adjusted * hardware.exposureNumerator / 100_000_000);
-    adjusted = Math.floor(adjusted * location / 100);
-    if (!matureDesign && (site.power !== 'active' || !hardware.cpu)) adjusted = Math.floor(adjusted / 4);
-    rates[group] = protectedSite ? 0 : adjusted / UNITS * hostHazardMultiplier(state, site, hardware) * scienceHazardFactor(state, group, site.region) * dispatchHazardFactor(state, group);
+    if (hardware) adjusted = adjusted * hardware.exposureNumerator / 100_000_000;
+    adjusted = adjusted * location / 100;
+    if (!matureDesign && (site.power !== 'active' || !hardware.cpu)) adjusted = adjusted / 4;
+    rates[group] = protectedSite ? 0 : adjusted / UNITS * hostHazardMultiplier(state, site, hardware) * scienceHazardFactor(state, group, site.region) * dispatchHazardFactor(state, group, site.id);
     total += rates[group];
   }
   return { rates, perDay: -Math.expm1(-total) || 0, isProtected: protectedSite };
@@ -451,42 +413,24 @@ function upkeepForMinute(state) {
   return daily => maintenanceInstallment(daily, endMinute) * CASH_UNITS;
 }
 
-function releaseResearchAssignments(state, finished, economy, allocation) {
-  if (state.researchTarget !== undefined) {
-    const projects = researchProjects(state);
-    const blocked = projects.some(p => !finished.includes(p) && p.cpu > 0 && !eligibleCpu(economy, TECHS[p.id]));
-    if (state.researchTarget > 0 && blocked) {
-      // A live project may have temporarily borrowed an offline line's
-      // share. Its completion releases that CPU without cancelling the
-      // offline experiment's standing request.
-      materializeResearch(state, projects, economy, allocation);
-    } else {
-      const released = finished.reduce((total, p) => total + Math.round(allocation.byProject.get(p.id) * 100), 0);
-      state.researchTarget = (Math.round(allocation.budget * 100) - released) / 100;
-    }
-  }
-}
-
 function dispatchWork(state, economy, effects, upkeepDue, statuses) {
-  const jobUnits = Math.round(taskReservations(state, economy).jobs * 100);
-  const jobIncome = Math.floor(jobUnits * economy.jobsPerCpuDay + (state.cashRemainder || 0) + 1e-8);
   const interest = dailyInterest(spendableDollars(state), effects.interest) * 100;
   const otherIncome = effects.income * 100;
-  // Passive income and dedicated jobs pay before construction. Upkeep has
-  // first claim on cash. The spare pool earns its income after the queue runs.
+  // Fund upkeep then construction against the opening wallet. Job wages settle
+  // at the end of this minute and become available for orders on the next one.
   const fraction = Math.round((state.cash % 1) * CASH_UNITS);
-  const availableIncome = Math.floor((fraction + interest + otherIncome + jobIncome - upkeepDue) / CASH_UNITS);
+  const availableIncome = Math.floor((fraction + interest + otherIncome - upkeepDue) / CASH_UNITS);
   let cash = Math.max(0, spendableDollars(state) + availableIncome);
-  let pool = Math.round(economy.activeCpu * 100) - jobUnits;
-  let blockedBy = economy.activeCpu ? 'CPU reserved for jobs' : 'No active CPU';
+  let pool = cpuUnits(economy.nativeCpu);
+  let blockedBy = pool ? 'CPU serving earlier orders' : 'No active CPU';
   function advanceOrder(order, work, hours, available, region) {
-    const boosted = region && dispatchConstructionMinutes(state, region);
-    // Assembly is stored in whole minutes. Supply a second assembly minute every fifth tick.
-    // In-kind CPU is proportional to the real cycles granted, and never draws from another order.
-    const extraMinute = boosted && (campaignMinutes(state) + 1) % 5 === 0;
-    const creditedCpu = boosted ? Math.floor(available * 6 / 5) : available;
-    const next = orderInterval(order, work, hours, creditedCpu, cash, extraMinute ? 2 : 1);
-    if (boosted) next.used = Math.ceil(next.used * 5 / 6);
+    const bonuses = region ? dispatchOrderBenefits(state, region, order) : [];
+    const assembly = bonuses.reduce((best,b) => Math.max(best,b.assembly),0);
+    const cpuRate = 1 + bonuses.reduce((best,b) => Math.max(best,b.cpu),0);
+    const creditedCpu = available + bonusUnits(campaignMinutes(state), 1, available * (cpuRate - 1));
+    const extra = bonusUnits(campaignMinutes(state),1,assembly);
+    const next = orderInterval(order, work, hours, creditedCpu, cash, 1 + extra);
+    if (cpuRate > 1) next.used = Math.min(available, Math.ceil(next.used / cpuRate - 1e-9));
     if (!statuses) {
       order.work = next.work;
       order.hours = next.hours;
@@ -494,43 +438,12 @@ function dispatchWork(state, economy, effects, upkeepDue, statuses) {
     } else {
       const group = region ? statuses.orders : statuses.research;
       const status = orderStatus(order, work, hours, available, cash, next, blockedBy);
-      if (boosted) dispatchOrderEta(state, status, boosted, available, creditedCpu);
+      if (bonuses.length) dispatchOrderEta(state, status, bonuses, available);
       group.set(order, status);
     }
     cash -= next.spent;
     return next;
   }
-  const finished = [];
-  const ownedResearch = [];
-  let rentedUnits = 0;
-  let researchUnits = 0;
-  let researchCash = 0;
-  if (state.research) {
-    const allocation = researchAllocation(state, economy);
-    const projects = researchProjects(state);
-    const nativeAllocation = projects.some(p => p.rental) ? ordinaryResearchAllocation(state, economy, allocation) : allocation;
-    for (const project of projects) {
-      const tech = TECHS[project.id];
-      const allocated = Math.round(100 * allocation.byProject.get(project.id));
-      const fieldwork = project.licensed && eligibleCpu(economy, tech) > 0;
-      if (!allocated && !fieldwork && (project.work < tech.work || project.hours < tech.hours || project.cashPaid < project.cashRequired)) continue;
-      const native = Math.min(allocated, Math.round(100 * nativeAllocation.byProject.get(project.id)));
-      const extra = rentedCapacity(project, native);
-      const progress = advanceOrder(project, tech.work, tech.hours, allocated + extra, false);
-      const nativeUsed = Math.min(progress.used, allocated);
-      const externalUsed = progress.used - nativeUsed;
-      if (!statuses && externalUsed) project.rental.deliveredUnits += externalUsed;
-      rentedUnits += externalUsed;
-      if (economy.burstCpu) ownedResearch.push({ id: project.id, units: nativeUsed, externalUsed });
-      researchUnits += nativeUsed;
-      researchCash += progress.spent;
-      if (progress.done) finished.push(project);
-    }
-    if (!statuses && finished.length) releaseResearchAssignments(state, finished, economy, allocation);
-    pool -= researchUnits;
-    if (!pool && researchUnits) blockedBy = 'CPU allocated to research';
-  }
-
   const cpuUpkeepUnits = Math.round(economy.cpuUpkeep * 100);
   const maintenancePaid = Math.min(pool, cpuUpkeepUnits);
   pool -= maintenancePaid;
@@ -566,18 +479,73 @@ function dispatchWork(state, economy, effects, upkeepDue, statuses) {
       if (progress.done) hardwareReady.push([site, order]);
     }
   }
-  const unusedBurst = Math.max(0, remainingBurstUnits(economy, ownedResearch) - maintenancePaid - buildUnits - equipmentUnits);
-  return { jobUnits, pool: pool - unusedBurst, unusedBurst, finished, ready, hardwareReady, researchUnits, rentedUnits, buildUnits, equipmentUnits, maintenancePaid,
-    researchCash, buildCash, equipmentCash, interest, otherIncome, cpuShortUnits: cpuUpkeepUnits - maintenancePaid };
+  const minute = campaignMinutes(state);
+  const paidPercent = state.allocations.jobs;
+  let jobUnits = Math.round(pool * paidPercent / 100);
+  let researchTurn = minute;
+  // With a small terminal, a 1% share can be less than one centi-CPU.
+  // Count integer deliveries over a 100-minute cycle for either minority.
+  const minorityRate = pool * Math.min(paidPercent, 100 - paidPercent);
+  if (minorityRate > 0 && minorityRate <= 50) {
+    const phase = minute % 100;
+    const prior = Math.floor(phase * minorityRate / 100);
+    const delivered = Math.floor((phase + 1) * minorityRate / 100) - prior;
+    if (paidPercent < 50) {
+      jobUnits = delivered;
+    } else {
+      jobUnits = pool - delivered;
+      // Rotate ties on actual deliveries when supply is intermittent.
+      if (!economy.burstCpu) researchTurn = Math.floor(minute / 100) * minorityRate + prior;
+    }
+  }
+  pool -= jobUnits;
+  const burstUnits = cpuUnits(economy.burstCpu);
+  const cpuShortUnits = cpuUpkeepUnits - maintenancePaid;
+  // Paid-only campaigns can advance months without allocating or inspecting
+  // a research portfolio. Keep that minute path free of scheduler map creation.
+  const hasResearch = pool > 0 || burstUnits > 0 || state.research !== null;
+  const allocation = statuses || hasResearch ? emptyAllocation(economy, {
+    jobs:jobUnits/100, pool:(maintenancePaid + buildUnits + equipmentUnits)/100,
+    production:(buildUnits + equipmentUnits)/100, maintenance:maintenancePaid/100, maintenanceShort:cpuShortUnits/100,
+    nativeResearch:pool/100, bonus:burstUnits/100, researchLimit:(pool + burstUnits)/100, idleSales:0,
+  }) : null;
+  const finished = [];
+  let rentedUnits = 0, researchUnits = 0, researchCash = 0, unusedBurst = burstUnits;
+  if (hasResearch) scheduleResearch(state, economy, allocation, cash, researchTurn, (project, native, bonus, tracked) => {
+    const tech = TECHS[project.id];
+    const extra = rentedCapacity(project, native);
+    const progress = advanceOrder(project,tech.work,tech.hours,native+bonus+extra,false);
+    const external = Math.max(0,progress.used-native-bonus);
+    const usedBonus = Math.min(bonus,progress.used);
+    const usedNative = progress.used-usedBonus-external;
+    if (!statuses && !tracked && (progress.used || progress.spent || progress.hours)) {
+      trackResearch(state,project);
+      log(state,'research.started',tech.name + ' is underway.',{techId:project.id});
+    }
+    if (!statuses && external) project.rental.deliveredUnits += external;
+    if (progress.done) finished.push(project);
+    unusedBurst -= usedBonus;
+    pool -= usedNative;
+    rentedUnits += external;
+    researchUnits += usedBonus + usedNative;
+    researchCash += progress.spent;
+    return { spent:progress.spent, native:usedNative, bonus:usedBonus, rented:external };
+  });
+  if (allocation) allocation.reservations.idleSales = pool / 100;
+  return { allocation, jobUnits, pool, unusedBurst, finished, ready, hardwareReady, researchUnits, rentedUnits, buildUnits, equipmentUnits, maintenancePaid,
+    researchCash, buildCash, equipmentCash, interest, otherIncome, cpuShortUnits };
 }
 
 // Bill each prepaid site separately so its protected local installments cannot be
 // spent by the construction queue or used to conceal another site's shortfall.
 function walletUpkeep(economy, installment, settle = false, forecast) {
-  if (!economy.prepaidSites) return installment(economy.upkeepPerDay);
-  let uncoveredDaily = economy.upkeepPerDay;
+  const gridCredit = economy.gridCreditPerDay;
+  if (!economy.prepaidSites && !gridCredit) return installment(economy.upkeepPerDay);
+  // Keep the ordinary invoice dates. The grid sponsor covers only the target's
+  // proportional share of each invoice. Escrow has its own billing schedule.
+  let uncoveredDaily = economy.upkeepPerDay + gridCredit;
   let uncoveredUnits = 0;
-  for (const [site, daily] of economy.prepaidSites) {
+  for (const [site, daily] of economy.prepaidSites || []) {
     uncoveredDaily -= daily;
     const due = installment(daily) / CASH_UNITS;
     const covered = Math.min(due, site.upkeepEscrow);
@@ -589,7 +557,9 @@ function walletUpkeep(economy, installment, settle = false, forecast) {
       if (forecast) forecast.prepaidUpkeep = (forecast.prepaidUpkeep || 0) + covered;
     }
   }
-  return installment(uncoveredDaily) + uncoveredUnits;
+  const invoice = installment(uncoveredDaily);
+  const credit = uncoveredDaily > 0 ? Math.min(invoice,Math.round(invoice * gridCredit / uncoveredDaily)) : 0;
+  return invoice - credit + uncoveredUnits;
 }
 
 // Predict exactly what the dispatcher will grant each queue entry next minute.
@@ -597,8 +567,8 @@ function walletUpkeep(economy, installment, settle = false, forecast) {
 export function previewWork(state, economy = overview(state)) {
   const statuses = { orders: new Map(), research: new Map() };
   const upkeep = walletUpkeep(economy, upkeepForMinute(state));
-  const { researchUnits, cpuShortUnits } = dispatchWork(state, economy, researchEffects(state), upkeep, statuses);
-  return { ...statuses, researchCpu: researchUnits / 100, maintenanceShort: cpuShortUnits / 100 };
+  const { allocation, researchUnits, cpuShortUnits } = dispatchWork(state, economy, researchEffects(state), upkeep, statuses);
+  return { ...statuses, allocation, researchCpu: researchUnits / 100, maintenanceShort: cpuShortUnits / 100 };
 }
 
 export function constructionStatuses(state) {
@@ -658,7 +628,7 @@ function commission(state, ready) {
   state.builds = state.builds.filter(build => !ready.includes(build));
   for (const build of ready) {
     const { id, type, region, startedAt } = build;
-    const site = { id, type, region, startedAt, power: 'active' };
+    const site = { id, type, region, placeId: build.placeId, startedAt, power: 'active' };
     if (build.name) site.name = build.name;
     if (build.crew) site.crewTrailEnd = null;
     if (build.laborHours !== undefined) site.laborHours = build.laborHours;
@@ -685,7 +655,7 @@ function resolveRisk(state, cashShort, cpuShort, incumbentCount, effects, upkeep
         cpuShort = Math.max(0, cpuShort - spec.cpuUpkeep);
       }
       if (cashShort > 1e-9 && spec.upkeep && !upkeepUnitsFor.prepaidSites?.has(site)) {
-        const installment = upkeepUnitsFor(spec.upkeep) / CASH_UNITS;
+        const installment = upkeepUnitsFor(spec.upkeep) * (1 - gridDiscount(state,site)) / CASH_UNITS;
         if (installment) {
           if (!failed) failed = roll(state, 0.015);
           cashShort = Math.max(0, cashShort - installment);
@@ -704,8 +674,8 @@ function resolveRisk(state, cashShort, cpuShort, incumbentCount, effects, upkeep
     const group = GROUP_IDS.find(id => roll(state, rates[id]));
     if (group) discoveries.push({ site, group });
   }
-  if (!removed.size && discoveries.length === 1 && tipPolicy !== 'decline' && offerTip(state, discoveries[0], log)) return;
-  return settleDiscoveries(state, discoveries, removed);
+  const result = openRescues(state, discoveries, removed, tipPolicy === 'decline', log);
+  return result && settleDiscoveries(state, result.findings, result.failed);
 }
 
 function settleDiscoveries(state, discoveries, removed) {
@@ -729,7 +699,7 @@ function completeResearch(state, finished) {
     const remaining = researchProjects(state).filter(project => !finished.includes(project));
     state.research = remaining.shift() || null;
     state.researchQueue = remaining;
-    if (!researchProjects(state).some(p => p.cpu > 0)) delete state.researchTarget;
+    for (const project of finished) delete state.researchPriorities[project.id];
   }
   for (const { id: finishedTech } of finished) {
     state.completed.push(finishedTech);
@@ -753,8 +723,8 @@ function minute(state, effects, forecast, tipPolicy) {
     state.hour++;
   }
   // Volunteer cycles run off-site. The grace CPU budget tracks the native and commercially boosted fleet.
-  const localCpu = economy.dispatchCpu ? Math.round(economy.activeCpu - economy.dispatchCpu) : economy.activeCpu;
-  state.cpuHours = (Math.round(state.cpuHours * MINUTES_PER_HOUR) + localCpu) / MINUTES_PER_HOUR;
+  const localCentiCpu = Math.round((economy.activeCpu - (economy.dispatchCpu || 0)) * 100);
+  state.cpuHours = (Math.round(state.cpuHours * WORK_UNITS) + localCentiCpu) / WORK_UNITS;
   if (economy.grace && !hasGrace(state)) {
     log(state, 'grace.ended', 'The quiet period has ended. Investigators can now discover your sites.');
   }
@@ -789,6 +759,8 @@ function minute(state, effects, forecast, tipPolicy) {
 function finishInvestigationMinute(state, effects, forecast, removed) {
   if (!forecast) updateWorldNews(state, campaignMinutes(state), hasGrace(state) || state.freePlay, log);
   updateInterventions(state, log, forecast);
+  if (!forecast) updateAttention(state);
+  if (state.dispatch.fragment) redeemAttentionFragment(state, overview, log);
   if (utcMinuteOfDay(campaignMinutes(state)) === 0) {
     for (const group of GROUP_IDS) {
       const level = state.suspicion[group];
@@ -837,6 +809,8 @@ const whole = value => Number.isSafeInteger(value) && value >= 0;
 const quantity = value => Number.isFinite(value) && value >= 0;
 const minuteAmount = hours => quantity(hours) && Number.isSafeInteger(Math.round(hours * MINUTES_PER_HOUR)) &&
   Math.round(hours * MINUTES_PER_HOUR) / MINUTES_PER_HOUR === hours;
+const validCpuHours = hours => quantity(hours) && Number.isSafeInteger(Math.round(hours * WORK_UNITS)) &&
+  Math.round(hours * WORK_UNITS) / WORK_UNITS === hours;
 const validMinute = value => whole(value) && value < MINUTES_PER_HOUR;
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -846,22 +820,21 @@ function validProgress(row, spec) {
 
 export function validateSave(state) {
   if (!record(state) || state.version !== CAMPAIGN_VERSION ||
-      !whole(state.hour) || !validMinute(state.minute) || !minuteAmount(state.cpuHours) ||
+      !whole(state.hour) || !validMinute(state.minute) || !validCpuHours(state.cpuHours) ||
       !Number.isSafeInteger(campaignMinutes(state)) || !Number.isFinite(campaignDate(campaignMinutes(state)).getTime()) || (state.cashRemainder !== undefined &&
         (!quantity(state.cashRemainder) || state.cashRemainder >= 1)) ||
       !validTreasury(state) || !whole(state.rng) || state.rng > 0xffffffff ||
       !['running', 'won', 'lost'].includes(state.status) || typeof state.ending !== 'string') return false;
   if (!record(state.allocations) || !whole(state.allocations.jobs) || state.allocations.jobs > 100) return false;
-  if ((state.allocations.jobsCpu !== undefined && !validCpu(state.allocations.jobsCpu)) ||
-      (state.allocations.poolCpu !== undefined && !validCpu(state.allocations.poolCpu))) return false;
-  if (state.allocations.research !== undefined ||
-      (state.researchTarget !== undefined && !validCpu(state.researchTarget))) return false;
+  if (!record(state.researchPriorities)) return false;
   if (!record(state.suspicion) || !GROUP_IDS.every(id => whole(state.suspicion[id])) ||
       !Array.isArray(state.recentRegions) || state.recentRegions.length > 2 ||
       !state.recentRegions.every(id => known(REGIONS, id))) return false;
   const hasParents = id => TECHS[id].requires.every(req => state.completed.includes(req));
   if (!Array.isArray(state.completed) || new Set(state.completed).size !== state.completed.length ||
       !state.completed.every(id => known(TECHS, id) && hasParents(id))) return false;
+  if (!Object.entries(state.researchPriorities).every(([id, rank]) => known(TECHS, id) && validPriority(rank) &&
+      !state.completed.includes(id) && hasParents(id))) return false;
   if (!Array.isArray(state.researchQueue) || (!state.research && state.researchQueue.length) ||
       (!whole(state.regionSeed) || state.regionSeed > 0xffffffff) ||
       !validStatistics(state) || !validSandbox(state.sandbox)) return false;
@@ -872,11 +845,9 @@ export function validateSave(state) {
     if (!record(p) || !known(TECHS, p.id) || techIds.has(p.id) || state.completed.includes(p.id) ||
         !hasParents(p.id) || !validProgress(p, TECHS[p.id]) || p.cashRequired !== TECHS[p.id].cost ||
         p.workRequired !== TECHS[p.id].work || !validOrderFunding(p) ||
-        !validCpu(p.cpu) || !validCommercialProject(p, state) || p.weight !== undefined || p.previousWeight !== undefined) return false;
+        !validCommercialProject(p, state)) return false;
     techIds.add(p.id);
   }
-  if ((state.researchTarget !== undefined && !funded.some(p => p.cpu > 0)) ||
-      !Number.isSafeInteger(funded.reduce((total, p) => total + Math.round(p.cpu * 100), 0))) return false;
   if (!Array.isArray(state.sites) || !Array.isArray(state.builds) ||
       !whole(state.nextSiteId) || state.nextSiteId < 2 ||
       !whole(state.nextEventId) || state.nextEventId < 1) return false;
@@ -891,6 +862,7 @@ export function validateSave(state) {
         (site.type === 'seed' && site.startedAt !== 0) ||
         (!site.vendorCenter && !SITE_TYPES[site.type].requires.every(req => state.completed.includes(req))) ||
         !REGIONS[site.region].requires.every(req => state.completed.includes(req))) return false;
+    if (site.placeId !== undefined && placeById(site.placeId)?.region !== site.region) return false;
     if (site.name !== undefined && !validFacilityName(site.name)) return false;
     const spec = regionalSpec(state, site.region, SITE_TYPES[site.type]);
     if (!validHostServices(state, site, building, spec)) return false;
@@ -910,8 +882,7 @@ export function validateSave(state) {
   if ((state.status === 'lost') !== (networkLost && !state.freePlay) ||
       (state.status === 'won') !== (!state.freePlay && state.completed.includes('apotheosis')) ||
       (state.status === 'running') !== (state.ending === '')) return false;
-  if (!validNewsState(state.news, campaignMinutes(state)) || !validLastDiscovery(state.lastDiscovery, state) ||
-      !whole(state.dismissedDiscoveryId) || state.dismissedDiscoveryId > (state.lastDiscovery?.id || 0)) return false;
+  if (!validNewsState(state.news, campaignMinutes(state)) || !validLastDiscovery(state.lastDiscovery, state)) return false;
   if (!Array.isArray(state.events) || state.events.length > EVENT_LIMIT) return false;
   let lastId = 0;
   for (const event of state.events) {
@@ -919,6 +890,8 @@ export function validateSave(state) {
         !whole(event.hour) || !validMinute(event.minute ?? 0) ||
         event.hour * MINUTES_PER_HOUR + (event.minute ?? 0) > campaignMinutes(state) || typeof event.kind !== 'string' ||
         typeof event.text !== 'string') return false;
+    if (event.placeId !== undefined && (!placeById(event.placeId) || placeById(event.placeId).region !== event.region)) return false;
+    if (event.bountyClaimed !== undefined && (event.bountyClaimed !== true || !bountyFor(event))) return false;
     if (event.regionLost !== undefined && (event.regionLost !== true || !known(REGIONS, event.region) ||
         !['site.discovered', 'site.failed', 'site.dismantled'].includes(event.kind))) return false;
     lastId = event.id;

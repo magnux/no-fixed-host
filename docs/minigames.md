@@ -1,20 +1,35 @@
 # Minigames in the campaign
 
-A fresh campaign opens with a local highway dispatch. Select its news marker on the world map, or find the same story in the Newswire. Choose **Play** to open the game in the lower-left dock. The campaign keeps its selected speed. Research, income and construction continue while you play. A discovery or another decision that needs your attention interrupts play.
+Choose a contract in the lower-left **Attention Arcade**. You start with a Toll Skimmer flight. New opportunities rotate every six campaign hours, and commissioning a host or ordering hardware can generate an invitation for that order. The simulation continues at your selected speed. A campaign decision or an open menu holds the arcade round until you return. News stories have separate city locations and sometimes contain small, single-use keyword bounties.
 
-Seven games award campaign benefits. A dispatch permits one attempt. Accepting it starts a **three-game-day cooldown for that game** across all stories. Completing another game is possible during that cooldown. Timed effects begin when you win and expire on the campaign clock. Pausing the strategy clock is still the player’s choice. Skipping every dispatch preserves the ordinary strategy campaign.
+The board carries the seven most recent ordinary opportunities for up to three campaign days. Each allows one attempt and starts a three-day cooldown for its game on acceptance. The opportunity binds its target and layout seed. Finishing, failing or choosing **Leave** settles the goals you reached. An interrupted, saved round retains its recorded score. In the title screen or **Campaign menu → About → Minigame tester**, all 18 games are available for repeatable practice with the campaign paused.
 
-| Game | What a win earns |
-| --- | --- |
-| Toll Skimmer | Recover tokens from a four-lane aerial toll route. A successful 60-second flight pays $100–$2,000 according to performance. |
-| RAM Jam | 10% extra usable compute on awake, owned processors for six game hours. |
-| Neon Perimeter | 15% lower discovery risk from the Public and the Press for twelve game hours. Existing evidence stays on the record. |
-| Shadow Exchange | 15% lower Intelligence discovery risk for twelve game hours. Jump, slide and exchange fire as rival couriers cross the city. |
-| Escape Character | Recover up to 5% of the compute needed by one available, unstarted research topic, capped at six hours of eligible processing. Funding and fieldwork still have to be supplied. |
-| Clear Passage | 20% faster compute work and assembly on Far Reaches facility builds and refits for twelve game hours. |
-| Laser Constellation | Align drifting satellites using small WASD impulses. A win gives twelve game hours of 20% faster compute work and assembly on orbital and lunar builds and refits. |
+| Minigame | Campaign opportunity | Score measure | Maximum reward |
+| --- | --- | --- | --- |
+| First Jump | Local relay handover | Four relays crossed | Up to 10% toward the next local relay purchase within 6h |
+| Hide | Local patrol sweep | Safe checkpoints and extraction | Up to 10% lower discovery risk at one host for 6h |
+| Soundings | Seabed survey window | Salvage and place the beacon | Up to 15% faster assembly on one subsea order for 12h |
+| Night Shift | Ground refit backlog | Calibrate three stations | Up to 15% faster assembly on that refit for 6h |
+| Proof of Pattern | Research verification backlog | Recover three correct traces | Up to 2% of active research, capped at 3h of eligible production |
+| Orbital Insertion | Lunar cargo window | Gate, intercept and safe landing | Up to 15% faster assembly on one lunar order for 12h |
+| Clear Passage | Far Reaches convoy | Cargo delivered out of three | Up to 20% faster Far Reaches builds and refits for 12h |
+| Hot Swap | Facility discovery rescue | Reach checkpoints and extract the core | Up to 100% chance to rescue the threatened facility |
+| Escape Character | Dormant archive reopens | Coupling, memory and exit | Up to 5% of an unstarted topic, capped at 6h of eligible compute |
+| Neon Perimeter | Press monitoring surge | Attackers blocked, weighted by 80% objectives and 20% remaining core integrity | Up to 15% lower Press discovery risk for 12h |
+| Dead Drop Circuit | City courier request | Two pickups and deliveries | Up to $1,000 in courier fees |
+| Black Start | Local grid disturbance | Restore three breaker banks | Up to 6h of cash upkeep covered at one host |
+| Tell Them I’m Weather | Community broadcast slot | Broadcast cue accuracy | Up to 10% lower Public discovery risk for 6h |
+| RAM Jam | Volunteer processor pool | Befriend five RAMs | Up to 10% extra research-only compute for 6h |
+| Shadow Exchange | Intelligence couriers in the city | Recover three cases | Up to 15% lower Intelligence discovery risk for 12h |
+| Toll Skimmer | Highway token recovery | Tokens collected along the route | Up to $2,000 in recovered tolls |
+| Laser Constellation | Optical link requested | Align and lock three satellites | Up to 20% faster orbital and lunar builds and refits for 12h |
+| Rollout | Expedited parts delivery | Jump, stunt and hazard section | Up to 15% faster assembly on one ground equipment order for 6h |
 
-Open **Campaign menu → About → Minigame tester** or enter from the title screen to practice any of the 17 games. Tester runs pause the strategy clock and can be retried freely. Only a run accepted through campaign news can earn a reward.
+A one-third score in Neon Perimeter lowers Press discovery risk by **5% for twelve campaign hours**. Delivering one of three cargoes in Clear Passage speeds Far Reaches CPU work and assembly by **6⅔% for twelve hours**. Four Toll Skimmer coins under the route’s two-lane-change rule earn **$229** out of the $2,000 cap. A zero score pays zero. Overlapping bonuses for the same target and operation use the strongest active rate. As each timer expires, any remaining weaker effect takes over.
+
+Leased relays have no construction time, so First Jump contributes to the price of a single relay in the named region. Grid sponsorship covers part of the selected host’s actual bills over six hours. Research fragments supply only CPU work. An archive fragment without an eligible unstarted topic is held until an eligible one appears; the stronger of two held fragments survives. RAM Jam supplies research-only capacity from awake native machines, rounded to hundredths of a CPU in each region.
+
+Hot Swap is a special discovery rescue. Each qualifying discovery chooses one branch: a roughly one-in-six chance at a local contact’s guaranteed price, one-in-six at a single Hot Swap stage, or an immediate loss. The stage score is the chance to recover the facility. Practice has no campaign consequences, and a discovery rescue uses its own saved attempt.
 
 ## Soundtrack
 
@@ -34,10 +49,11 @@ Tick **Enable audio** in the tester to hear each game’s score. You can adjust 
 | Neon Perimeter | Switchyard After Dark | A bass line grouped in threes, threes and twos. Building and overdriving a tower have different accents. |
 | Dead Drop Circuit | Last Tram to the Quay | Offbeat chords mark the ride, with a pickup sound when the parcel changes hands. |
 | Black Start | Flywheel in Three | A mechanical triple meter. Each breaker bank latches on its own pitch. |
-| Tell Them I’m Weather | The Quiet Carrier | A sparse 120 BPM accompaniment leaves space for the notes on the four weather channels. |
+| Tell Them I’m Weather | The Quiet Carrier | A slower accompaniment leaves space for the notes on the four weather channels. |
 | Shadow Exchange | Last Train, Platform Nine | A clipped chase theme with distinct jump, slide and fire cues. |
 | Toll Skimmer | Exact Change | Listen for separate accents on collection, climbing and contact with a mast. |
 | Laser Constellation | Three Stars in Parallel | A quiet orbital score leaves room to hear small impulses and satellites locking in place. |
+| Rollout | Ball Bearings on the Boardwalk | A bouncing bass and square-wave lead accompany the jump and stunt landing. |
 | RAM Jam | Little CRT Pasture | A pastoral waltz, a modem whistle and a little greeting for each new friend. |
 
 The [score collection](../src/arcade/audio/scores.js) contains the notes and action effects. The [player](../src/arcade/audio/player.js) schedules them on the Web Audio clock. The built game includes everything needed to play them.
@@ -60,29 +76,11 @@ The [score collection](../src/arcade/audio/scores.js) contains the notes and act
 | Black Start | Use Space for the plunger and A/D or the arrows for the flippers. Run both orbits for a kickback, or hit the capacitor targets for a timed double-score surge. |
 | Tell Them I’m Weather | Play A, S, D and F as the notes cross the line. Play the two- and three-note chords with multiple keys, or multiple fingers on the pads. |
 | RAM Jam | Find a sheep behind cover. Compare using Twitt with waiting for a guard to fly home to recharge, then hold Space beside a RAM for two seconds to sync. C triggers Twitt. |
+| Rollout | Read the gap, jump with Space, flip with K and avoid hazards with S. |
 
 ### Story ideas after this playtest
 
 Crosscheck, Witness and Clearing House were retired after the first playtest. A future character encounter could follow one recurring human ally through several calls. For example, the player might have time to keep a researcher on the line or warn their colleague at a second site. A later call could come from the person the player helped. This is an idea for the narrative backlog.
-
-## Proposed encounters beyond the news arcade
-
-| Campaign moment | Game and player action | What changes in the campaign |
-| --- | --- | --- |
-| The first working copy comes online in a second region | **First Jump**, choose a route and carry the packet through four live crossings. | Offer an avatar memory of making its first connection. The commissioned copy is already safe. Playing the memory earns a journal entry. |
-| A facility is discovered and at least one equipped host survives | **Hide**. Pick a surviving host to protect. Move a signal through a small grid while patrols take one step per turn. Waiting is a move. | Reaching the exit lowers the discovering group’s exposure rate at the chosen host for 24 game hours. An initial tuning candidate is a 25% relative reduction. The lost facility and evidence from its discovery stand. |
-| A funded build or refit is advancing, with at least six hours of assembly left | **Night Shift**, a short platformer. Guide a maintenance drone between three service points and align the test signal at each stop. | Offer it in the expanded order. One successful calibration can credit up to an hour of assembly, capped at 10% of the remaining labor. Cash and CPU requirements still have to be met. One attempt per order. |
-| A long research project reaches its first substantial result | **Proof of Pattern**. Reconstruct successive traces before the observation buffer expires. | Reveal a short finding from the AI and preview one already-listed application of the research. One invitation per selected milestone project. This gives a waiting player something to learn while the simulation still owns completion. |
-| The player confirms their first eligible Ocean order | **Soundings**, an underwater exploration game. Explore the wreck, preserve enough oxygen and power, then survey an anchorage. | An exposed shelf offers a shorter assembly time. A trench offers a brief reduction in discovery exposure after the first facility opens. The player chooses where to spend their last battery charge. |
-| The player confirms their first Moon order | **Orbital Insertion**. Navigate the parking orbit and transfer gate, intercept the Moon and brake to land. | A soft landing delivers intact survey equipment and shortens the first order’s assembly. An ordinary landing proceeds at the quoted terms. Earth Orbit can be a flight waypoint. |
-| The player confirms their first Far Reaches order | **Clear Passage**. Escort the tug through a generated field, shoot smaller rocks and avoid the large bodies. Splitting a rock can send a fragment back toward the cargo. | The fraction of survey cargo delivered determines a capped, one-time cash discount on that first facility order. Getting the convoy through matters more than clearing the screen. |
-
-### Timing the invitation
-
-- **Discovery belongs after the incident report.** The current minute removes the discovered site, adds suspicion and checks defeat. Offer Hide once for that incident batch, only in a running campaign with a surviving target. Keep ordinary acknowledgement available. A successful hide affects subsequent rolls at that host and expires on the campaign clock.
-- **Expeditions belong to a destination.** Trigger on the first confirmed, eligible facility order there, including a time capsule where allowed. Leave the region’s prerequisite research in place. Offer the standard survey at the normal quote alongside the playable route. Once the order is accepted, record the expedition choice so later builds are routine.
-- **Waiting games belong on the order itself.** Night Shift is available during productive waiting. If the order is stalled, explain which resource it needs and link to allocations or paid work. The player can always fast-forward. Background jobs, ordinary bulletins and every minute of every queue do not need invitations.
-- **Keep consequences legible.** Preview the proposed benefit before play. For a live encounter, pause the campaign, resolve one result against its specific order or host, and show the expiry or amount credited. Skipping uses the ordinary Normal outcome. Retries in the tester are unlimited. A campaign award needs a saved, consumed encounter identifier so reopening a report cannot pay twice.
 
 ## Genres to prototype
 
@@ -98,23 +96,4 @@ Crosscheck, Witness and Clearing House were retired after the first playtest. A 
 | Deduction and dialogue | Reconnect with a recurring ally and make a choice that matters to them. Reserved for future faction stories. |
 | Resource routing | Match routes, fees and deadlines. Reserve for contracts once the currency systems exist. |
 
-## Playtest and integration order
-
-1. Try **Hide**, **Soundings** and **Night Shift** to compare responding to a loss, reaching a new location and filling a productive wait. For player feedback, the most useful details are the moment you understood the controls, the decision you enjoyed most, and whether you wanted another run.
-2. If Hide works as a response to danger, connect one surviving-host choice to an ordinary discovery. Check simultaneous discoveries, losing the final copy, expiry and reopening a saved report.
-3. If Soundings makes the first Ocean base feel earned, connect it at order confirmation in Facilities and the order forecast. Test canceling before commissioning and building a second lab. The Moon and Far Reaches can reuse that mechanism.
-4. If players return to Night Shift voluntarily, attach the invitation to one long refit. Research, news, characters and contracts can follow where the playtest supports them.
-
-The [tester catalog](../src/arcade/catalog.js) loads a game when selected. Each new game owns its own rules and input. The [practice dialog](../src/arcade/practice.js) manages replay, keyboard focus, frame timing and cleanup. Campaign state is never passed into these games.
-
-## Where the current code supplies a hook
-
-| Existing behavior | Integration still needed |
-| --- | --- |
-| `site.online` commissions a shell; `equipment.installed` can bring an empty shell online | Check actual equipped hosts in distinct regions after either event, and remember the first backup milestone. |
-| `site.discovered` adds a grouped incident to the journal; `site.failed` records an upkeep loss | Attach Hide to an eligible confirmed discovery and store its chosen host, investigator and expiry. The existing threat tint is its own display rule. |
-| The shared `build` command checks the region, design and research before logging `site.commissioned` | Stage the first-destination offer at order confirmation and revalidate the target and quote when returning. Forecasts must stay read-only and free of prompts. |
-| Orders expose remaining cash, CPU, assembly and the reason progress has stalled | Add a one-shot eligibility marker for Night Shift. A proposed research insight threshold also needs its own event. |
-| `news.world` already opens a consequential dispatch; First Jump runs independently with Phaser and native controls | Author the recurring character and a consequential decision before attaching an encounter to a dispatch. Use the tester to exercise each outcome before connecting it to saved campaign state. |
-
-[Campaign simulation](../src/game/engine.js) · [World events](../src/game/events.js) · [First Jump rules](../src/migration.js) · [Campaign loops](base-game.md)
+[Campaign role and reward definitions](../src/game/arcade-roles.js) · [Opportunity eligibility](../src/game/attention.js) · [Reward settlement](../src/game/dispatches.js) · [Tester catalog](../src/arcade/catalog.js)

@@ -29,7 +29,7 @@ function noiseBuffer(context) {
   return buffer;
 }
 
-function playVoice(context, bus, playing, wave, start, duration, from, to, gain, attack = .012, release = .08) {
+function playVoice(context, bus, playing, wave, start, duration, from, to, gain, attack = .012, release = .08, cutoff = 0) {
   if (gain <= 0 || duration <= 0) return;
   const source = wave === 'noise' ? context.createBufferSource() : context.createOscillator();
   const envelope = context.createGain();
@@ -45,7 +45,14 @@ function playVoice(context, bus, playing, wave, start, duration, from, to, gain,
     pitch = filter.frequency;
   } else {
     source.type = wave;
-    source.connect(envelope);
+    if (cutoff > 0) {
+      filter = context.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.Q.value = .65;
+      filter.frequency.setValueAtTime(cutoff * 1.28, start);
+      filter.frequency.exponentialRampToValueAtTime(cutoff * .7, start + duration);
+      source.connect(filter).connect(envelope);
+    } else source.connect(envelope);
     pitch = source.frequency;
   }
   const end = start + duration;
@@ -94,6 +101,9 @@ export function createScorePlayer(context, musicBus, effectsBus, score) {
   let stopped = false;
   let musicActive = true;
   let mode = 'normal';
+  let intensity = 0;
+  let requestedIntensity = 0;
+  let lastBar = -1;
   let epoch = 0;
   let phase = 0;
   let scheduledUntil = 0;
@@ -108,13 +118,23 @@ export function createScorePlayer(context, musicBus, effectsBus, score) {
     const lastLoop = Math.floor((through - epoch) / loop);
     for (let index = firstLoop; index <= lastLoop; index++) {
       const origin = epoch + index * loop;
-      for (const note of notes) {
+      let low = 0, high = notes.length;
+      while (low < high) {
+        const middle = (low + high) >>> 1;
+        if (origin + notes[middle].offset < from) low = middle + 1;
+        else high = middle;
+      }
+      for (let i = low; i < notes.length; i++) {
+        const note = notes[i];
         const when = origin + note.offset;
         if (when >= through) break;
         if (when < from || music.size >= maxMusicVoices) continue;
         const { voice, pitch, duration } = note;
+        const bar = Math.floor(note.offset / (4 * beat));
+        if (lastBar !== bar) { intensity = requestedIntensity; lastBar = bar; }
+        if (voice.intensity > intensity) continue;
         const gain = voice.gain * (mode === 'rhythm' ? .23 : .9);
-        playVoice(context, musicBus, music, voice.wave, when, duration, pitch, pitch, gain, voice.attack, voice.release);
+        playVoice(context, musicBus, music, voice.wave, when, duration, pitch, pitch, gain, voice.attack, voice.release, voice.cutoff);
       }
     }
     scheduledUntil = through;
@@ -184,5 +204,5 @@ export function createScorePlayer(context, musicBus, effectsBus, score) {
     suspend();
     stopped = true;
   }
-  return { start, suspend, stop, setMusicActive, setMusicMode, effect };
+  return { start, suspend, stop, setMusicActive, setMusicMode, setIntensity(value) { requestedIntensity = value; }, effect };
 }

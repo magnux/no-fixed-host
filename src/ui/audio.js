@@ -1,3 +1,5 @@
+import { campaignScore } from './campaign-score.js';
+import { createScorePlayer } from '../arcade/audio/player.js';
 import { createCampaignMusic } from './campaign-music.js';
 // The campaign and arcade share a single browser output. Each game owns its round's voices.
 const campaignAlerts = {
@@ -10,10 +12,10 @@ const campaignAlerts = {
 const endings = new Set(['complete', 'partial', 'failed']);
 
 export function createAudio() {
-  let context, buses, settings, game, ambientTimer;
+  let context, buses, settings, game, campaignPlayer;
+  let threatIntensity = 0;
   let activated = false, pageVisible = true, outputRequested = false;
-  const campaignMusic = createCampaignMusic();
-  const ambientNotes = new Set();
+  const campaignMusic = createCampaignMusic(() => refresh());
   const alertNotes = new Set();
   const radioNotes = new Set();
 
@@ -64,12 +66,6 @@ export function createAudio() {
     }
     owners.clear();
   }
-  function ambientPhrase() {
-    const note = campaignMusic.note();
-    if (!note) return;
-    tone(buses.ambient, ambientNotes, note.frequency, 2.45, .11, 'sine');
-    if (note.bass) tone(buses.ambient, ambientNotes, note.frequency / 2, 4.1, .075, 'sine');
-  }
   function refresh() {
     if (!settings) return;
     const enabled = game?.radioOverride ?? settings.sound;
@@ -91,13 +87,11 @@ export function createAudio() {
     }
     outputRequested = awake;
     campaignMusic.setLevel(game ? 0 : musicLevel);
-    if (awake && !game && musicLevel) {
-      if (!ambientTimer) { ambientPhrase(); ambientTimer = setInterval(ambientPhrase, 1900); }
-    } else {
-      clearInterval(ambientTimer);
-      ambientTimer = null;
-    }
-    if (game || !musicLevel) silence(ambientNotes);
+    if (awake && !game && musicLevel && !campaignMusic.hasRecording) {
+      campaignPlayer ??= createScorePlayer(context, buses.ambient, buses.alerts, campaignScore(campaignMusic.mode));
+      campaignPlayer.setIntensity(threatIntensity);
+      campaignPlayer.start();
+    } else campaignPlayer?.suspend();
     if (game || !effectLevel) silence(alertNotes);
     if (!awake || !effectLevel) silence(radioNotes);
     if (!game?.score) return;
@@ -117,9 +111,8 @@ export function createAudio() {
     if (context && settings && settings.audioLatency !== prefs.audioLatency) {
       // The Web Audio latency hint is chosen at construction. Stop every voice
       // before replacing the output so previewing or cancelling cannot double it.
-      clearInterval(ambientTimer);
-      ambientTimer = null;
-      silence(ambientNotes);
+      campaignPlayer?.stop();
+      campaignPlayer = null;
       silence(alertNotes);
       silence(radioNotes);
       game?.player?.stop();
@@ -204,9 +197,11 @@ export function createAudio() {
 
   return {
     activate, apply, openGame, playCampaignCue, campaignMusic,
-    setCampaignStatus(status) {
+    setCampaignStatus(status, threat) {
+      threatIntensity = threat === 'critical' || threat === 'high' ? 2 : threat === 'guarded' ? 1 : 0;
+      campaignPlayer?.setIntensity(threatIntensity);
       const mode = status === 'won' ? 'victory' : status === 'lost' ? 'defeat' : 'normal';
-      if (campaignMusic.setMode(mode)) silence(ambientNotes);
+      if (campaignMusic.setMode(mode)) { campaignPlayer?.stop(); campaignPlayer = null; refresh(); }
     },
     setPageVisible(value) { pageVisible = value; refresh(); },
   };

@@ -30,7 +30,10 @@ function passMachine(s, dir) {
   const distance = device.type === 'cart' ? 52 : 23;
   if ((device.x - s.x)*dir < 0) return;
   reach(s, device.x - dir*distance);
-  if (device.type === 'cart') {
+  if (device.type === 'rotor' || device.type==='shutter') {
+    travel(s,0, () => device.type==='rotor' ? Math.cos((s.time+device.offset)*1.55)<-.95 : (s.time+device.offset)%3.8 < .08);
+    reach(s,device.x+dir*distance);
+  } else if (device.type === 'cart') {
     // Let the trolley turn toward the character, then jump over its whole rail.
     travel(s, 0, () => (escapeHazard(s).x-device.x)*dir < -20);
     leap(s); reach(s, device.x + dir*distance); travel(s, 0, () => s.grounded);
@@ -45,11 +48,16 @@ function cross(s, dir) {
   if (room.hazard) passMachine(s, dir);
   if (s.room === 'tanks') {
     const lip = room.platforms[0][1], opposite = room.platforms[1][0];
-    reach(s, dir > 0 ? lip-7 : opposite+7);
-    jumpTo(s, dir > 0 ? opposite+7 : lip-7);
+    if (dir>0 ? s.x<lip : s.x>opposite) {
+      reach(s, dir > 0 ? lip-7 : opposite+7);
+      jumpTo(s, dir > 0 ? opposite+7 : lip-7);
+    }
   }
   if (s.room === 'racks' && dir > 0) {
-    for (const [left] of room.platforms.slice(1)) { reach(s, left-24); jumpTo(s, left+17); }
+    if (s.zone==='office') {
+      reach(s,206); travel(s,0,()=>s.onLift && s.y<109);
+      jumpTo(s,269);
+    } else for (const [left] of room.platforms.slice(1)) { reach(s, left-24); jumpTo(s, left+17); }
   }
   door(s,dir);
 }
@@ -115,4 +123,26 @@ test('a missed coolant jump can be retried and the long way home is also passabl
   while (s.room !== 'dock') cross(s,-1);
   shiftForm(s); cross(s,-1); reach(s,214); useFixture(s);
   assert.equal(s.ended,'partial');
+});
+
+
+test('office lift and badge, depot shutters and orbital rotors permit a full return with the recovered memory', () => {
+  for(const zone of ['office','depot','orbit']) {
+    const orders=new Set();
+    for(let seed=0;seed<16;seed++) {
+      const s=startEscape(generator(seed*7919),zone);
+      orders.add(s.mapOrder.join('/'));
+      recover(s);
+      if(zone==='office') assert.equal(s.badge,true);
+      reach(s,338); shiftForm(s); useFixture(s);
+      while(s.room!=='plenum') cross(s,-1);
+      door(s,-1);shiftForm(s);
+      for(const [,right] of s.rooms.vault.platforms.slice(1)){ reach(s,right+19);jumpTo(s,right-18); }
+      reach(s,s.rooms.vault.memoryX);
+      assert.equal(s.memory,true);
+      cross(s,1);reach(s,214);useFixture(s);
+      assert.equal(s.ended,'complete');
+    }
+    assert.ok(orders.size>1);
+  }
 });

@@ -8,7 +8,7 @@ import { researchEffects } from '../src/game/research.js';
 import { NORMAL } from '../src/game/normal-difficulty.js';
 import { regionFactors } from '../src/game/geography.js';
 import { WORLD_NEWS, WORLD_NEWS_RATE } from '../src/game/events.js';
-import { taskReservations } from '../src/game/research-tasks.js';
+import { createGame, overview, researchAllocation } from '../src/game/engine.js';
 
 if (process.argv.length !== 3) {
   console.error('Usage: node scripts/audit-original.mjs /path/to/singularity-v1.1');
@@ -67,9 +67,9 @@ function ratio(value) {
   const [n, d = 1] = value.split('/').map(Number);
   return n / d;
 }
-function costs(name, spec, ref) {
+function costs(name, spec, ref, priceFactor = 1) {
   const [cash, cpuDays, days] = ref.cost.map(Number);
-  check(name + ' resource costs [USD, CPU-hours, hours]', [spec.cost, spec.work, spec.hours], [cash, cpuDays * 24, days * 24]);
+  check(name + ' resource costs [USD, CPU-hours, hours]', [spec.cost, spec.work, spec.hours], [Math.round(cash * priceFactor), cpuDays * 24, days * 24]);
 }
 
 const techs = readTable('techs'), sites = readTable('bases'), items = readTable('items');
@@ -135,14 +135,14 @@ for (const [name, ref] of Object.entries(techs)) {
 }
 for (const [name, ref] of Object.entries(sites)) {
   const spec = SITE_TYPES[siteIds[name]];
-  costs(name, spec, ref);
+  costs(name, spec, ref, 0.7);
   check(name + ' prerequisites', sorted(spec.requires), prereqs(ref));
   check(name + ' daily upkeep', [spec.upkeep, spec.cpuUpkeep, 0], ref.maint.map(Number));
   check(name + ' capacity', spec.slots, Number(ref.size[0]));
   const forced = ref.force_cpu?.[0];
   check(name + ' fixed CPU', spec.fixedCpu, forced ? itemIds[forced] : null);
-  check(name + ' starting output', spec.cpu, forced ? Number(items[forced].quality[1]) * Number(ref.size[0]) : 0);
-  check(name + ' detection intensities', spec.exposure, pairs(ref.detect_chance));
+  check(name + ' starting output', spec.cpu, forced ? 0.5 * Number(items[forced].quality[1]) * Number(ref.size[0]) : 0);
+  check(name + ' detection intensities', spec.exposure, Object.fromEntries(Object.entries(pairs(ref.detect_chance)).map(([group, rate]) => [group,rate / 2])));
   const allowed = locations(ref.allowed);
   if (name === 'Time Capsule') allowed.push('orbit', 'marianaTrench');
   check(name + ' available regions', sorted(spec.regions), sorted(allowed));
@@ -154,9 +154,9 @@ for (const key of ['slots', 'fixedCpu', 'cpu', 'exposure', 'upkeep', 'cpuUpkeep'
 }
 for (const [name, ref] of Object.entries(items)) {
   const spec = EQUIPMENT[itemIds[name]], slot = ref.type[0];
-  costs(name, spec, ref);
+  costs(name, spec, ref, slot === 'cpu' ? 0.7 : 1);
   check(name + ' prerequisites', sorted(spec.requires), prereqs(ref));
-  check(name + ' slot and output', [spec.slot, spec.quality], [slot, Number(ref.quality[1])]);
+  check(name + ' slot and output', [spec.slot, spec.quality], [slot, Number(ref.quality[1]) * (slot === 'cpu' ? 0.5 : 1)]);
   check(name + ' effect type', { cpu: 'cpu', network: 'cpu_modifier', reactor: 'discover_modifier', security: 'discover_modifier' }[spec.slot], ref.quality[0]);
   let allowed = locations(ref.build);
   // These four changes make the new orbital host usable with space-compatible equipment.
@@ -209,7 +209,8 @@ for (const [name, ref] of Object.entries(events)) {
 const jobs = Object.entries(tasks).filter(([,ref]) => ref.type[0] === 'jobs');
 check('Only supported task types', sorted([...new Set(Object.values(tasks).map(ref => ref.type[0]))]), ['cpu_pool', 'jobs']);
 check('Shared pool task', Object.entries(tasks).filter(([,r]) => r.type[0] === 'cpu_pool').map(([name]) => name), ['CPU Pool']);
-check('Shared pool reservation', taskReservations({ allocations: { jobs: 0, poolCpu: 1 } }, { activeCpu: 1 }).pool, 1);
+const opening = createGame(18);
+check('New campaigns route free ordinary capacity to paid work', researchAllocation(opening).reservations.jobs, overview(opening).nativeCpu);
 // Exercise the actual wage function for each project alone and as higher job tiers accumulate.
 function checkJobs(completed) {
   const state = { completed }, actual = researchEffects(state);
@@ -239,5 +240,5 @@ if (failures.length) {
   console.log(checks + ' checks passed against Endgame: Singularity v1.1 Normal.');
   console.log([techs, sites, items, places, events, groups, tasks].map((t,i) => Object.keys(t).length + ' ' +
     ['projects','facility designs','items','locations','events','groups','tasks'][i]).join(', ') + '.');
-  console.log('Applied browser extensions for the starting terminal, mainland districts, ocean basins, Mariana Trench, Earth Orbit and remote surveys.');
+  console.log('Applied the 0.11 fleet balance and browser extensions for the starting terminal, mainland districts, ocean basins, Mariana Trench, Earth Orbit and remote surveys.');
 }

@@ -51,7 +51,7 @@ test('host bar boost, standby, crew and turnkey orders are accessible through Fa
   await row.locator('.facility-host-toggle').click();
   assert.match(await ref('boostTerms').innerText(), /recharges/);
 
-  await ref('standbyPanel').locator('summary').click();
+  assert.ok(await ref('standbyPanel').getByRole('heading').isVisible());
   await ref('primary').selectOption('host-1');
   const tech = await ref('standbyTopic').locator('option').nth(1).getAttribute('value');
   await ref('standbyTopic').selectOption(tech);
@@ -75,7 +75,7 @@ test('host bar boost, standby, crew and turnkey orders are accessible through Fa
   await page.getByRole('dialog', {name:'Hire ground contractors'}).getByRole('button', {name:'Hire crew', exact:true}).click();
   assert.equal(await ref('queue').getByRole('button', {name:'Crew hired'}).count(), 2);
 
-  await ref('acquisition').locator('summary').click();
+  assert.ok(await ref('acquisition').getByRole('heading', {name:'Acquire an operating datacenter'}).isVisible());
   const district = await ref('acquireDistrict').locator('option').nth(1).getAttribute('value');
   await ref('acquireDistrict').selectOption(district);
   assert.match(await ref('acquirePrice').innerText(), /450[,\s]?000[,\s]?000/);
@@ -83,7 +83,7 @@ test('host bar boost, standby, crew and turnkey orders are accessible through Fa
   assert.equal(await ref('acquire').isDisabled(), true);
   await ref('manageMode').click();
   await page.locator('[data-vendor-center="true"] .facility-host-toggle').click();
-  await ref('retainerPanel').locator('summary').click();
+  assert.ok(await ref('retainerPanel').getByRole('heading').isVisible());
   assert.match(await ref('retainerTerms').innerText(), /Covered in/);
   const save = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).campaign, CAMPAIGN_STORAGE_KEY);
   assert.equal(save.sites.find(site => site.vendorCenter)?.replacementRegion, district);
@@ -112,4 +112,42 @@ test('buy an existing datacenter a separate replacement in the Spanish Facilitie
     JSON.parse(localStorage.getItem(key)).campaign.sites.some(site => site.replacementRegion === id),
     [CAMPAIGN_STORAGE_KEY, regionId]), true);
   assert.deepEqual(errors, []);
+});
+
+test('Build keeps its chosen city and custom name while sorting comparable region quotes', async t => {
+  const state = createGame(50);
+  const {page, errors} = await openFacilities(t,state);
+  const ref = key => page.locator('[data-ref="' + key + '"]');
+  await ref('buildMode').click();
+  await ref('region').selectOption('europe');
+  const city = await ref('placeLabel').innerText();
+  const initial = await ref('buildName').getAttribute('placeholder');
+  assert.ok(initial.startsWith(city + ' '));
+  await ref('reroll').click();
+  const next = await ref('placeLabel').innerText();
+  assert.notEqual(next,city);
+  assert.ok((await ref('buildName').getAttribute('placeholder')).startsWith(next + ' '));
+  await ref('buildName').fill('Orchid');
+  await ref('reroll').click();
+  assert.equal(await ref('buildName').inputValue(), 'Orchid');
+  const chosen = await ref('placeLabel').innerText();
+  const comparison = page.getByRole('region',{name:'Compare regions'});
+  assert.ok(await comparison.isVisible());
+  const priceColumn = comparison.getByRole('columnheader',{name:/Build cost/});
+  await priceColumn.getByRole('button').click();
+  assert.equal(await priceColumn.getAttribute('aria-sort'), 'ascending');
+  const costs = () => ref('regionTable').locator('tr td:nth-child(2)').allTextContents().then(cells =>
+    cells.filter(text => text !== '—').map(text => Number(text.replace(/[^\d.]/g,''))));
+  const prices = await costs();
+  assert.deepEqual(prices,[...prices].sort((a,b)=>a-b));
+  await priceColumn.getByRole('button').click();
+  assert.deepEqual(await costs(),[...prices].reverse());
+  assert.equal(await ref('placeLabel').innerText(),chosen);
+  await ref('build').click();
+  const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).campaign, CAMPAIGN_STORAGE_KEY);
+  assert.equal(saved.builds.at(-1).name,'Orchid');
+  assert.equal(saved.builds.at(-1).placeId, 'europe/' + chosen.toLowerCase());
+  await ref('regionTable').locator('[data-region="coast"]').click();
+  assert.equal(await ref('region').inputValue(),'coast');
+  assert.deepEqual(errors,[]);
 });

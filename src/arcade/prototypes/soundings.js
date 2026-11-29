@@ -480,9 +480,10 @@ function draw(ctx, s, time, lastPing, view) {
 }
 
 export default function mount(api) {
-  let state = newSoundings(),
+  let state = newSoundings(Math.floor(api.random() * charts.length)),
     time = 0,
     lastPing = -4;
+  api.scoreFrom(() => (Math.min(2, state.taken.size) + Number(['shelf', 'trench'].includes(state.outcome))) / 3);
   const view = { x: state.x, y: state.y, ex: state.eel.x, ey: state.eel.y };
   const { canvas, ctx } = api.canvas(640, 290);
   for (const m of helm) api.action(m.name, () => act(m.name));

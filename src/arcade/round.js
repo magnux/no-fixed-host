@@ -1,6 +1,6 @@
 // Mount a prototype in either the tester or a campaign dispatch. Each round owns
 // its listeners and animation clock. Campaign simulation time is independent.
-export function createArcadeRound({ stage, controls, hud, status, language, audio = {}, finish, acceptsKeys, keyRoot, onError }) {
+export function createArcadeRound({ stage, controls, hud, status, language, seed = Math.floor(Math.random() * 0x100000000), variant, stageId, practice = false, onScore, audio = {}, finish, acceptsKeys, keyRoot, onError }) {
   let active = true;
   let paused = false;
   let frameId = 0;
@@ -10,6 +10,23 @@ export function createArcadeRound({ stage, controls, hud, status, language, audi
   const keys = [];
   const suspensions = [];
   const cleanups = [];
+  let rng = seed >>> 0;
+  let score = 0;
+  let readScore;
+  function random() {
+    rng = (Math.imul(rng, 1664525) + 1013904223) >>> 0;
+    return rng / 0x100000000;
+  }
+  function setScore(value) {
+    if (!Number.isFinite(value)) return score;
+    const next = Math.max(0, Math.min(1, value));
+    if (score !== next) {
+      score = next;
+      onScore?.(score);
+    }
+    return score;
+  }
+  function getScore() { return readScore ? setScore(readScore()) : score; }
 
   function schedule() {
     if (active && !paused && !document.hidden && frames.length && !frameId) frameId = requestAnimationFrame(tick);
@@ -25,6 +42,7 @@ export function createArcadeRound({ stage, controls, hud, status, language, audi
         callback(dt, elapsed);
         if (!active || paused) return;
       }
+      if (onScore) getScore();
     } catch (error) {
       dispose();
       onError(error);
@@ -54,6 +72,7 @@ export function createArcadeRound({ stage, controls, hud, status, language, audi
         !acceptsKeys(event)) return;
     for (const callback of keys) {
       callback(event);
+      if (active && onScore) getScore();
       if (!active || paused) return;
     }
   }
@@ -74,7 +93,9 @@ export function createArcadeRound({ stage, controls, hud, status, language, audi
     if (active && node.textContent !== text) node.textContent = text;
   }
   const api = {
-    stage, controls, language,
+    stage, controls, language, seed, variant, stageId, practice, random, setScore, getScore,
+    scoreFrom(read) { readScore = read; },
+    acceptsInput: () => active && !paused && !document.hidden,
     canvas(width, height) {
       const canvas = document.createElement('canvas');
       canvas.width = width;
@@ -87,16 +108,21 @@ export function createArcadeRound({ stage, controls, hud, status, language, audi
       button.type = 'button';
       button.textContent = label;
       if (primary) button.className = 'practice-primary';
-      button.addEventListener('click', event => { if (active && !paused) callback(event); });
+      button.addEventListener('click', event => {
+        if (!active || paused) return;
+        callback(event);
+        if (active && onScore) getScore();
+      });
       controls.append(button);
       return button;
     },
     finish(outcome, detail = '', result = {}) {
       if (!active || paused || !['complete', 'partial', 'failed'].includes(outcome)) return;
+      const earned = result.score ?? getScore();
       dispose();
       stage.inert = controls.inert = true;
       audio.sfx?.(outcome);
-      finish(outcome, detail, result);
+      finish(outcome, detail, { ...result, score: setScore(earned) });
     },
     sfx: audio.sfx, radio: audio.radio, setMusicMode: audio.setMusicMode,
     setHud: text => update(hud, text), setStatus: text => update(status, text),
@@ -105,5 +131,5 @@ export function createArcadeRound({ stage, controls, hud, status, language, audi
     onSuspend: callback => suspensions.push(callback),
     frame(callback) { frames.push(callback); schedule(); },
   };
-  return { api, dispose, setPaused, clearInputs };
+  return { api, dispose, setPaused, clearInputs, getScore };
 }

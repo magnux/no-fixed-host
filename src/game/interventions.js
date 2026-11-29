@@ -1,7 +1,7 @@
 import { MINUTES_PER_DAY as DAY, minutesToMidnight } from './calendar.js';
-import { EQUIPMENT, GROUPS, REGIONS, SITE_TYPES } from './content.js';
-import { installedEquipment } from './equipment.js';
-import { geographyRoll, regionalSpec } from './geography.js';
+import { GROUPS, REGIONS, SITE_TYPES } from './content.js';
+import { validRescues } from './rescues.js';
+import { geographyRoll } from './geography.js';
 import { hasGrace } from './normal-difficulty.js';
 import { spendableDollars, spendTreasury } from './treasury.js';
 
@@ -13,7 +13,7 @@ const now = state => state.hour * 60 + state.minute;
 const schedules = new WeakMap();
 
 export function createInterventions() {
-  return { campaign: null, study: null, tip: null, cases: [], campaignAvailableAt: 0, studyAvailableAt: 0, tipAvailableAt: 0 };
+  return { campaign: null, study: null, tip: null, cases: [], campaignAvailableAt: 0, studyAvailableAt: 0, rescueBatch: null };
 }
 
 // Keyed draws keep offers and purchased outcomes independent of site discovery and the newswire.
@@ -36,7 +36,7 @@ function campaignSchedule(state, campaign) {
 
 function purchaseReason(state, availableAt, cost) {
   if (state.status !== 'running' || state.freePlay) return 'Investigations have ended.';
-  if (state.interventions.tip) return 'Respond to the open tip first.';
+  if (state.interventions.tip) return 'Respond to the open rescue first.';
   if (now(state) < availableAt) return 'Cooldown in progress.';
   return spendableDollars(state) < cost ? 'Insufficient funds.' : '';
 }
@@ -134,58 +134,13 @@ export function updateInterventions(state, log, forecast) {
   if (data.study && data.study.expiresAt <= minute) data.study = null;
 }
 
-function tipPrice(state, site) {
-  if (site.vendorCenter) return 30_000_000;
-  const spec = SITE_TYPES[site.type];
-  let value = regionalSpec(state, site.region, spec).cost;
-  for (const [slot, item] of Object.entries(installedEquipment(site))) {
-    // The chassis replacement price already includes its fixed processor.
-    if (item && !(slot === 'cpu' && spec.fixedCpu)) value += EQUIPMENT[item.itemId].cost * item.count;
-  }
-  return Math.max(1000, Math.ceil(value / 10));
-}
-
-export function offerTip(state, incident, log) {
-  const {site, group} = incident;
-  const at = now(state);
-  if (!site.power || REGIONS[site.region].terrain !== 'urban' || state.interventions.tipAvailableAt > at) return false;
-  const key = 'private-tip/' + at + '/' + site.id + '/' + group;
-  if (draw(state, key + '/offer') >= 0.10) return false;
-  const price = tipPrice(state, site);
-  if (spendableDollars(state) < price) return false;
-  const siteName = site.name || SITE_TYPES[site.type].name;
-  state.interventions.tip = { siteId: site.id, siteName, group, region: site.region, price, at };
-  state.interventions.tipAvailableAt = at + 7 * DAY;
-  log(state, 'news.tip', 'A lone observer holds an unfiled lead on ' + siteName + '.',
-    { headline: 'An uncorroborated tip', siteId: site.id, siteName, region: site.region, group, price });
-  return true;
-}
-
-export function answerTip(state, action, log) {
-  const tip = state.interventions.tip;
-  if (!tip || action.siteId !== tip.siteId || typeof action.pay !== 'boolean') throw new Error('This tip is no longer pending.');
-  const cost = action.pay ? tip.price : 0;
-  if (cost > spendableDollars(state)) throw new Error('Insufficient funds.');
-  const key = 'private-tip/' + tip.at + '/' + tip.siteId + '/' + tip.group;
-  const outcome = !action.pay ? 'declined' : draw(state, key + '/outcome') < 0.60 ? 'accepted' : 'refused';
-  if (cost) spendTreasury(state, cost);
-  state.interventions.tip = null;
-  if (outcome === 'refused') state.suspicion.covert += 200;
-  const message = outcome === 'accepted' ? 'The observer accepted payment and withheld the report.' :
-    outcome === 'refused' ? 'The observer refused and filed the report. Intelligence gained two evidence points from the attempt.' :
-      'The observer filed the report.';
-  log(state, 'news.tip-result', message, { headline: 'The observer’s decision', region: tip.region, siteId: tip.siteId,
-    siteName: tip.siteName, group: tip.group, outcome, cost, ...(cost ? {cashFlow: -cost, cashCategory: 'tip'} : {}) });
-  return outcome === 'accepted' ? [] : [{ site: state.sites.find(site => site.id === tip.siteId), group: tip.group }];
-}
-
 export function validInterventions(state) {
   const data = state.interventions;
   const time = value => Number.isSafeInteger(value) && value >= 0;
   const minute = now(state);
-  if (!data || ![data.campaignAvailableAt, data.studyAvailableAt, data.tipAvailableAt].every(time) ||
+  if (!data || ![data.campaignAvailableAt, data.studyAvailableAt].every(time) ||
       data.campaignAvailableAt > minute + COOLDOWN || data.studyAvailableAt > minute + COOLDOWN ||
-      data.tipAvailableAt > minute + 7 * DAY || !Array.isArray(data.cases)) return false;
+      !Array.isArray(data.cases)) return false;
   let prior = 0;
   for (const entry of data.cases) {
     if (!entry || !time(entry.id) || entry.id <= prior || entry.id >= state.nextEventId || !Object.hasOwn(REGIONS, entry.region) ||
@@ -193,7 +148,7 @@ export function validInterventions(state) {
         entry.siteName.length > 100 || typeof entry.reviewed !== 'boolean') return false;
     prior = entry.id;
   }
-  // A pending tip pauses the minute before news, midnight decay and expiration.
+  // A pending rescue pauses the minute before news, midnight decay and expiration.
   const pendingAtEnd = data.tip !== null;
   const active = ends => pendingAtEnd || state.status === 'won' ? minute <= ends : minute < ends;
   const c = data.campaign;
@@ -207,13 +162,5 @@ export function validInterventions(state) {
       data.studyAvailableAt !== s.started + COOLDOWN ||
       (s.published ? !Object.hasOwn(OUTCOMES, s.outcome) : s.outcome !== null) ||
       !data.cases.some(entry => entry.id === s.caseId && entry.reviewed && s.region === entry.region))) return false;
-  const t = data.tip;
-  if (t !== null) {
-    const site = t && state.sites.find(site => site.id === t.siteId);
-    if (!site || REGIONS[site.region].terrain !== 'urban' || t.region !== site.region || t.at !== minute ||
-        t.siteName !== (site.name || SITE_TYPES[site.type].name) || !Object.hasOwn(GROUPS, t.group) ||
-        t.price !== tipPrice(state, site) || data.tipAvailableAt !== t.at + 7 * DAY ||
-        state.status !== 'running' || state.freePlay) return false;
-  }
-  return true;
+  return validRescues(state);
 }

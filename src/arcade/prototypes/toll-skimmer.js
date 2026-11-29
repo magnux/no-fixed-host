@@ -4,6 +4,7 @@ const lanes = 4;
 const horizon = 74;
 const passTime = 3;
 const flightDuration = 60;
+const routeTarget = 35;
 const carPaint = ['#45a9aa', '#c57672', '#827abb', '#7895aa', '#d19d58'];
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 
@@ -23,6 +24,8 @@ export function startFlight(random = Math.random) {
   let coin = Math.floor(random() * lanes);
   for (let time = 2; time < flightDuration - 0.2; ) {
     coin = clamp(coin + (random() < 0.5 ? -1 : 1), 0, lanes - 1);
+    // The first pickup always asks for a deliberate lane change.
+    if (!rows.length && coin === 1) coin = 2;
     const mast = (coin + 1 + Math.floor(random() * 3)) % lanes;
     rows.push(makeRow(time, coin, mast, random));
     time += 1.13 - (0.26 * time) / flightDuration + 0.32 * random();
@@ -61,7 +64,7 @@ export function climb(flight) {
 }
 
 export function flightScore(flight) {
-  return clamp((flight.collected - 3) / 32, 0, 1);
+  return clamp(flight.collected / routeTarget, 0, 1);
 }
 
 function move(flight, dt) {
@@ -84,7 +87,7 @@ function cross(flight, row) {
     flight.flash = 0.45;
     flight.lastEvent = 'mast';
     flight.eventId++;
-  } else if (altitude < 10 && Math.abs(row.coin - flight.lane) < 0.46) {
+  } else if (flight.switches > 0 && altitude < 10 && Math.abs(row.coin - flight.lane) < 0.46) {
     flight.collected++;
     flight.lastEvent = 'coin';
     flight.eventId++;
@@ -103,7 +106,7 @@ export function stepFlight(flight, dt) {
   move(flight, until - flight.elapsed);
   flight.elapsed = until;
   if (until === flightDuration)
-    flight.outcome = flight.collected >= 3 && flight.switches >= 2 ? 'complete' : 'failed';
+    flight.outcome = flight.collected >= routeTarget ? 'complete' : flight.collected > 0 ? 'partial' : 'failed';
 }
 
 function polygon(ctx, color, points) {
@@ -294,7 +297,8 @@ export function drawFlight(ctx, state) {
 }
 
 export default function mount(api) {
-  const state = startFlight();
+  const state = startFlight(api.random);
+  api.scoreFrom(() => flightScore(state));
   const { canvas, ctx } = api.canvas(width, height);
   const es = (api.language ?? document.documentElement.dataset.menuLanguage) === 'es';
   const say = (en, spanish) => (es ? spanish : en);
@@ -346,15 +350,15 @@ export default function mount(api) {
     if (ctx) drawFlight(ctx, state);
     api.setHud(
       say(
-        `Time ${Math.ceil(flightDuration - state.elapsed)}s · Coins ${state.collected} · Lane ${Math.round(state.lane) + 1}/4`,
-        `Tiempo ${Math.ceil(flightDuration - state.elapsed)}s · Monedas ${state.collected} · Carril ${Math.round(state.lane) + 1}/4`,
+        `Time ${Math.ceil(flightDuration - state.elapsed)}s · Coins ${state.collected}/${routeTarget} · Lane ${Math.round(state.lane) + 1}/4`,
+        `Tiempo ${Math.ceil(flightDuration - state.elapsed)}s · Monedas ${state.collected}/${routeTarget} · Carril ${Math.round(state.lane) + 1}/4`,
       ),
     );
   }
   api.setStatus(
     say(
-      'A/D change lanes. Collect at least 3 coins and change lanes twice. W climbs over antenna trucks but flies above the coins, too.',
-      'Cambia de carril con A/D al menos dos veces y reúne 3 monedas. W te eleva sobre las antenas y las monedas.',
+      'Use A/D to enter the coin route. Each coin pays toward the 35-coin target. W climbs above antenna trucks and coins.',
+      'Entra en la ruta con A/D. Cada moneda cuenta para el objetivo de 35. W te eleva sobre los camiones y las monedas.',
     ),
   );
   draw();

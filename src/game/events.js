@@ -1,3 +1,4 @@
+import { placeById } from './places.js';
 import { campaignDay, minutesToMidnight, utcMinuteOfDay } from './calendar.js';
 import { GROUPS, REGIONS, SITE_TYPES } from './content.js';
 import { researchEffects } from './research.js';
@@ -151,7 +152,9 @@ export function reportDiscovery(state, site, group, suspicionDelta, log) {
   const region = REGIONS[site.region].name;
   const consequence = site.power ? 'The host and any installations there are lost.' : 'Construction has been shut down.';
   const identity = site.name ? site.name + ' (' + facility + ', ' + site.id + ')' : facility + ' (' + site.id + ')';
-  const text = account + ' ' + identity + ', ' + region + '. ' + consequence +
+  const place = placeById(site.placeId);
+  const location = place ? place.name + ', ' + region : region;
+  const text = account + ' ' + identity + ', ' + location + '. ' + consequence +
     ' ' + GROUPS[group].name + ' suspicion +' + (suspicionDelta / 100) + ' percentage points.';
   state.lastDiscovery = log(state, 'site.discovered', text, {
     headline, siteId: site.id, siteType: site.type, region: site.region, group, suspicionDelta,

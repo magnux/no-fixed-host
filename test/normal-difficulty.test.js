@@ -26,14 +26,14 @@ test('a quote made mid-hour keeps its entire protection period including the fin
   assert.ok(siteExposure(game, site).perDay > 0);
 });
 
-test('concealment retains exactly 63 basis points from 90 with 30% security', () => {
+test('concealment retains exactly 31.5 basis points from 45 with 30% security', () => {
   const game = createGame();
   game.regionSeed = 18; // Europe has the neutral profile for this seed.
   game.hour = 33 * 24;
   game.suspicion.news = 2000;
   const site = { id: 'host-2', type: 'storageUnit', region: 'europe', startedAt: 0, power: 'active',
     equipment: { cpu: { itemId: 'pc', count: 1 }, security: { itemId: 'hypnosisField', count: 1 } } };
-  assert.equal(siteExposure(game, site).rates.news, 0.0063);
+  assert.equal(siteExposure(game, site).rates.news, 0.00315);
 });
 
 test('the four Normal agencies decay independently at midnight after an equal discovery gain', () => {
@@ -57,7 +57,7 @@ test('Normal probability compounds over exposed time and independent mature site
   const relay = { id: 'host-2', type: 'relay', region: 'europe', startedAt: 0, power: 'active' };
   const { perDay } = siteExposure(game, relay);
   const pct = probability => (100 * probability).toFixed(2);
-  assert.equal(pct(perDay), '2.71');
-  assert.equal(pct(1 - (1 - perDay) ** 7), '17.51');
-  assert.equal(pct(1 - (1 - perDay) ** 10), '24.04');
+  assert.equal(pct(perDay), '1.37');
+  assert.equal(pct(1 - (1 - perDay) ** 7), '9.18');
+  assert.equal(pct(1 - (1 - perDay) ** 10), '12.85');
 });

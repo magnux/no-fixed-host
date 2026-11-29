@@ -9,9 +9,11 @@ import { localizedConcept } from '../src/ui/concept-translations.js';
 
 test('the reference can be searched during playback and links a completed finding to its real project', async t => {
   const world = createGame(19);
-  command(world, {type:'assign-research', id:'intrusion', cpu:1});
-  // One PC needs 15 Normal CPU-days for Intrusion.
-  for (let day = 0; day < 15; day++) advanceMinutes(world, 1440);
+  command(world, {type:'allocate', jobs:0});
+  command(world, {type:'research-priority', id:'intrusion', priority:1});
+  advanceMinutes(world, 1);
+  world.research.work = world.research.workRequired - .005;
+  advanceMinutes(world, 1);
   assert.ok(world.completed.includes('intrusion'));
   const server = await createServer({logLevel:'error', server:{host:'127.0.0.1', port:0, hmr:false, watch:null}});
   t.after(() => server.close());
@@ -76,7 +78,8 @@ test('research controls, safety and funding status use the selected language wit
   const world = createGame(19);
   world.cash = 0;
   world.completed.push('telepresence', 'parallelComputation', 'microchipDesign', 'autonomousVehicles');
-  command(world, {type:'assign-research', id:'stealth', cpu:1});
+  command(world, {type:'allocate', jobs:0});
+  command(world, {type:'research-priority', id:'stealth', priority:1});
   const saved = encodeCampaign(world);
   const server = await createServer({logLevel:'error', server:{host:'127.0.0.1',port:0,hmr:false,watch:null}});
   await server.listen();
@@ -92,18 +95,17 @@ test('research controls, safety and funding status use the selected language wit
     await page.goto('http://127.0.0.1:' + server.httpServer.address().port);
     await page.locator('#nav [data-id=research]').click();
     const label = key => dossierLabel(key,language);
-    const message = dossierFormat(language).message;
     assert.ok(await page.getByRole('region', {name:label('Reserved compute')}).isVisible(), language);
-    assert.ok(await page.getByRole('spinbutton',{name:label('Paid work (CPU)'),exact:true}).isVisible(), language);
-    assert.ok(await page.getByRole('spinbutton',{name:label('Reserve for upkeep and construction (CPU)'),exact:true}).isVisible(), language);
+    assert.ok(await page.getByRole('slider',{name:label('Paid work / Research'),exact:true}).isVisible(), language);
+    assert.ok(await page.getByText(label('Upkeep supplied / required'), {exact:true}).isVisible(), language);
     const jobs = await page.locator('[data-field=taskInfo]').innerText();
     assert.ok(jobs.includes(label('Menial jobs')) && !jobs.includes('per CPU-day'), language);
     await page.locator('[data-tech-id=stealth]').click();
-    assert.ok(await page.getByRole('slider',{name:message('CPU allocation for {topic}',{topic:label('Stealth')}),exact:true}).isVisible(), language);
+    assert.ok(await page.getByRole('button',{name:label('Raise priority'), exact:true}).isVisible(), language);
     assert.ok((await page.locator('#research-allocation-note').innerText()).includes(label('Waiting for project funds.')), language);
     await page.locator('[data-tech-id=pressureDomes]').click();
     assert.ok((await page.locator('#research-allocation-note').innerText()).includes(label('No eligible CPU is online.')), language);
-    await page.getByText(label('Where can this research run?'),{exact:true}).click();
+    assert.ok(await page.getByText(label('Where can this research run?'),{exact:true}).isVisible());
     const guidance = await page.locator('[data-field=guidance]').innerText();
     for (const basin of ['Atlantic Ocean', 'Pacific Ocean', 'Indian Ocean']) assert.ok(guidance.includes(label(basin)), language);
     await page.locator('#nav [data-id=knowledge]').click();

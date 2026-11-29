@@ -1,3 +1,4 @@
+import { drawPlace, placesByRegion } from '../src/game/places.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EQUIPMENT, REGIONS, SITE_TYPES, TECHS } from '../src/game/content.js';
@@ -90,19 +91,9 @@ test('every remote design has a saveable quote and can fund its final work unit 
 
 test('facility names identify local places, retain the quoted name and avoid existing local names', () => {
   const state = createGame(50);
-  const places = [
-    ['coast', 'relay', 'Seattle'], ['southAmerica', 'relay', 'Ushuaia'], ['europe', 'relay', 'Marseille'],
-    ['northAmericaEast', 'relay', 'Boston'], ['centralAmerica', 'relay', 'San José'],
-    ['europeNorth', 'relay', 'Oslo'], ['europeEast', 'relay', 'Prague'],
-    ['africa', 'relay', 'Accra'], ['africaSouth', 'relay', 'Lusaka'], ['middleEast', 'relay', 'Ankara'],
-    ['asia', 'relay', 'Tokyo'], ['asiaNorth', 'relay', 'Tashkent'], ['asiaSouth', 'relay', 'Mumbai'],
-    ['australia', 'relay', 'Brisbane'], ['pacific', 'lab', 'Tasman Sea'], ['indianOcean', 'lab', 'Java Trench'],
-    ['marianaTrench', 'capsule', 'Sirena Deep'],
-    ['antarctic', 'covertBase', 'Ross Island'], ['atlantic', 'lab', 'Mid-Atlantic Ridge'],
-    ['moon', 'capsule', 'Shackleton'], ['orbit', 'orbitalServer', 'Polar Orbit'],
-    ['farReaches', 'capsule', 'Oort Cloud'], ['transdimensional', 'realityBubble', 'Mirror Fold'],
-  ];
-  for (const [id, type, place] of places) {
+  for (const id of Object.keys(placesByRegion)) {
+    const type = Object.keys(SITE_TYPES).find(type => type !== 'seed' && SITE_TYPES[type].regions.includes(id));
+    const place = drawPlace(state.regionSeed, id, 2).name;
     const name = facilityName(state, type, id, 2);
     assert.ok(name.startsWith(place + ' '), name);
     assert.ok(name.length <= 48);

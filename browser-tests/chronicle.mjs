@@ -1,3 +1,4 @@
+import { beforeDiscovery } from './fixtures/discovery.js';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
@@ -33,7 +34,9 @@ async function openPage(t, state, prefs = {}) {
 
 test('the journal combines filters, reopens grouped reports, pauses or resumes, and replays a chapter', async t => {
   const state = createGame(183);
-  command(state, {type:'assign-research',id:'intrusion',cpu:1});
+  command(state,{type:'allocate',jobs:0});
+  command(state,{type:'research-priority',id:'intrusion',priority:1});
+  advanceMinutes(state,1);
   command(state, {type:'build',region:'europe',siteType:'relay'});
   const page = await openPage(t, state);
   await page.getByRole('button', {name:'Activity',exact:true}).click();
@@ -50,9 +53,11 @@ test('the journal combines filters, reopens grouped reports, pauses or resumes, 
   let reader = page.getByRole('dialog', {name:'Dispatches'});
   assert.equal(await reader.isVisible(),true);
   assert.equal(await page.locator('#clock-mode').innerText(),'Paused');
-  assert.match(await reader.innerText(), /3 \/ 4/);
+  assert.match(await reader.innerText(), /3 \/ 3/);
+  await reader.getByRole('button', {name:'Previous',exact:true}).click();
+  assert.match(await reader.innerText(), /2 \/ 3/);
   await reader.getByRole('button', {name:'Next',exact:true}).click();
-  assert.match(await reader.innerText(), /4 \/ 4/);
+  assert.match(await reader.innerText(), /3 \/ 3/);
   await reader.getByRole('button', {name:'Keep paused'}).click();
   assert.equal(await page.locator('#clock-mode').innerText(),'Paused');
   await journal.getByRole('button', {name:'Select all'}).click();
@@ -66,11 +71,13 @@ test('the journal combines filters, reopens grouped reports, pauses or resumes, 
 
 test('review warnings, resume at the requested fast speed and read the named completion', async t => {
   const state = createGame(183);
-  command(state, {type:'build', region:'europe', siteType:'relay', name:'Lyon 402'});
+  state.completed.push('intrusion');
+  command(state, {type:'build', region:'europe', siteType:'sharedTime', name:'Lyon 402'});
+  state.builds[0].work = state.builds[0].workRequired - .02;
   const page = await openPage(t, state, {reviewWarnings:true, pauseOnCompletion:true});
   await page.locator('#fast').click();
   const warnings = page.getByRole('dialog', {name:'Operational warnings'});
-  assert.match(await warnings.innerText(), /Some CPU has no assigned task/);
+  assert.match(await warnings.innerText(), /Only one viable host/);
   await warnings.getByRole('button', {name:'Continue simulation'}).click();
   const reader = page.getByRole('dialog', {name:'Dispatches'});
   await reader.waitFor();
@@ -97,11 +104,9 @@ test('a final maintenance failure pauses on its own minute, identifies the lost 
   state.cash = 0;
   const page = await openPage(t, state);
   await page.locator('#step').click();
-  const report = page.getByRole('dialog', {name:'Dispatches'});
-  assert.match(await report.innerText(), /Lyon 402 in Southern Europe failed after missed upkeep/);
-  assert.match(await report.innerText(), /04:48/);
-  assert.equal(await report.getByRole('button', {name:'Continue simulation'}).count(), 0);
-  await report.getByRole('button', {name:'Keep paused'}).click();
+  assert.match(await page.locator('#loss-announcement').textContent(), /Lyon 402/);
+  assert.match(await page.locator('#game-date').innerText(), /04:48/);
+  assert.equal(await page.getByRole('dialog', {name:'Dispatches'}).count(), 0);
   const chapter = page.getByRole('dialog', {name:'Campaign story'});
   await chapter.waitFor();
   assert.match(await chapter.innerText(), /last|fan|terminal/i);
@@ -127,47 +132,39 @@ test('review and dismiss operational warnings in the selected language without a
   const page = await openPage(t, createGame(18), {language:'es-AR', reviewWarnings:true});
   await page.locator('#fast').click();
   const reader = page.getByRole('dialog', {name:'Avisos operativos'});
-  assert.match(await reader.innerText(), /Hay CPU sin asignar/);
-  assert.match(await reader.innerText(), /Asigna ciclos/);
-  await reader.getByRole('button', {name:'Siguiente'}).click();
   assert.match(await reader.innerText(), /última copia/);
   await reader.getByRole('button', {name:'Mantener en pausa'}).click();
   assert.equal(await page.locator('#fast').getAttribute('aria-pressed'), 'false');
   assert.match(await page.locator('#game-date').innerText(), /04:20/);
   await page.locator('#nav [data-id="activity"]').click();
   const log = page.locator('.chronicle-console');
-  await log.getByText('Hay CPU sin asignar', {exact:true}).click();
-  assert.ok(await log.getByRole('button', {name:'Abrir investigación'}).isVisible());
+  await log.getByText('Solo queda un servidor viable', {exact:true}).click();
+  assert.ok(await log.getByRole('button', {name:'Abrir instalaciones'}).isVisible());
   await log.locator('#activity-filter summary').click();
   await log.getByRole('button', {name:'Borrar selección'}).click();
   assert.match(await log.innerText(), /Selecciona un tipo de evento/);
   assert.ok(await log.getByLabel('Tipo de informe').isVisible());
 });
 
-test('acknowledge a genuine discovery using translated incident controls', async t => {
-  const state = createGame(634785765);
-  command(state, {type:'build', region:'europe', siteType:'relay', name:'Égide'});
-  advanceMinutes(state, 1);
-  state.hour = 25 * 24;
-  // The next positive risk roll succeeds. Keep the university machine as backup.
-  const backup = state.sites.shift();
-  backup.power = 'sleep';
-  state.sites.push(backup);
-  const page = await openPage(t, state, {language:'fr'});
+test('a routine discovery is readable in the French dispatch journal without blocking the dashboard', async t => {
+  const page = await openPage(t, beforeDiscovery(), {language:'fr'});
   await page.locator('#step').click();
-  const report = page.locator('#incident-dialog');
-  assert.match(await report.innerText(), /Rapport de découverte/i);
-  assert.match(await report.innerText(), /Égide/);
-  assert.ok(await report.getByRole('button', {name:'Examiner la région'}).isVisible());
-  await report.getByRole('button', {name:'Compris'}).click();
-  assert.equal(await report.isVisible(), false);
-  assert.equal(await page.locator('#fast').getAttribute('aria-pressed'), 'false');
+  assert.equal(await page.locator('dialog[open]').count(),0);
+  assert.match(await page.locator('#loss-announcement').textContent(), /Égide/);
+  await page.locator('#nav [data-id=activity]').click();
+  const entry = page.locator('.chronicle-entry').filter({hasText:'Égide'}).first();
+  await entry.click();
+  const reader = page.locator('dialog[open]');
+  assert.match(await reader.innerText(), /Égide/);
 });
 
 test('completed research can be reread with its finding in the dispatch journal', async t => {
   const state = createGame(183);
-  command(state, {type:'assign-research', id:'intrusion', cpu:1});
-  advanceMinutes(state, 60 * TECHS.intrusion.work);
+  command(state,{type:'allocate',jobs:0});
+  command(state,{type:'research-priority',id:'intrusion',priority:1});
+  advanceMinutes(state,1);
+  state.research.work = TECHS.intrusion.work - .005;
+  advanceMinutes(state,1);
   assert.ok(state.completed.includes('intrusion'));
   const page = await openPage(t, state);
   await page.getByRole('button', {name:'Activity', exact:true}).click();

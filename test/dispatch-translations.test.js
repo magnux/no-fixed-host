@@ -3,6 +3,7 @@ import test from 'node:test';
 import { WORLD_NEWS } from '../src/game/events.js';
 import { localizedDispatch, localizedStory, localizedWarning } from '../src/ui/dispatch-translations.js';
 import { currentWarnings } from '../src/game/chronicle.js';
+import { articleHtml } from '../src/ui/news-copy.js';
 import { createGame } from '../src/game/engine.js';
 
 const languages = ['de', 'es', 'es-AR', 'es-MX', 'fr', 'gd', 'it', 'pt-BR', 'ru', 'sv'];
@@ -79,4 +80,12 @@ test('opening broadcasts and new remote correspondents follow the language of th
     }
     assert.strictEqual(localizedDispatch(entry, 'en'), entry);
   }
+});
+
+test('clipping keywords use complete words from the article language, including English fallback copy', () => {
+  const event = {id: 7,kind:'news.bulletin',storyId:'edition-8',text:'Try the salted broth before adding the second pinch of salt.'};
+  assert.match(articleHtml(event,event.text,'es',value => value), /salted broth.*>salt<\/button>\./);
+  const survey = {id: 8,kind:'news.bulletin',storyId:'skySurvey',text:'A moth on a lens.'};
+  const french = localizedDispatch(survey,'fr').text;
+  assert.match(articleHtml(survey,french,'fr',value => value), />papillon de nuit<\/button>/);
 });

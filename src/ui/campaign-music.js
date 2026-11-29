@@ -1,12 +1,6 @@
 // Campaign recordings stay on this browser. The campaign save contains no media.
 export const MUSIC_CLASSES = { normal: 'Campaign', victory: 'Victory', defeat: 'Defeat' };
 
-const scores = {
-  normal: [[50, 57, 60, 55, 53, 60, 57, 52], [45, 52, 57, 59, 55, 52, 50, 47], [48, 55, 62, 60, 55, 53, 52, 55]],
-  victory: [[55, 62, 67, 66, 64, 71, 69, 67], [60, 64, 67, 71, 69, 67, 62, 67]],
-  defeat: [[50, 53, 52, 48, 46, 45, 43, 38], [45, 48, 47, 43, 41, 40, 38, 33]],
-};
-
 function musicStore(mode, operation) {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open('no-fixed-host.soundtracks', 1);
@@ -22,8 +16,8 @@ function musicStore(mode, operation) {
   });
 }
 
-export function createCampaignMusic() {
-  let mode = 'normal', level = 0, media = null, url = '', phrase = 0, step = 0;
+export function createCampaignMusic(sourceChanged = () => {}) {
+  let mode = 'normal', level = 0, media = null, url = '';
   let index = 0;
   const playlists = new Map();
   const broken = new Set();
@@ -50,7 +44,7 @@ export function createCampaignMusic() {
       media.src = url;
       media.volume = level;
       media.onended = () => { release(); play(); };
-      media.onerror = () => { broken.add(file); release(); play(); };
+      media.onerror = () => { broken.add(file); release(); play(); sourceChanged(); };
       break;
     }
   }
@@ -59,11 +53,10 @@ export function createCampaignMusic() {
     if (media?.paused && level) media.play().catch(() => {});
   }
   function setMode(next) {
-    if (mode === next || !Object.hasOwn(scores, next)) return false;
+    if (mode === next || !Object.hasOwn(MUSIC_CLASSES, next)) return false;
     release();
     mode = next;
     index = Math.floor(Math.random() * (playlists.get(mode)?.length || 1));
-    phrase = step = 0;
     play();
     return true;
   }
@@ -73,26 +66,15 @@ export function createCampaignMusic() {
     if (media) media.volume = value;
     play();
   }
-  function note() {
-    if (media) { play(); return null; }
-    const choices = scores[mode], line = choices[phrase];
-    const pitch = line[step];
-    const bass = step === 0 || step === 4;
-    if (++step === line.length) {
-      step = 0;
-      phrase = (phrase + 1 + Math.floor(Math.random() * (choices.length - 1))) % choices.length;
-    }
-    return { frequency: 440 * 2 ** ((pitch - 69) / 12), bass };
-  }
   async function load() {
     try {
       const stored = await musicStore('readonly', store => store.getAll());
       for (const record of stored) playlists.set(record.mode, record.files);
-      play();
+      play(); sourceChanged();
     } catch { /* The included score works when local media storage is unavailable. */ }
   }
   async function replace(target, files) {
-    if (!Object.hasOwn(scores, target)) throw new Error('Unknown music category');
+    if (!Object.hasOwn(MUSIC_CLASSES, target)) throw new Error('Unknown music category');
     const probe = new Audio();
     if (files.some(file => !(file instanceof Blob) || !(probe.canPlayType(file.type) || /\.(mp3|ogg|wav|m4a|flac|opus)$/i.test(file.name)))) {
       throw new Error('Unsupported audio file.');
@@ -101,10 +83,10 @@ export function createCampaignMusic() {
     await musicStore('readwrite', store => files.length ? store.put({mode:target, files}, target) : store.delete(target));
     for (const old of playlists.get(target) || []) broken.delete(old);
     playlists.set(target, files);
-    if (target === mode) { release(); index = 0; play(); }
+    if (target === mode) { release(); index = 0; play(); sourceChanged(); }
   }
   const ready = load();
-  return { ready, setMode, setLevel, note, replace, names: key => (playlists.get(key) || []).map(file => file.name) };
+  return { ready, setMode, setLevel, get mode() { return mode; }, get hasRecording() { return !!media; }, replace, names: key => (playlists.get(key) || []).map(file => file.name) };
 }
 
 export function soundtrackControls(t) {

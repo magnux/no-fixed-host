@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  plants, newChassis, enterPlant, extractCore, jumpChassis, airDash, shieldChassis, fireChassis, tickChassis,
+  plants, chassisScore, newChassis, enterPlant, extractCore, jumpChassis, airDash, shieldChassis, fireChassis, tickChassis,
 } from '../src/arcade/prototypes/hot-swap.js';
 
 function finishPlant(game, id) {
@@ -98,4 +98,17 @@ test('failure retains a partial outcome when a prior contract was recovered', ()
     for (let i = 0; i < 2200 && game.phase === 'run'; i++) tickChassis(game, 1 / 120, 1, false);
     assert.equal(game.phase, recovered ? 'partial' : 'failed');
   }
+});
+
+test('single-stage rescue earns fractional travel and boss progress, ending immediately on extraction',()=>{
+  for (const id of Object.keys(plants)) {
+    const game = newChassis(); game.singleStage=true;
+    assert.equal(chassisScore(game),0); finishPlant(game,id);
+    assert.equal(game.phase,'complete'); assert.equal(chassisScore(game),1);
+  }
+  const failed = newChassis(); enterPlant(failed,'foundry');
+  failed.peakX=226; failed.x=24; failed.phase='failed';
+  assert.equal(chassisScore(failed), .2);
+  failed.peakX=428; failed.bossHp=4;
+  assert.equal(chassisScore(failed), .7);
 });

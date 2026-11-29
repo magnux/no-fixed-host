@@ -14,9 +14,9 @@ function perform(s, lanes) {
 
 test('the four-front score is playable, including every syncopation, double and triple stop', () => {
   const s=fresh();
-  assert.equal(broadcastChart[0].time,2);
+  assert.equal(broadcastChart[0].time,2.5);
   assert.ok(broadcastChart.some(n=>n.lanes.length===3));
-  assert.ok(broadcastChart.some(n=>n.time%0.5===.25));
+  assert.ok(broadcastChart.some(n=>n.time % .625 === .3125));
   broadcastChart.forEach(note=>{
     advanceBroadcast(s,note.time-s.time);
     perform(s,note.lanes);
@@ -48,7 +48,7 @@ test('chord components must overlap, be fresh key edges, and land within the spr
   assert.equal(s.flash.text,'Split chord');
   assert.equal(s.hits,0);
   [s,[a,b]]=atChord();
-  pressBand(s,a);advanceBroadcast(s,.09);pressBand(s,b);
+  pressBand(s,a);advanceBroadcast(s,.12);pressBand(s,b);
   assert.equal(s.flash.text,'Crossed signal');
   assert.equal(s.hits,0);
 });

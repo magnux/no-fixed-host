@@ -9,8 +9,7 @@ function latestReaction(state, firstEventId, model) {
     if (event.id < firstEventId) break;
     if (event.regionLost === true && Object.hasOwn(REGIONS, event.region) &&
         !model.regions.some(region => region.id === event.region)) {
-      return { type: 'loss', region: event.region, id: event.id,
-        reportId: event.kind === 'site.discovered' ? event.id : null };
+      return { type: 'loss', region: event.region, id: event.id };
     }
     if (!message && model.form !== 'terminal' && (event.kind === 'news.bulletin' || event.kind === 'news.world')) {
       message = { type: 'message', id: event.id };
@@ -52,8 +51,7 @@ export function createAvatarPanel(container) {
     }
 
     renderAvatar(container, model, reaction);
-    const reportOpen = reaction?.reportId != null && reaction.reportId > state.dismissedDiscoveryId;
-    if (reaction && timer === undefined && !reportOpen) {
+    if (reaction && timer === undefined) {
       timer = setTimeout(() => {
         clearReaction();
         renderAvatar(container, avatarModel(campaign), null);

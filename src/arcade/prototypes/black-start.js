@@ -108,12 +108,13 @@ function playOrbit(table, side) {
   } else table.message = (side ? 'East' : 'West') + ' orbit! Shoot the other side to arm a kickback.';
 }
 
-export function newTable() {
+export function newTable(random = () => .5) {
   return {
     ball: { x: 319, y: 334, vx: 0, vy: 0 },
     phase: 'ready',
     charge: 0,
     plunge: 0,
+    railBias: (random() - .5) * 30,
     power: 0,
     balls: 3,
     lit: [false, false, false],
@@ -256,7 +257,7 @@ function advance(table, dt) {
     ball.y = 334 - 315 * (1 - (1 - t) ** 2) + 30 * t ** 9;
     if (t >= 1) {
       table.phase = 'play';
-      ball.vx = -130 - table.power * 190;
+      ball.vx = -130 - table.power * 190 + table.railBias;
       ball.vy = 45 + (1 - table.power) * 75;
     }
     return;
@@ -767,7 +768,8 @@ export function tableTouchControl(phase, fraction) {
 }
 
 export default function mount(api) {
-  const table = newTable();
+  const table = newTable(api.random);
+  api.scoreFrom(() => table.lit.filter(Boolean).length / 3);
   const { canvas, ctx } = api.canvas(width * 2, height * 2);
   ctx.scale(2, 2);
   canvas.style.maxWidth = 'min(100%, 25rem, 66dvh)';

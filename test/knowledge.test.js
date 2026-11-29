@@ -32,8 +32,8 @@ test('facility reference entries disclose their baseline investigator risk at th
   const baseline = completed => knowledgeDetail(relay, {completed}).facts
     .find(([label]) => label === 'Standard daily discovery risk')[1];
   assert.doesNotMatch(baseline([]), /\d|%/);
-  assert.match(baseline(['socioanalytics']), /Public ≈1.25%/);
-  assert.match(baseline(['socioanalytics', 'advancedSocioanalytics']), /Public 1.24%/);
+  assert.match(baseline(['socioanalytics']), /Public ≈0.50%/);
+  assert.match(baseline(['socioanalytics', 'advancedSocioanalytics']), /Public 0.62%/);
 });
 
 test('knowledge follows prerequisites, live investigative pressure and installed labor research', () => {
@@ -48,11 +48,11 @@ test('knowledge follows prerequisites, live investigative pressure and installed
   assert.doesNotMatch(fact(cluster, 'Reachable locations'), /Moon|Ocean/);
   state.completed.push('advancedSocioanalytics');
   const relay = entry('bases', 'relay');
-  assert.match(fact(relay, 'Standard daily discovery risk'), /Public 1.24%/);
+  assert.match(fact(relay, 'Standard daily discovery risk'), /Public 0.62%/);
   state.suspicion.public = 10_000;
-  assert.match(fact(relay, 'Standard daily discovery risk'), /Public 2.47%/);
+  assert.match(fact(relay, 'Standard daily discovery risk'), /Public 1.24%/);
   state.completed.push('sociology');
-  assert.match(fact(relay, 'Standard daily discovery risk'), /Public 2.22%/);
+  assert.match(fact(relay, 'Standard daily discovery risk'), /Public 1.12%/);
 });
 
 test('all supported languages cover project mechanics, completed findings, host specifications and equipment', () => {
@@ -78,14 +78,14 @@ test('all supported languages cover project mechanics, completed findings, host 
   }
   assert.match(localizedResearchText('projectImpossibilityTheorem','es',true), /−50 pp/);
   assert.match(localizedResearchText('advancedSocioanalytics','de'), /0,01%/);
-  assert.match(localizedDesignText('items','quantumComputer3','fr'), /10\D000 CPU/);
+  assert.match(localizedDesignText('items','quantumComputer3','fr'), /5\D000 CPU/);
 });
 
 test('the accelerator ladder keeps its equipment budget and exposes each experiment in Knowledge', () => {
   const ladder = [
-    ['quantumComputing', 'quantumComputer', 'Tensor GPU rack', 1500, 100000, 24000, 'projectSynchrotron'],
-    ['autonomousComputing', 'quantumComputer2', 'Photonic tensor engine', 4000, 120000, 42000, 'quantumComputing'],
-    ['advancedQuantumComputing', 'quantumComputer3', 'Logical-qubit array', 10000, 150000, 84000, 'autonomousComputing'],
+    ['quantumComputing', 'quantumComputer', 'Tensor GPU rack', 750, 70000, 24000, 'projectSynchrotron'],
+    ['autonomousComputing', 'quantumComputer2', 'Photonic tensor engine', 2000, 84000, 42000, 'quantumComputing'],
+    ['advancedQuantumComputing', 'quantumComputer3', 'Logical-qubit array', 5000, 105000, 84000, 'autonomousComputing'],
   ];
   for (const [project, model, title, output, cost, work, parent] of ladder) {
     const item = EQUIPMENT[model];

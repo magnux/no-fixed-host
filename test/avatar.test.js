@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AVATAR_FORMS, AVATAR_PARTS, avatarModel } from '../src/game/avatar.js';
 import { advanceMinutes, command, createGame } from '../src/game/engine.js';
+import { drawPlace } from '../src/game/places.js';
 import { REGIONS, TECHS } from '../src/game/content.js';
+import { placesByRegion } from '../src/game/places.js';
 import { markLostRegions } from '../src/game/facility-operations.js';
 import { decodeCampaign, encodeCampaign } from '../src/persistence.js';
 
@@ -11,11 +13,18 @@ const regionLight = (id, status = 'online') => ({ id, status });
 
 test('forms depend on completed research and survive a portable save', () => {
   const state = createGame(18);
-  command(state, { type: 'assign-research', id: 'intrusion', cpu: 1 });
+  command(state,{type:'allocate',jobs:0});
+  command(state,{type:'research-priority',id:'intrusion',priority:1});
+  advanceMinutes(state,1);
+  state.research.work = state.research.workRequired - 1 / 6000;
   assert.deepEqual(avatarModel(state), { form: 'terminal', parts: [], regions: [regionLight(state.sites[0].region)] });
-  advanceMinutes(state, 360 * 60);
+  advanceMinutes(state, 1);
   assert.equal(avatarModel(state).form, 'face');
-  state.completed.push('telepresence');
+  command(state,{type:'research-priority',id:'telepresence',priority:2});
+  const telepresence = state.researchQueue.find(p => p.id === 'telepresence');
+  telepresence.work = telepresence.workRequired - 1 / 6000;
+  telepresence.cashPaid = telepresence.cashRequired;
+  advanceMinutes(state,1);
   assert.equal(avatarModel(decodeCampaign(encodeCampaign(state))).form, 'presence');
   state.completed = ['telepresence'];
   assert.equal(avatarModel(state).form, 'presence', 'Telepresence can be the first completed project');
@@ -23,7 +32,8 @@ test('forms depend on completed research and survive a portable save', () => {
 
 test('regions count equipped hosts once, prefer online over sleeping, and follow refits', () => {
   const state = createGame(18);
-  state.sites[0].region = 'coast';
+  Object.assign(state.sites[0], {region:'coast', placeId:placesByRegion.coast[0].id});
+  state.sites[0].placeId = drawPlace(state.regionSeed, 'coast', 1).id;
   state.completed = ['intrusion', 'personalIdentification'];
   state.cash = 20000;
   command(state, { type: 'build', siteType: 'storageUnit', region: 'europe' });
@@ -71,7 +81,8 @@ test('simultaneous losses mark only the final physical removal in each lost regi
 test('discovery and maintenance losses leave the correct cue after batched time and reload', () => {
   for (const [kind, targetRegion] of [['site.discovered', 'coast'], ['site.failed', 'europe']]) {
     const state = createGame(18);
-    state.sites[0].region = 'coast';
+    Object.assign(state.sites[0], {region:'coast', placeId:placesByRegion.coast[0].id});
+    state.sites[0].placeId = drawPlace(state.regionSeed, 'coast', 1).id;
     command(state, { type: 'build', siteType: 'relay', region: 'europe' });
     advanceMinutes(state, 1);
     state.rng = firstRollZero;
@@ -85,8 +96,8 @@ test('discovery and maintenance losses leave the correct cue after batched time 
       state.cash = 0;
     }
     const replay = structuredClone(state);
-    advanceMinutes(state, 5);
-    for (let i = 0; i < 5; i++) advanceMinutes(replay, 1);
+    advanceMinutes(state, 5, {tipPolicy:'decline'});
+    for (let i = 0; i < 5; i++) advanceMinutes(replay, 1, {tipPolicy:'decline'});
     assert.deepEqual(replay, state);
     const reports = decodeCampaign(encodeCampaign(state)).events.filter(event => event.regionLost);
     assert.deepEqual(reports.map(event => [event.kind, event.region]), [[kind, targetRegion]]);

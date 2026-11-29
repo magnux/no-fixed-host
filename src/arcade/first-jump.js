@@ -15,6 +15,10 @@ export async function openFirstJump({ closeLabel = 'Close drill', sfx = () => {}
     <header class="jump-head"><div><p>Migration drill</p><h2 id="jump-title">First Jump</h2></div>
       <button type="button" data-close></button></header>
     <p id="jump-brief">Reach Haven across four links. Choose a lit relay, then tap quickly to build launch speed. In flight, tap to lift and release to fall. Stay near the wire, dodge amber listeners, and line up with the socket.</p>
+    <label class="jump-keys">Patrol timing <select data-patrol>
+      <option value="0">Reference route</option><option value="2.75">Close call · early sweep</option>
+      <option value="4.8">Recovery · late sweep</option><option value="new">Fresh sweep</option>
+    </select></label>
     <div class="jump-stage" aria-label="Network map and live packet flight"></div>
     <dl class="jump-stats">
       <div><dt>Carrier</dt><dd data-signal></dd></div>
@@ -103,6 +107,7 @@ export async function openFirstJump({ closeLabel = 'Close drill', sfx = () => {}
       event.preventDefault();
       return;
     }
+    if (event.target.tagName === 'SELECT') return;
     if (event.code === 'Space' && (event.target === close || event.target.closest('.jump-routes'))) return;
     const options = candidates(state);
     if (event.code === 'Space') {
@@ -116,13 +121,17 @@ export async function openFirstJump({ closeLabel = 'Close drill', sfx = () => {}
       if (!event.repeat && options.length) choose(options[(options.indexOf(state.choice) + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length]);
     }
   });
-  restart.addEventListener('click', () => {
+  function restartFlight() {
     resetAudioRound();
     state = startJump();
+    const timing = select('[data-patrol]').value;
+    state.time = timing === 'new' ? Math.random()*6 : Number(timing);
     render();
     pulse.focus();
     schedule();
-  });
+  }
+  restart.addEventListener('click', restartFlight);
+  select('[data-patrol]').addEventListener('change', restartFlight);
   close.textContent = closeLabel;
   close.addEventListener('click', () => dialog.close());
   document.body.append(dialog);

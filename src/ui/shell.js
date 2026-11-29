@@ -1,3 +1,4 @@
+import { arcadeRole } from '../game/arcade-roles.js';
 import { campaignDay, campaignStamp, dateLabel } from '../game/calendar.js';
 import { UnsupportedCampaignError } from '../persistence.js';
 import { DEFAULT_PREFS, PREF_KEY, QUICK_SLOT, RECOVERY_SLOT, SLOT_PREFIX, listSlots, loadSlot, matchesSlotName, preferences, removeSlot, slotInfo, slotKey, writeSlot } from '../shell-storage.js';
@@ -170,10 +171,14 @@ export function initShell({ getState, pause, setRate, restore, restartUnsupporte
   function testerPage() {
     const cards = minigames.map(game => {
       const result = practiceResults.get(game.id);
+      const role = arcadeRole(game.id, prefs.language);
+      const es = prefs.language.startsWith('es');
       return `<li class="shell-game">
         <img class="shell-game-preview" src="${import.meta.env.BASE_URL}arcade-previews/${game.id}.webp" alt="" width="480" height="168" loading="lazy">
         <div class="shell-game-info"><p class="shell-current">${t(game.category)}</p><h3>${escape(game.title)}</h3>
         <p class="shell-game-brief">${t(game.brief)}</p>
+        <p class="shell-campaign-role"><strong>${es ? 'Uso en campaña' : 'Campaign use'}</strong> · ${escape(role.trigger)}<br>
+        ${es ? 'Puntuación' : 'Score'} · ${escape(role.objective)}<br>${escape(role.reward)}</p>
         <p class="shell-game-result" data-practice-result>${result ? t(result) : ''}</p>
         <button type="button" data-shell-action="play" data-minigame="${game.id}">${t(game.playLabel)}</button></div>
       </li>`;

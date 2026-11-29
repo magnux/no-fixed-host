@@ -16,3 +16,21 @@
 .tip-rules { margin: 0 1rem 1rem; padding-top: .75rem; border-top: 1px solid var(--line); }
 .tip-rules h3 { margin: 0; font-size: 1rem; }
 .tip-rules p, .tip-rules small { font-size: .86rem; line-height: 1.5; color: var(--quiet); }
+#tip-dialog:has(.rescue-round:not([hidden])) { width:min(42rem, 96vw); }
+.rescue-round { display:grid; gap:.45rem; margin-block:.5rem; }
+.rescue-round[hidden], #tip-dialog [hidden] { display:none; }
+.rescue-stage { background:#101b22; overflow:hidden; border:1px solid var(--line); }
+.rescue-stage canvas { display:block; width:100%; height:auto; }
+.rescue-stage:focus-visible { outline:2px solid var(--amber); }
+.rescue-controls { display:flex; flex-wrap:wrap; gap:.3rem; }
+.rescue-controls button { min-height:2rem; }
+.sr-loss { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+#recent-activity[data-loss-pulse] { animation:host-loss-flash .8s ease-out; }
+@keyframes host-loss-flash {
+  0%,30% { background-color:#5c282c; border-color:#ef897d; }
+  10%,24% { transform:translateX(-1px); }
+  17% { transform:translateX(1px); }
+}
+@media (prefers-reduced-motion:reduce) {
+  #recent-activity[data-loss-pulse] { animation:none; border-inline-start:3px solid #df8b80; }
+}

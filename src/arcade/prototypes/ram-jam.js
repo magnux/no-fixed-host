@@ -1,12 +1,13 @@
 const width = 448;
 const height = 253;
+export const meadowDuration = 48;
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const spawn = { x: 54, y: 162 };
 const bin = { x: 28, y: 218 };
 const flock = [
   ['Dot', 71, 160], ['Pip', 125, 86], ['Hex', 247, 97],
-  ['Nib', 381, 79], ['Miso', 351, 177], ['Fenn', 191, 192],
+  ['Nib', 381, 79], ['Miso', 351, 177],
 ];
 const patrols = [
   { dock: [416,214], route: [[389,205],[235,190],[162,147],[118,109],[278,93],[364,128]] },
@@ -24,7 +25,7 @@ function makeObstacles(random) {
   }
   return sites.slice(0, 5).map(([x,y], i) => ({
     x: x + Math.round((random() - .5)*10), y: y + Math.round((random() - .5)*10),
-    radius: 9 + Math.floor(random()*4), kind: ['capacitor','fan','coil'][i%3],
+    radius: 9 + Math.floor(random()*4), kind: ['capacitor','gpu','fan','coil'][i%4],
   }));
 }
 
@@ -224,7 +225,7 @@ function graze(s, ram, dt) {
 
 export function stepMeadow(s, dt, input = {}) {
   if (s.phase !== 'playing') return;
-  dt = Math.min(dt, 60 - s.time);
+  dt = Math.min(dt, meadowDuration - s.time);
   s.time += dt;
   s.twittReady = Math.max(0, s.twittReady - dt);
   s.grace = Math.max(0, s.grace - dt);
@@ -271,7 +272,7 @@ export function stepMeadow(s, dt, input = {}) {
     }
   }
   if (s.greeted === s.rams.length) s.phase = 'complete';
-  else if (s.time >= 60 - 1e-8) s.phase = s.greeted ? 'partial' : 'failed';
+  else if (s.time >= meadowDuration - 1e-8) s.phase = s.greeted ? 'partial' : 'failed';
 }
 
 function landscape(ctx,s) {
@@ -333,6 +334,11 @@ function scrap(ctx,o,t) {
       rect(ctx,x-4,y-13,8,14,'#345963');rect(ctx,x-3,y-12,2,12,'#75959c');
       rect(ctx,x-4,y-14,8,3,'#bed3bc');rect(ctx,x,y-14,1,3,'#688481');
       rect(ctx,x-3,y-2,6,2,'#263c45');
+    }
+  } else if(o.kind==='gpu') {
+    for(const [x,y] of [[-12,-9],[1,-8],[-6,-18]]) {
+      rect(ctx,x,y,14,9,'#2c383b'); rect(ctx,x+1,y+1,12,2,'#acda65');
+      ctx.fillStyle='#eef7cd'; ctx.font='bold 6px monospace'; ctx.fillText('GPU',x+1,y+8);
     }
   } else if(o.kind==='coil') {
     rect(ctx,-r+2,-12,2*r-4,13,'#403649');
@@ -399,6 +405,7 @@ function ramSprite(ctx,ram,s,jensen=false) {
     rect(ctx,-16,-11,4,6,'#31303e');rect(ctx,-15,-6,3,2,'#c5b4a7');
   }
   // Curled horns and an expressive muzzle distinguish these from loose memory cards.
+  ctx.save(); ctx.translate(4,-8); ctx.scale(1.52,1.52); ctx.translate(-4,8);
   rect(ctx,3,-15,12,10,'#d9d2bd');rect(ctx,6,-13,11,6,'#444d53');rect(ctx,12,-9,6,4,'#bac5b9');
   rect(ctx,4,-18,6,5,'#8b745e');rect(ctx,4,-19,5,2,'#f2d295');rect(ctx,3,-17,2,4,'#e2ba82');rect(ctx,5,-15,2,2,'#edcd98');
   rect(ctx,12,-17,4,3,'#d3b381');
@@ -408,6 +415,8 @@ function ramSprite(ctx,ram,s,jensen=false) {
     rect(ctx,9,-12,2,2,stamp?'#ffae86':'#d7f8d3');
   }
   rect(ctx,16,-8,2,1,'#3c464b');
+  if(ram.happy) { rect(ctx,13,-7,2,1,'#38424a'); rect(ctx,15,-8,2,1,'#38424a'); }
+  ctx.restore();
   if(stamp && s.target!==ram) {ctx.fillStyle='#fff1ae';ctx.font='bold 12px monospace';ctx.fillText('!',7,-23);}
   if(ram.happy) {rect(ctx,-14,-17,3,1,'#c2ffd6');rect(ctx,-12,-18,2,1,'#c2ffd6');}
   ctx.restore();
@@ -455,11 +464,12 @@ function paint(ctx, background, s, destination) {
 }
 
 export default function mount(api) {
-  const s = startMeadow();
+  const s = startMeadow(api.random);
+  api.scoreFrom(() => s.greeted / s.rams.length);
   const { canvas, ctx } = api.canvas(width, height);
   canvas.style.imageRendering = 'pixelated';
   canvas.style.touchAction = 'none';
-  canvas.setAttribute('aria-label', 'Jensen wears a black leather jacket. Befriend six memory-stick sheep around the scrap obstacles. Three guard drones change from amber patrol lights to blue return lights and green charging lights.');
+  canvas.setAttribute('aria-label', 'Jensen wears a black leather jacket. Befriend five memory-stick sheep around the scrap obstacles. Three guard drones change from amber patrol lights to blue return lights and green charging lights.');
   const background = document.createElement('canvas');
   background.width = width; background.height = height;
   landscape(background.getContext('2d'),s);
@@ -545,7 +555,7 @@ export default function mount(api) {
       const heading = (Math.abs(dy) > 9 ? (dy < 0 ? 'N' : 'S') : '') + (Math.abs(dx) > 9 ? (dx < 0 ? 'W' : 'E') : '');
       hint = distance(s.player, near) <= 23 ? near.name + ' in reach' : near.name + ' · ' + heading;
     }
-    api.setHud(`${Math.ceil(60-s.time)}s · ${s.greeted}/6 greeted · ${hint} · ${s.drones.filter(d => d.mode === 'patrol').length}/3 guards patrolling`);
+    api.setHud(`${Math.ceil(meadowDuration-s.time)}s · ${s.greeted}/${s.rams.length} greeted · ${hint} · ${s.drones.filter(d => d.mode === 'patrol').length}/3 guards patrolling`);
     if (s.message) { api.setStatus(s.message); s.message = ''; }
     sync.setAttribute('aria-pressed', String(Boolean(s.target)));
     whistle.disabled = s.phase !== 'playing' || s.penalty > 0 || s.twittReady > 0;
@@ -572,8 +582,8 @@ export default function mount(api) {
       destination = null;
     }
     refresh();
-    if (s.phase === 'complete') api.finish('complete', `All six RAMs are wearing your smile. The flock synced in ${Math.ceil(s.time)} seconds. ^-^`);
-    else if (s.phase === 'partial') api.finish('partial', `The monitor sleeps. ${s.greeted} of six RAMs carry your greeting into standby.`);
+    if (s.phase === 'complete') api.finish('complete', `All five RAMs are wearing your smile. The flock synced in ${Math.ceil(s.time)} seconds. ^-^`);
+    else if (s.phase === 'partial') api.finish('partial', `The monitor sleeps. ${s.greeted} of five RAMs carry your greeting into standby.`);
     else if (s.phase === 'failed') api.finish('failed', 'The monitor sleeps. The meadow is still waiting for its first greeting.');
   });
 }

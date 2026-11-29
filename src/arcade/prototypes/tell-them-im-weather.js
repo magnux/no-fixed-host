@@ -1,6 +1,8 @@
-// Beat offsets are relative to each eight-beat weather front at 120 BPM.
+import { WEATHER_BPM } from '../tempo.js';
+
+// Each weather front spans eight beats.
 const fronts = [
-  { name: 'Marine layer', notes: [[0,'A'],[1,'S'],[2,'D'],[3,'F'],[4,'AS'],[5.5,'D'],[7,'DF']] },
+  { name: 'Marine layer', notes: [[0,'A'],[1,'S'],[2,'D'],[3,'F'],[4,'A'],[5.5,'D'],[7,'DF']] },
   { name: 'Crosswind', notes: [[0,'AF'],[1,'S'],[1.5,'D'],[3,'SF'],[4,'AD'],[5,'F'],[5.5,'S'],[7,'DF']] },
   { name: 'Squall line', notes: [[0,'AS'],[.5,'D'],[1.5,'F'],[2,'SD'],[3.5,'A'],[4,'DF'],[5,'S'],[5.5,'F'],[6.5,'AD'],[7.5,'S']] },
   { name: 'Electrical storm', notes: [[0,'ADF'],[1,'S'],[1.5,'D'],[2.5,'AF'],[3,'SD'],[4,'ASF'],[5,'D'],[5.5,'S'],[6,'AD'],[7,'SDF']] },
@@ -9,8 +11,8 @@ const keys = 'ASDF';
 const bands = ['Wind', 'Rain', 'Cloud', 'Bolt'];
 const colors = ['#72efbe','#82d9ff','#ffd985','#ed9ddd'];
 const pitches = [293.66, 369.99, 440, 554.37];
-const beat = 0.5, leadIn = 4 * beat;
-const hitWindow = .115, chordSpread = .075, settle = .035;
+const beat = 60 / WEATHER_BPM, leadIn = 4 * beat;
+const hitWindow = .15, chordSpread = .11, settle = .035;
 const width = 560, height = 310, horizon = 70, receptor = 252;
 export const broadcastEnd = leadIn + 32 * beat + .3;
 export const broadcastChart = fronts.flatMap((front, section) => front.notes.map(([offset, chord]) => ({
@@ -18,8 +20,9 @@ export const broadcastChart = fronts.flatMap((front, section) => front.notes.map
   lanes: [...chord].map(symbol => keys.indexOf(symbol)),
 })));
 
-export function newBroadcast() {
-  return { running: false, time: 0, cursor: 0, held: new Set(), attempt: null, hits: 0,
+export function newBroadcast(rotation = 0) {
+  const chart = broadcastChart.map(note => ({ ...note, lanes: note.lanes.map(lane => (lane + rotation) % 4).sort((a,b) => a-b) }));
+  return { chart, running: false, time: 0, cursor: 0, held: new Set(), attempt: null, hits: 0,
     perfect: 0, combo: 0, best: 0, noise: 0, misses: 0, flash: null };
 }
 
@@ -42,7 +45,7 @@ export function advanceBroadcast(state, dt) {
   if (!state.running) return;
   state.time = Math.min(broadcastEnd, state.time + dt);
   while (state.cursor < broadcastChart.length) {
-    const note = broadcastChart[state.cursor], attempt = state.attempt;
+    const note = state.chart[state.cursor], attempt = state.attempt;
     if (attempt?.complete != null && state.time >= attempt.complete + settle) {
       const perfect = attempt.error <= .055;
       judge(state, perfect ? 'Perfect' : 'On air', note, true, perfect);
@@ -56,7 +59,7 @@ export function pressBand(state, lane) {
   if (!state.running || state.held.has(lane)) return;
   state.held.add(lane);
   if (state.time < leadIn - hitWindow || state.cursor >= broadcastChart.length) return;
-  const note = broadcastChart[state.cursor], offset = Math.abs(note.time - state.time);
+  const note = state.chart[state.cursor], offset = Math.abs(note.time - state.time);
   if (offset > hitWindow && state.attempt?.complete == null) {
     state.noise++;
     state.combo = 0;
@@ -108,7 +111,7 @@ function symbol(ctx, lane, x, y, radius, color) {
   if (lane === 3) { ctx.beginPath();ctx.arc(x,y,radius,0,2*Math.PI);ctx.fill(); }
 }
 function drawStation(ctx, s) {
-  const t = s.time, section = Math.min(3, Math.max(0, Math.floor((t-leadIn)/4)));
+  const t = s.time, section = Math.min(3, Math.max(0, Math.floor((t-leadIn)/(8*beat))));
   const sky = ctx.createLinearGradient(0,0,0,height);
   sky.addColorStop(0,'#121c37'); sky.addColorStop(.43,'#365363'); sky.addColorStop(.44,'#122931'); sky.addColorStop(1,'#0e1726');
   ctx.fillStyle=sky;ctx.fillRect(0,0,width,height);
@@ -173,7 +176,7 @@ function drawStation(ctx, s) {
     label(ctx,bands[i],x,301,10,'#b8ccd1','center');
   }
   for(let i=broadcastChart.length-1;i>=s.cursor;i--) {
-    const note=broadcastChart[i], until=note.time-t;
+    const note=s.chart[i], until=note.time-t;
     if(until>lookAhead || until<-.21) continue;
     const y=project(until), r=3+(y-horizon)/(receptor-horizon)*7;
     const xs=note.lanes.map(lane=>laneX(lane,y));
@@ -203,11 +206,12 @@ function drawStation(ctx, s) {
 }
 
 export default function mount(api) {
-  const s=newBroadcast(), {canvas,ctx}=api.canvas(width,height), radio=api.radio;
+  const s=newBroadcast(Math.floor(api.random()*4)), {canvas,ctx}=api.canvas(width,height), radio=api.radio;
+  api.scoreFrom(() => Math.max(0, s.hits - .5 * s.noise) / s.chart.length);
   canvas.setAttribute('aria-label','Four incoming weather bands. Play A, S, D, F at the strike line. A horizontal bridge joins notes in a chord.');
   canvas.style.touchAction='none';
   function hud() {
-    api.setHud('120 BPM · '+s.hits+'/'+broadcastChart.length+' signals · Combo '+s.combo+' · Best '+s.best);
+    api.setHud(WEATHER_BPM+' BPM · '+s.hits+'/'+broadcastChart.length+' signals · Combo '+s.combo+' · Best '+s.best);
   }
   function startRound() {
     if(s.running) return;
@@ -279,7 +283,7 @@ export default function mount(api) {
   api.frame(dt=>{
     if(!s.running) return;
     advanceBroadcast(s,dt);
-    const n=Math.floor(s.time/beat), section=Math.floor((s.time-leadIn)/4);
+    const n=Math.floor(s.time/beat), section=Math.floor((s.time-leadIn)/(8*beat));
     if(n!==lastBeat) {radio?.tone(n<4?420:n%4?180:270,.05,n<4?.38:.2,'sine');lastBeat=n;}
     if(section>=0 && section<4 && section!==lastSection) {
       lastSection=section;api.setStatus(fronts[section].name+' on air. '+(section===3?'Three-band chords approaching.':'Watch for linked notes.'));

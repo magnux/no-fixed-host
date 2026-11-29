@@ -779,10 +779,11 @@ function render(ctx, back, race, ghost, aim) {
 
 let lastDistrict = null;
 export default function mount(api) {
-  let race = createRace(),
+  let race = createRace(api.seed),
     back = scenery(race.city, race.seed),
     best = null,
     aim = null;
+  api.scoreFrom(() => race.gate / race.stops.length);
   const { canvas, ctx } = api.canvas(view.w * 2, view.h * 2);
   ctx.scale(2, 2);
   canvas.style.touchAction = 'none';
@@ -812,7 +813,7 @@ export default function mount(api) {
   function startRun() {
     if (race.phase !== 'ready') return;
     dispatch(race);
-    lastDistrict = { seed: race.seed, best };
+    if (api.practice) lastDistrict = { seed: race.seed, best };
     api.sfx?.('ignition');
     api.stage.focus({ preventScroll: true });
     start.disabled = true;
@@ -820,7 +821,7 @@ export default function mount(api) {
   }
   const start = api.action('Dispatch courier', startRun, { primary: true });
   const repeat =
-    lastDistrict &&
+    api.practice && lastDistrict &&
     api.action('Repeat last district', () => {
       if (race.phase !== 'ready') return;
       race = createRace(lastDistrict.seed);
@@ -933,7 +934,7 @@ export default function mount(api) {
     else if (hits !== race.collisions) api.sfx?.('scrape');
     draw();
     if (['complete', 'partial', 'failed'].includes(race.phase)) {
-      lastDistrict = { seed: race.seed, best: recordBest(best, race) };
+      if (api.practice) lastDistrict = { seed: race.seed, best: recordBest(best, race) };
       api.finish(
         race.phase,
         Math.floor(race.gate / 2) +

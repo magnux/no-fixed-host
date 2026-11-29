@@ -3,6 +3,12 @@ import { dossierLabel } from './dossier-translations.js';
 
 const languages = ['es', 'de', 'fr', 'gd', 'it', 'pt-BR', 'ru', 'sv'];
 const terms = new Map([
+  ['Base construction and daily discovery risk', ['Construcción básica y riesgo diario de descubrimiento']],
+  ['Draw again', ['Volver a sortear']],
+  ['Build cost', ['Coste de construcción']],
+  ['Build time', ['Tiempo de construcción']],
+  ['Insufficient cash for the next processor.', ['Saldo insuficiente para el siguiente procesador.']],
+  ['Processor installation already in progress.', ['Ya hay una instalación de procesadores en curso.']],
   ["Operating datacenter", ["Centro de datos operativo"]],
   ["The vendor processor bank is sealed.", ["El banco de procesadores del proveedor está sellado."]],
   ["Cancel standby before refitting its processor bank.", ["Retira la designación de respaldo antes de cambiar sus procesadores."]],

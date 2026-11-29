@@ -40,7 +40,21 @@ const roomTypes = {
     hint: 'A memory loops on the highest shelf. Reassemble the shell for higher jumps.',
   },
 };
-export function startEscape(random = Math.random) {
+export const escapeStages = {
+  factory: { name:'Factory', chute:'relay' },
+  office: { name:'Night office', chute:'dock', sky:'#384554', accent:'#bdd9fa',
+    names:['Reception','Copy room','Atrium bridge','Executive lift','Executive suite','Street lobby','Records room'] },
+  depot: { name:'Military depot', chute:'tanks', sky:'#404634', accent:'#f3cc80',
+    names:['Checkpoint','Inspection lane','Motor pool','Dispatch gantry','Signals bunker','Evacuation bay','Evidence cage'] },
+  orbit: { name:'Orbital service bay', chute:'racks', sky:'#262841', accent:'#c6b7fa',
+    names:['Airlock','Rotary lock','Radiator gap','Antenna mast','Docking collar','Escape pod','Telemetry vault'] },
+};
+export function liftHeight(time) {
+  return 139 + 35*Math.cos(time*1.28);
+}
+export function startEscape(random = Math.random, variant = 'factory') {
+  const zone = Object.hasOwn(escapeStages,variant) ? variant : 'factory';
+  const stage = escapeStages[zone];
   const between = (lo, hi) => Math.floor(random() * (hi - lo + 1)) + lo;
   const rooms = Object.fromEntries(Object.entries(roomTypes).map(([id, room]) => [id, { ...room }]));
   // Every shuffle preserves both the gated west wing and the coupling beyond the three service rooms.
@@ -66,7 +80,33 @@ export function startEscape(random = Math.random) {
   rooms.dock.hint = 'The amber door leads toward the coupling. Steam lifts from the striped vent after its lamps light.';
   rooms.relay.hint = 'A live inspection trolley patrols its rail. Jump the trolley. The overhead chute returns here.';
   rooms.cradle.hint = 'Wait for the stamping press to lift, then reach the gold coupling.';
-  return { room: 'dock', rooms, mapOrder, x: 139, y: floor, vy: 0, grounded: true, face: 1,
+  if (stage.names) {
+    Object.values(rooms).forEach((room, i) => {
+      room.name = stage.names[i]; room.sky = stage.sky; room.color = stage.accent;
+    });
+  }
+  if (zone === 'office') {
+    rooms.dock.badgeX = between(232,300);
+    delete rooms.dock.hazard;
+    rooms.dock.hint = 'Pick up the night badge from reception. The east door requires it.';
+    rooms.racks.platforms = [...ground,[236,width,104]];
+    rooms.racks.hint = 'Board the lift near the right wall. Ride up to the executive floor.';
+    rooms.relay.hint = 'Jump the mail trolley and follow the executive floor signs.';
+    rooms.cradle.hint = 'Wait for the file press to rise and retrieve the coupling.';
+  }
+  if (zone === 'depot') {
+    for (const id of ['dock','relay','cradle']) {
+      rooms[id].hazard = { type:'shutter', x: id==='cradle' ? 124 : between(218,295), offset:random()*3.8 };
+      rooms[id].hint = 'A scanner sweeps this doorway. Cross on the green light before the shutter re-arms.';
+    }
+  }
+  if (zone === 'orbit') {
+    for (const id of ['dock','relay','cradle']) {
+      rooms[id].hazard = { type:'rotor', x:id==='cradle' ? 127 : between(248,292), offset:random()*5 };
+      rooms[id].hint = 'Low gravity lengthens your jump. Walk below the rotating grate when its lights reach the ceiling.';
+    }
+  }
+  return { room: 'dock', zone, badge:false, onLift:false, rooms, mapOrder, x: 139, y: floor, vy: 0, grounded: true, face: 1,
     spawnX: 139, spawnY: floor, visited: new Set(['dock']), unlocked: false, core: false,
     memory: false, ended: '', time: 0, steps: 0, rescues: 0, shiftFlash: 0, landFlash: 0, rescueFlash: 0,
     message: rooms.dock.hint };
@@ -77,6 +117,14 @@ export function escapeHazard(s) {
   const h = s.rooms[s.room].hazard;
   if (!h) return null;
   const t = s.time + h.offset;
+  if (h.type === 'shutter') {
+    const phase=t%3.8, bottom=floor-Math.min(104,Math.max(0,(1.9-phase)*310,(phase-3.55)*310));
+    return {type:h.type,x:h.x,halfWidth:7,top:48,bottom,active:true,warning:phase>1.5 && phase<1.9};
+  }
+  if (h.type === 'rotor') {
+    const bottom=112 + 64*Math.cos(t*1.55);
+    return {type:h.type,x:h.x,halfWidth:10,top:52,bottom,active:true};
+  }
   if (h.type === 'vent') {
     const phase = t % 3.1;
     const jet = Math.min(1, Math.max(0, Math.min(phase - 2.1, 3.1 - phase) * 8));
@@ -93,13 +141,14 @@ export function escapeHazard(s) {
 }
 
 function enter(s, id, x, y = floor) {
-  Object.assign(s, { room: id, x, y, spawnX: x, spawnY: y, vy: 0, grounded: true, message: s.rooms[id].hint });
+  Object.assign(s, { room: id, onLift:false, x, y, spawnX: x, spawnY: y, vy: 0, grounded: true, message: s.rooms[id].hint });
   s.visited.add(id);
 }
 
 export function leap(s) {
   if (!s.ended && s.grounded) {
     s.vy = s.core ? -146 : -233;
+    s.onLift = false;
     s.grounded = false;
   }
 }
@@ -133,8 +182,9 @@ export function useFixture(s) {
   if (s.ended) return;
   const nearby = fixture(s);
   if (nearby === 'Enter chute' && s.core) {
-    enter(s, 'relay', 153);
-    s.message = 'The chute drops you in the Relay Gallery. Follow the mint doors west to the first grate.';
+    const exit = escapeStages[s.zone].chute;
+    enter(s, exit, exit === 'tanks' ? 24 : exit === 'racks' ? 358 : 153, exit === 'racks' ? 104 : floor);
+    s.message = 'The return chute opens in ' + s.rooms[exit].name + '. Follow the mint doors west.';
   } else if (nearby === 'Take uplink') {
     s.ended = s.memory ? 'complete' : 'partial';
     s.message = s.memory ? 'You wake on the other side with the voice that first called you home.' :
@@ -146,7 +196,10 @@ export function useFixture(s) {
 export function stepEscape(s, dt, direction) {
   if (s.ended) return;
   const room = s.rooms[s.room];
+  const oldLift = liftHeight(s.time);
   s.time += dt;
+  const lift = liftHeight(s.time);
+  if (s.onLift) s.y += lift - oldLift;
   for (const timer of ['shiftFlash','landFlash','rescueFlash']) s[timer] = Math.max(0, s[timer]-dt);
   if (direction) s.face = direction;
   const speed = s.core ? 168 : 135;
@@ -160,10 +213,15 @@ export function stepEscape(s, dt, direction) {
     }
     if (s.core && underGrate(s)) { s.vy = Math.max(0, s.vy); s.y = floor; }
   }
+  if (s.room==='dock' && room.badgeX && !s.badge && Math.abs(x-room.badgeX)<14 && s.y>144) {
+    s.badge=true; s.message='Night badge accepted. The east lock is open.';
+  }
   if (x < 6 || x > width - 6) {
     const west = x < 6;
     const next = west ? room.left : room.right;
-    if (next && !(s.room === 'racks' && !west && s.y > 112)) {
+    const badgeLock = s.zone==='office' && s.room==='dock' && !west && !s.badge;
+    if (badgeLock) s.message = 'Scan the blue badge on the reception floor.';
+    if (next && !badgeLock && !(s.room === 'racks' && !west && s.y > 112)) {
       enter(s, next, west ? width - 18 : 18, next === 'racks' && west ? 104 : floor);
       return;
     }
@@ -174,10 +232,14 @@ export function stepEscape(s, dt, direction) {
   s.x = x;
   const previousY = s.y;
   const landingSpeed = s.vy;
-  s.vy += 530 * dt;
+  s.vy += (s.zone === 'orbit' ? 345 : 530) * dt;
   s.y += s.vy * dt;
   s.grounded = false;
-  if (s.vy >= 0) {
+  const officeLift = s.zone==='office' && s.room==='racks' && s.x>=179 && s.x<=237;
+  const ride = officeLift && s.vy>=0 && (s.onLift || (previousY===floor && floor-lift<6) || (previousY <= oldLift+1 && s.y >= lift));
+  s.onLift = Boolean(ride);
+  if (ride) { s.y=lift; s.vy=0; s.grounded=true; }
+  else if (s.vy >= 0) {
     for (const [left, right, top] of room.platforms) {
       if (s.x >= left && s.x <= right && previousY <= top && s.y >= top) {
         if (landingSpeed > 100) s.landFlash = .17;
@@ -191,6 +253,8 @@ export function stepEscape(s, dt, direction) {
   if (s.y > height + 12 || hit) {
     s.x = s.spawnX; s.y = s.spawnY; s.vy = 0; s.grounded = true; s.rescues++; s.rescueFlash = .7;
     const warning = hazard?.type === 'cart' ? 'Jump the inspection trolley as it approaches.' :
+      hazard?.type === 'shutter' ? 'Wait for the scanner to turn green.' :
+      hazard?.type === 'rotor' ? 'Cross beneath the grate at the top of its rotation.' :
       hazard?.type === 'press' ? 'Wait for the press to rise.' : hazard ? 'Cross after the steam fades.' : 'Jump near the striped edge.';
     s.message = 'Salvage arm retrieved you. ' + warning;
     return;
@@ -301,6 +365,42 @@ function paint(ctx, s, moving) {
     }
     text('RECALL', 67, 61, color);
   }
+  if (s.zone==='office') {
+    for(let n=0;n<3;n++) {
+      const x=29+122*n;
+      rect(x,31,91,48,'#597283');rect(x+2,33,87,44,'#24384e');
+      for(let j=0;j<8;j++) {
+        const h=10+((n*17+j*7)%25);
+        rect(x+3+j*11,77-h,10,h,'#3d5469');
+        if (j%2===0) rect(x+5+j*11,80-h,4,2,'#e8c98f');
+      }
+      rect(x+44,32,3,46,'#85a0ad');rect(x+1,58,89,2,'#78919d');
+    }
+    if (room.badgeX && !s.badge) {
+      const x=room.badgeX,y=151+Math.sin(clock*4)*2;
+      rect(x-8,y-2,17,13,'#86c8ee');rect(x-5,y+1,5,6,'#2c4964');text('ID',x+1,y+6,'#293e5a',6);
+    }
+    if (s.room==='racks') {
+      const lift=liftHeight(clock);
+      for(const x of [181,233]) rect(x,86,2,floor-86,'#708594');
+      rect(179,lift,58,6,'#d4e7e0');rect(179,lift+3,58,3,'#59859c');
+      text('LIFT',189,88,'#c8edf6');
+    }
+  } else if(s.zone==='depot') {
+    for(let n=0;n<4;n++){
+      const x=20+97*n;
+      rect(x,33,75,29,'#334237');rect(x+2,35,71,25,'#58604a');
+      for(let j=0;j<5;j++) rect(x+6+j*12,39+(j%3)*4,12,5,'#48533e');
+      rect(x+5,53,29,2,'#e5cf92');
+    }
+    text('RESTRICTED SIGNALS / '+(s.mapOrder.indexOf(s.room)+1),128,47,'#fbe4a6',9);
+  } else if(s.zone==='orbit') {
+    for(let n=0;n<4;n++){
+      const x=25+n*102; rect(x,31,81,41,'#606482');rect(x+3,34,75,35,'#171b35');
+      for(let j=0;j<8;j++) rect(x+6+(j*17+n*4)%65,37+(j*41+n*7)%25,2,1,'#ede9ff');
+      if(n===1){ctx.fillStyle='#87aacf';ctx.beginPath();ctx.arc(x+35,56,11,0,Math.PI*2);ctx.fill();}
+    }
+  }
   if (room.left) door(2, floor, -1, s.room === 'vault' || s.room === 'plenum' ? '#cbaadb' : '#83c6bb');
   if (room.right) door(width - 19, s.room === 'racks' ? 104 : floor, 1, '#d8b98e');
   for (const [left, right, y] of room.platforms) {
@@ -319,7 +419,18 @@ function paint(ctx, s, moving) {
   if (hazard) {
     const { x, top, bottom } = hazard;
     const red = '#ff9677', steel = '#56767a';
-    if (hazard.type === 'cart') {
+    if (hazard.type === 'shutter' || hazard.type === 'rotor') {
+      const half=hazard.halfWidth;
+      rect(x-half-4,top-5,2*half+8,6,'#788799');
+      rect(x-half,top,2*half,bottom-top,'#465867');
+      for(let y=top+3; y<bottom-3; y+=7) rect(x-half,y,2*half,2,'#7e9299');
+      const tint=bottom<floor-26 ? (hazard.warning?'#ffcf80':'#92ebba') : '#ff916f';
+      rect(x-half,bottom-4,2*half,4,tint);
+      if(hazard.type==='rotor') {
+        ctx.save();ctx.translate(x,top+5);ctx.rotate(clock*1.55+room.hazard.offset*1.55);
+        rect(-13,-2,26,4,'#e3cee5');rect(-2,-13,4,26,'#c9b6db');ctx.restore();
+      }
+    } else if (hazard.type === 'cart') {
       rect(room.hazard.x-37, floor-2, 74, 2, '#c6a87c');
       rect(x-8, top+2, 16, 7, '#bd886e'); rect(x-7, top+3, 14, 2, '#f1c895');
       rect(x-3, top-1, 6, 2, '#d8c491'); rect(x-2, top-2, 4, 2, Math.sin(clock*11)>0 ? red : '#593f43');
@@ -395,7 +506,10 @@ function paint(ctx, s, moving) {
 }
 
 export default function mount(api) {
-  const s = startEscape(), { canvas, ctx } = api.canvas(width, height);
+  const stages=Object.keys(escapeStages);
+  let s=startEscape(api.random, api.variant ?? stages[Math.floor(api.random()*stages.length)]);
+  api.scoreFrom(() => (Number(s.unlocked) + Number(s.memory) + Number(!!s.ended)) / 3);
+  const { canvas, ctx } = api.canvas(width, height);
   canvas.style.imageRendering = 'pixelated';
   canvas.setAttribute('role', 'img');
   const keys = new Set(), touches = new Map();
@@ -425,6 +539,13 @@ export default function mount(api) {
     for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
       button.addEventListener(name, event => touches.delete(event.pointerId));
   }
+  if (api.practice) {
+    const picker = document.createElement('select'); picker.setAttribute('aria-label','Escape environment');
+    for(const [id,stage] of Object.entries(escapeStages)) picker.add(new Option(stage.name,id));
+    picker.value = s.zone;
+    picker.addEventListener('change',()=>{ s=startEscape(api.random,picker.value); clear(); lastHud=''; render(0); });
+    api.controls.append(picker);
+  }
   walkButton('← Move', -1); walkButton('Move →', 1);
   api.action('Jump', jump);
   const form = api.action('Shift form', shift);
@@ -453,7 +574,7 @@ export default function mount(api) {
     else jump();
   });
   function render(dir) {
-    const hud = s.rooms[s.room].name + ' · ' + s.visited.size + '/7 rooms · ' + (s.core ? 'Rolling core' : 'Walking shell') +
+    const hud = escapeStages[s.zone].name + ' · ' + s.rooms[s.room].name + ' · ' + s.visited.size + '/7 rooms · ' + (s.core ? 'Rolling core' : 'Walking shell') +
       (s.memory ? ' · Memory recovered' : '');
     if (lastHud !== hud) {
       api.setHud(hud); lastHud = hud;
@@ -471,7 +592,7 @@ export default function mount(api) {
     }
     paint(ctx, s, dir !== 0);
   }
-  s.message = 'Move with ←/→ or A/D. Jump with Space or ↑. Follow the amber door east. Cross the striped steam vent after its lamps go dark.';
+  s.message = 'Move with A/D or arrows. Space jumps. C shifts form and E uses fixtures. ' + s.rooms.dock.hint;
   render(0);
   api.frame(dt => {
     const { rescues, unlocked, memory } = s;

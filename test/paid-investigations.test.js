@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { advanceMinutes, campaignMinutes, command, createGame, log, previewSiteExposure, validateSave } from '../src/game/engine.js';
 import { publicCampaignQuote, recordScientificCase, scientificStudyQuote, studyCases } from '../src/game/interventions.js';
+import { TECHS } from '../src/game/content.js';
 import { projectResources } from '../src/game/reports.js';
+import { openRescues, rescueTerms } from '../src/game/rescues.js';
 import { minutesToMidnight } from '../src/game/calendar.js';
 import { geographyRoll } from '../src/game/geography.js';
 
@@ -113,107 +115,153 @@ test('a case-bound study changes only regional future scientific exposure for 14
   assert.equal(seen.size, 3);
 });
 
-function tipFixture(accepted, offset = 0) {
-  const at = afterGrace + offset + 1;
-  const key = 'private-tip/' + at + '/host-1/news';
-  for (let seed = 1; seed < 10000; seed++) {
-    if (geographyRoll(seed, key + '/offer') / 0x100000000 >= .10 ||
-      (geographyRoll(seed, key + '/outcome') / 0x100000000 < .60) !== accepted) continue;
+function beforeRoute(route, offset = 0) {
+  for (let seed = 1; seed < 200; seed++) {
     const state = createGame(seed);
-    elapsed(state, at - 1);
+    elapsed(state, afterGrace + offset + 1);
+    if (rescueTerms(state, state.sites[0], 'news').route !== route) continue;
+    elapsed(state, afterGrace + offset);
     state.rng = firstRollZero;
     state.cash = 10_000;
     return state;
   }
-  assert.fail('No matching incident in fixture range');
+  assert.fail('Missing seeded fixture for ' + route);
 }
 
-test('unfiled urban tip interrupts fast playback and a declined or paid refusal completes the real discovery minute', () => {
-  const s = tipFixture(false, minutesToMidnight(afterGrace) - 1);
+function decide(s, type, options = {}) {
+  const { at, siteId } = s.interventions.tip;
+  return command(s, { type, siteId, at, ...options });
+}
+
+test('quiet and unaffordable findings settle immediately and produce one confirmed discovery', () => {
+  for (const route of ['loss', 'bribe']) {
+    const s = beforeRoute(route);
+    if (route === 'bribe') s.cash = 0;
+    advanceMinutes(s);
+    assert.equal(s.interventions.tip, null);
+    assert.equal(s.interventions.rescueBatch, null);
+    assert.equal(s.status, 'lost');
+    assert.equal(s.lastDiscovery.siteId, 'host-1');
+    assert.equal(s.suspicion.news, 1000);
+    assert.equal(s.events.filter(e => e.kind === 'site.discovered').length, 1);
+    assert.equal(s.events.filter(e => e.kind === 'site.rescueOffer').length, route === 'bribe' ? 1 : 0);
+    assert.ok(validateSave(s));
+  }
+});
+
+test('a guaranteed press payment holds the real midnight, restores its exact quote and commits once', () => {
+  const s = beforeRoute('bribe', minutesToMidnight(afterGrace) - 1);
   s.suspicion.covert = 500;
-  const baseline = structuredClone(s);
-  advanceMinutes(baseline, 1, {tipPolicy:'decline'});
+  const skipped = structuredClone(s);
+  advanceMinutes(skipped, 1, { tipPolicy:'decline' });
   const start = campaignMinutes(s);
   advanceMinutes(s, 10080);
+  const { siteId, at, price } = s.interventions.tip;
   assert.equal(campaignMinutes(s), start + 1);
+  assert.equal(price, 1000);
   assert.equal(s.status, 'running');
-  assert.equal(s.lastDiscovery, null);
-  assert.equal(s.interventions.tip.price, 1000);
   assert.ok(validateSave(s));
-  assert.throws(() => command(s, {type:'power', id:'host-1', power:'sleep'}), /open tip/);
-  const refused = JSON.parse(JSON.stringify(s));
-  const paused = structuredClone(s);
+  assert.throws(() => command(s, {type:'power', id:siteId, power:'sleep'}), /open (tip|rescue)/);
+  assert.throws(() => decide(s, 'begin-extraction'));
   const forecast = projectResources(s);
-  assert.equal(forecast.end, forecast.start);
-  assert.equal(forecast.cash.net, 0);
-  assert.equal(forecast.planCash.net, 0);
-  assert.ok(!Object.hasOwn(s.interventions.tip, 'accepted'));
+  assert.equal(forecast.start, forecast.end);
+  const declined = structuredClone(s);
   advanceMinutes(s, DAY);
-  assert.deepEqual(s, paused);
-  command(s, {type:'resolve-tip',siteId:'host-1',pay:false});
-  assert.equal(s.status, 'lost');
-  assert.deepEqual(s.suspicion, baseline.suspicion);
-  assert.deepEqual(s.news, baseline.news);
-  assert.equal(s.rng, baseline.rng);
-  assert.deepEqual(s.recentRegions, baseline.recentRegions);
-  assert.equal(s.cash, baseline.cash);
-  command(refused, {type:'resolve-tip',siteId:'host-1',pay:true});
-  assert.equal(refused.events.find(e => e.kind === 'news.tip-result').outcome, 'refused');
-  assert.equal(refused.suspicion.covert, 693);
-  assert.equal(refused.status, 'lost');
-  assert.equal(Math.round(s.cash - refused.cash), 1000);
-  assert.ok(validateSave(refused));
+  assert.deepEqual(s, declined);
+  decide(declined, 'resolve-rescue', { choice:'decline' });
+  for (const field of ['suspicion', 'news', 'rng', 'recentRegions', 'cash', 'status']) assert.deepEqual(declined[field], skipped[field]);
+  const paid = JSON.parse(JSON.stringify(s));
+  decide(paid, 'resolve-rescue', { choice:'pay' });
+  assert.equal(paid.sites.length, 1);
+  assert.equal(paid.lastDiscovery, null);
+  assert.equal(paid.cash, s.cash - price);
+  assert.equal(paid.suspicion.news, 0);
+  assert.ok(paid.suspicion.covert < s.suspicion.covert);
+  assert.throws(() => command(paid, { type:'resolve-rescue', siteId, at, choice:'pay' }), /no longer/);
+  assert.ok(validateSave(paid));
 });
 
-test('accepted payoff preserves one site and its history, cannot be retried and starts a seven-day offer cooldown', () => {
-  const s = tipFixture(true);
-  advanceMinutes(s, 400);
-  const {siteId, at} = s.interventions.tip;
-  const evidence = {...s.suspicion};
-  command(s, {type:'resolve-tip',siteId,pay:true});
-  assert.deepEqual(s.suspicion, evidence);
-  assert.equal(s.sites.length, 1);
-  assert.equal(s.lastDiscovery, null);
-  assert.equal(s.interventions.tipAvailableAt, at + 7 * DAY);
-  assert.throws(() => command(s, {type:'resolve-tip',siteId,pay:true}), /no longer/);
+test('a single Hot Swap run stores its plant and grade, settles partial scores deterministically, and saves at 100%', () => {
+  const s = beforeRoute('hot-swap');
+  advanceMinutes(s, DAY);
+  assert.throws(() => decide(s, 'resolve-rescue', {choice:'pay'}));
+  assert.throws(() => decide(s, 'resolve-rescue', {choice:'extract'}));
+  decide(s, 'begin-extraction');
+  assert.ok(['foundry', 'turbine', 'condenser', 'uplink'].includes(s.interventions.tip.stage));
+  assert.throws(() => decide(s, 'begin-extraction'));
+  const tampered = structuredClone(s);
+  tampered.interventions.tip.draw = .99;
+  tampered.interventions.rescueBatch.findings[0].draw = .99;
+  assert.equal(validateSave(tampered), false);
+  const empty = structuredClone(s);
+  decide(empty, 'resolve-rescue', {choice:'extract'});
+  assert.equal(empty.status, 'lost');
+  decide(s, 'extraction-progress', {score: .43});
   assert.ok(validateSave(s));
-  s.rng = firstRollZero;
-  advanceMinutes(s);
-  assert.equal(s.interventions.tip, null);
-  assert.equal(s.status, 'lost');
+  assert.throws(() => decide(s, 'extraction-progress', {score: .4}));
+  assert.throws(() => decide(s, 'extraction-progress', {score: 1.1}));
+  const a = structuredClone(s), b = JSON.parse(JSON.stringify(s));
+  for (const copy of [a, b]) decide(copy, 'resolve-rescue', {choice:'extract'});
+  assert.deepEqual(a,b);
+  decide(s, 'extraction-progress', {score: 1});
+  decide(s, 'resolve-rescue', {choice:'extract'});
+  assert.equal(s.sites.length, 1);
+  assert.equal(s.suspicion.news, 300);
+  assert.equal(s.lastDiscovery, null);
+  assert.ok(validateSave(s));
 });
 
-test('an upkeep failure and simultaneous discovery settle without offering the otherwise eligible single-site tip', () => {
-  // Successive production RNG outputs are 17453 and 87976 / 2^32. The first
-  // misses a CPU bill and the second finds the highly exposed warehouse.
-  const forcedRolls = 2329542278;
-  for (let seed = 1; seed < 1000; seed++) {
-    const s = quiet(seed);
-    delete s.sandbox;
-    const group = 'news';
-    const key = 'private-tip/' + (afterGrace + 1) + '/host-3/' + group;
-    if (geographyRoll(seed, key + '/offer') / 0x100000000 >= .10) continue;
-    s.rng = forcedRolls;
-    const survivor = s.sites[0];
-    const warehouse = { id:'host-3', type:'largeWarehouse', region:'europe', power:'active', startedAt:0,
-      equipment: { cpu: { itemId:'pc', count:1 }, reactor:null, network:null, security:null } };
-    s.sites = [{id:'host-2',type:'lunarFacility',region:'moon',power:'active',startedAt:0}, warehouse, survivor];
+test('sleeping, remote, unfinished, and simultaneously failing hosts settle as one batch', () => {
+  for (let seed = 1; seed < 300; seed++) {
+    const s = createGame(seed);
+    elapsed(s, afterGrace);
+    s.cash = 100_000;
+    const first = s.sites[0];
+    first.power = 'sleep';
+    s.completed = Object.keys(TECHS).filter(id => id !== 'apotheosis');
+    command(s, {type:'build', siteType:'capsule', region:'moon'});
+    const second = s.builds[0];
+    const third = {id:'host-3', type:'relay', region:'asia', power:'active', startedAt:0};
+    s.sites.push(third);
     s.nextSiteId = 4;
-    s.suspicion.news = 8980;
-    s.recentRegions = ['europe','europe'];
-    if (previewSiteExposure(s, 'largeWarehouse', 'europe').rates.news < .02951) continue;
-    advanceMinutes(s);
-    assert.ok(s.events.some(event => event.siteId === 'host-2' && event.kind === 'site.failed'));
-    assert.equal(s.lastDiscovery.siteId, 'host-3');
-    assert.deepEqual(s.sites.map(site => site.id), ['host-1']);
-    assert.equal(s.interventions.tip, null);
+    if (rescueTerms(s, first, 'public').route !== 'bribe' || rescueTerms(s, second, 'science').route !== 'hot-swap') continue;
+    const failure = log(s, 'site.failed', 'Missed a maintenance bill.', {siteId:third.id, region:third.region, siteType:third.type});
+    const result = openRescues(s, [{site:first, group:'public'}, {site:second, group:'science'}], new Map([[third, failure]]), false, log);
+    assert.equal(result, null);
+    assert.equal(s.interventions.tip.siteId, first.id);
+    decide(s, 'resolve-rescue', {choice:'pay'});
+    assert.equal(s.interventions.tip.siteId, second.id);
+    assert.equal(s.sites.length, 2);
+    assert.equal(s.builds.length, 1);
+    assert.equal(s.suspicion.science, 0);
+    assert.ok(validateSave(JSON.parse(JSON.stringify(s))));
+    decide(s, 'begin-extraction');
+    decide(s, 'extraction-progress', {score:1});
+    decide(s, 'resolve-rescue', {choice:'extract'});
+    assert.deepEqual(s.sites.map(site=>site.id), [first.id]);
+    assert.deepEqual(s.builds.map(site=>site.id), [second.id]);
+    assert.equal(s.suspicion.science, 300);
+    assert.equal(s.suspicion.public, 0);
+    assert.equal(s.interventions.rescueBatch, null);
+    assert.equal(s.status, 'running');
+    assert.ok(validateSave(s));
     return;
   }
-  assert.fail('No eligible deterministic simultaneous fixture');
+  assert.fail('No simultaneous intervention in the seeded range');
+});
+
+test('all communities have the same exclusive one-sixth extraction and contact draws', () => {
+  const counts = {bribe:0,'hot-swap':0,loss:0};
+  const s = createGame(1);
+  for (let i = 0; i < 6000; i++) {
+    elapsed(s, afterGrace + i);
+    counts[rescueTerms(s, s.sites[0], 'news').route]++;
+  }
+  for (const type of ['bribe','hot-swap']) assert.ok(counts[type] > 850 && counts[type] < 1150, JSON.stringify(counts));
 });
 
 test('a real Scientists discovery adds a selectable case that survives journal rotation', () => {
-  const s = quiet();
+  const s = quiet(4);
   delete s.sandbox;
   const survivor = s.sites[0];
   s.sites = [{id:'host-2',type:'capsule',region:'moon',power:'active',startedAt:0}, survivor];
@@ -221,7 +269,7 @@ test('a real Scientists discovery adds a selectable case that survives journal r
   // Let the region-adjusted construction grace expire. The capsule's first hazard is Scientists.
   elapsed(s, 100 * DAY);
   s.rng = firstRollZero;
-  advanceMinutes(s);
+  advanceMinutes(s, 1, {tipPolicy:'decline'});
   assert.equal(s.lastDiscovery.group, 'science');
   const [entry] = studyCases(s);
   assert.equal(entry.id, s.lastDiscovery.id);

@@ -1,3 +1,4 @@
+import { drawPlace, placeById } from '../game/places.js';
 import { duration, formatPrice, quantity, setOptions, setText } from './facility-controls.js';
 import { acquisitionMarkup, bindFacilityCommerce, boostAction, crewMarkup, hostServicesMarkup, updateAcquisition,
   updateBoostButton, updateCrew, updateHostServices, updateQueuedCrew } from './facility-commerce.js';
@@ -124,12 +125,8 @@ function mountFacilities(root) {
           <button type="button" data-ref="manageMode">Manage hosts</button>
         </div>
         <section data-ref="buildPanel" class="facility-tool" aria-label="Build a facility">
-          <details class="facility-comparison"><summary>Compare regions</summary>
-            <table><caption>Regional multipliers</caption><thead><tr><th>Region</th><th>CPU</th><th>Costs¹</th><th>Time</th><th>Risk²</th><th>Tier</th></tr></thead>
-            <tbody data-ref="regionTable"></tbody></table>
-            <small>¹ Price, CPU work and upkeep. ² Discovery rate before local history and equipment.</small>
-          </details>
           <small data-ref="regionTerms"></small>
+          <div class="facility-place"><strong data-ref="placeLabel" aria-live="polite"></strong><button type="button" data-ref="reroll">Draw again</button></div>
           ${acquisitionMarkup}
           <fieldset id="facility-type" class="facility-picker" data-ref="picker">
             <legend>Facility type</legend>
@@ -155,6 +152,13 @@ function mountFacilities(root) {
             </div>
             <div class="facility-prereqs" data-ref="buildPrereqs" hidden></div>
           </div>
+          <section class="facility-comparison" aria-label="Compare regions">
+            <h4>Compare regions</h4>
+            <div class="facility-table-scroll"><table><caption>Base construction and daily discovery risk</caption>
+              <thead data-ref="regionSort"><tr>${['Region', 'Build cost', 'Build time', 'CPU', 'Upkeep', 'Tier', 'Risk'].map((label, index) => '<th scope="col"><button type="button" data-sort="' + index + '">' + label + '</button></th>').join('')}</tr></thead>
+              <tbody data-ref="regionTable"></tbody>
+            </table></div>
+          </section>
         </section>
         <section data-ref="managePanel" class="facility-tool" aria-label="Completed facilities" hidden>
           <ul data-ref="hosts" class="facility-hosts" aria-label="Completed hosts"></ul>
@@ -312,7 +316,16 @@ function mountFacilities(root) {
   e.slot.addEventListener('change', () => { e.count.value = '1'; setText(e.feedback, ''); refresh(session); });
   e.item.addEventListener('change', () => { e.count.value = '1'; setText(e.feedback, ''); refresh(session); });
   e.count.addEventListener('input', () => refresh(session));
-  const buildAction = () => ({ type: 'build', siteType: session.design, region: session.region, name: e.buildName.value, ...(e.useCrew.checked ? {contractors: true} : {}) });
+  e.reroll.addEventListener('click', () => { session.placeDraw++; refresh(session); });
+  e.regionSort.addEventListener('click', event => {
+    const button = event.target.closest('[data-sort]');
+    if (!button) return;
+    const column = Number(button.dataset.sort);
+    session.sortDirection = column === (session.sortColumn ?? 0) ? -(session.sortDirection || 1) : 1;
+    session.sortColumn = column;
+    refresh(session);
+  });
+  const buildAction = () => ({ type: 'build', siteType: session.design, region: session.region, placeId: session.place.id, name: e.buildName.value, ...(e.useCrew.checked ? {contractors: true} : {}) });
   const installAction = () => {
     const site = session.state.sites.find(host => host.id === session.expandedId);
     return { type: 'install', siteId: site.id, itemId: e.item.value, expectedSlot: slotSignature(site, e.slot.value),
@@ -431,21 +444,56 @@ function updateGeography(session) {
   const [cpu, cost, time, risk] = values(region);
   e.region.title = regionPlaces[region]?.join(', ') || '';
   setText(e.regionTerms, 'CPU ' + cpu + ' · ' + facilityText('Costs') + ' ' + cost + ' · ' + facilityText('Labor time') + ' ' + time + ' · ' + facilityText('Exposure') + ' ' + risk + ' · ' + facilityText('Safety tier') + ' ' + REGIONS[region].safety);
-  const signature = [state.regionSeed, ...session.availableRegions.map(([id]) => id)].join('/');
-  if (e.regionTable.dataset.regions === signature) return;
-  e.regionTable.dataset.regions = signature;
-  e.regionTable.replaceChildren();
-  for (const [id, label] of session.availableRegions) {
-    const row = e.regionTable.insertRow();
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.dataset.region = id;
-    button.className = 'text-button';
-    button.textContent = label;
-    button.title = regionPlaces[id]?.join(', ') || '';
-    row.insertCell().append(button);
-    for (const value of [...values(id), REGIONS[id].safety]) row.insertCell().textContent = value;
+  const column = session.sortColumn ?? 0, direction = session.sortDirection || 1;
+  // All visible risk values depend on the active research, world events and investigator evidence.
+  const signature = JSON.stringify([state.regionSeed, session.availableRegions, session.design, column, direction, region,
+    state.completed, state.suspicion, state.recentRegions, state.news.stories, state.interventions, state.dispatch.effects, state.sandbox?.detection, state.freePlay, state.hour]);
+  if (session.tableSignature === signature) return;
+  session.tableSignature = signature;
+  for (const [i, th] of [...e.regionSort.querySelectorAll('th')].entries()) {
+    if (i === column) th.setAttribute('aria-sort', direction === 1 ? 'ascending' : 'descending');
+    else th.removeAttribute('aria-sort');
   }
+  const design = SITE_TYPES[session.design];
+  const grades = ['Low', 'Moderate', 'High', 'Critical'];
+  const rows = session.availableRegions.map(([id, label]) => {
+    const spec = design?.regions.includes(id) && regionalSpec(state, id, design);
+    const gain = regionFactors(state, id).cpu;
+    const hours = spec ? laborHours(state, spec) : null;
+    const risk = spec && riskLabel(state, Object.values(previewSiteExposure(state, session.design, id).rates).reduce((total, rate) => total + rate, 0));
+    const riskValue = risk ? (grades.includes(risk) ? grades.indexOf(risk) : parseFloat(risk.replace('≈', ''))) : null;
+    return { id, label, sort: [label, spec ? spec.cost : null, hours, gain, spec ? spec.upkeep : null, REGIONS[id].safety, riskValue],
+      display: [label, spec ? formatPrice(spec.cost) : '—', spec ? duration(hours) : '—', '×' + quantity(gain),
+        spec ? formatPrice(spec.upkeep) : '—', String(REGIONS[id].safety), risk ? dossierFormat(session.language).risk(risk) : '—'] };
+  });
+  const collate = new Intl.Collator(session.language);
+  rows.sort((a,b) => {
+    const x = a.sort[column], y = b.sort[column];
+    const compare = x == null || y == null ? Number(x == null) - Number(y == null) :
+      direction * (column === 0 ? collate.compare(x,y) : x-y);
+    return compare || collate.compare(a.label,b.label);
+  });
+  const existing = new Map([...e.regionTable.rows].map(row => [row.dataset.id, row]));
+  for (const [i, {id, display}] of rows.entries()) {
+    let row = existing.get(id);
+    if (!row) {
+      row = document.createElement('tr');
+      row.dataset.id = id;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'text-button';
+      button.dataset.region = id;
+      row.insertCell().append(button);
+      for (let j = 1; j < display.length; j++) row.insertCell();
+    }
+    existing.delete(id);
+    if (row !== e.regionTable.rows[i]) e.regionTable.insertBefore(row, e.regionTable.rows[i] || null);
+    const button = row.cells[0].firstElementChild;
+    button.setAttribute('aria-pressed', String(region === id));
+    setText(button, display[0]);
+    for (let j = 1; j < display.length; j++) setText(row.cells[j], display[j]);
+  }
+  for (const row of existing.values()) row.remove();
 }
 
 function createDesignChoice(id) {
@@ -503,6 +551,14 @@ function updateBuild(session, recipes) {
   const {elements: e, state, region} = session;
   updateDesigns(session, recipes);
   updateGeography(session);
+  const drawKey = [state.regionSeed, state.nextSiteId, region].join('/');
+  if (session.placeKey !== drawKey) { session.placeKey = drawKey; session.placeDraw = 0; }
+  const placeKey = drawKey + '/' + session.placeDraw;
+  if (session.drawnKey !== placeKey) {
+    session.place = drawPlace(state.regionSeed, region, state.nextSiteId, session.placeDraw);
+    session.drawnKey = placeKey;
+  }
+  setText(e.placeLabel, session.place.name);
   updateAcquisition(session, renderRisk);
   const base = SITE_TYPES[session.design];
   const model = base && regionalSpec(state, region, base);
@@ -512,7 +568,7 @@ function updateBuild(session, recipes) {
     setText(e.noBuild, facilityText('No facility designs are available for {region}.', { region: catalogLabel(REGIONS[region].name) }));
     return;
   }
-  e.buildName.placeholder = facilityName(state, session.design, region, state.nextSiteId);
+  e.buildName.placeholder = facilityName(state, session.design, region, state.nextSiteId, undefined, undefined, session.place.id);
   setText(e.description, session.language === 'en' ? model.description : localizedDesignText('bases', session.design, session.language));
   const estimate = previewSiteExposure(state, session.design, region);
   renderRisk(e.designRisk, state, estimate);
@@ -582,7 +638,7 @@ function updateInspector(session, site, hw) {
   e.hardware.hidden = Boolean(hw.fixedProcessor);
   if (hw.fixedProcessor) return;
   function showPackage(bundle, button, preview, parts, reason, label) {
-    const items = bundle.orders.map(order => catalogLabel(EQUIPMENT[order.itemId].name) + ' × ' + order.count);
+    const items = bundle.orders.map(order => catalogLabel(EQUIPMENT[order.itemId].name) + ' × ' + order.count + ' (' + facilityText('Rank') + ' ' + rankLabels[equipmentRank(order.itemId)] + ')');
     const terms = bundle.orders.map(order => installQuote(state, site.id, order.itemId, order.count));
     const work = terms.reduce((sum, term) => sum + term.work, 0);
     const labor = Math.max(0, ...terms.map(term => term.hours));
@@ -591,7 +647,7 @@ function updateInspector(session, site, hw) {
     setText(button, label + (items.length ? ' · ' + formatPrice(bundle.cost) : ''));
     preview.hidden = !session.handlers.onPreviewOrder || !items.length;
     preview.disabled = button.disabled = Boolean(bundle.reason) || !items.length;
-    setText(reason, facilityText(bundle.reason));
+    setText(reason, facilityText(bundle.reason) + (bundle.nextUnitCost ? ' ' + formatPrice(bundle.nextUnitCost) : ''));
     reason.hidden = !bundle.reason;
     return bundle.orders;
   }
@@ -741,7 +797,8 @@ function updateHosts(session, sites) {
       occupancy = empty ? facilityText('Offline') + ' · ' + facilityText('Awaiting CPU') + ' · ' + facilityText('Empty') : facilityText('Offline') + ' · ' + facilityText('Awaiting CPU') + ' · ' + facilityText('Incomplete');
     } else if (hw.projects.length) occupancy += ' · ' + facilityText('Fitting equipment');
     if (state.standby?.siteId === site.id) occupancy += ' · ' + facilityText('Standby host');
-    setText(entry.status, hw.cpu ? occupancy + ' · ' + quantity(hw.cpu) + ' CPU' : occupancy);
+    const place = placeById(site.placeId);
+    setText(entry.status, [place?.name, hw.cpu ? occupancy + ' · ' + quantity(hw.cpu) + ' CPU' : occupancy].filter(Boolean).join(' · '));
     entry.row.dataset.status = cpuRefit ? 'refit' : !hw.cpu ? 'empty' : sleeping ? 'sleep' : 'online';
     const open = site.id === session.expandedId;
     entry.button.setAttribute('aria-expanded', String(open));

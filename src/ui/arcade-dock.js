@@ -1,34 +1,29 @@
 import { minigames } from '../arcade/catalog.js';
 import { createArcadeRound } from '../arcade/round.js';
 import { campaignStamp } from '../game/calendar.js';
-import { TECHS } from '../game/content.js';
+import { REGIONS, TECHS } from '../game/content.js';
 import { dispatchAvailability } from '../game/engine.js';
-import { liveNewsMarkers } from '../game/news-markers.js';
+import { arcadeRole } from '../game/arcade-roles.js';
+import { arcadeEffectLabel, localizedDispatch } from './dispatch-translations.js';
 import { catalogLabel, menuLanguage, translate } from './localization.js';
 import './arcade-dock.css';
 
 const catalog = new Map(minigames.map(game => [game.id, game]));
 const receiptKey = 'no-fixed-host:dispatch-flight';
 const text = (en, es) => menuLanguage().startsWith('es') ? es : en;
-const rewards = {
-  'ram-jam': ['+10% compute for 6h', '+10 % de cómputo durante 6 h'],
-  'neon-perimeter': ['−15% Public and Press discovery risk for 12h', '−15 % de riesgo de detección pública y de prensa durante 12 h'],
-  'shadow-exchange': ['−15% Intelligence discovery risk for 12h', '−15 % de riesgo de detección de Inteligencia durante 12 h'],
-  'escape-character': ['Recover up to 5% of an unstarted research topic', 'Recupera hasta el 5 % de una investigación pendiente'],
-  'clear-passage': ['+20% Far Reaches construction speed for 12h', '+20 % de velocidad de construcción en los Confines durante 12 h'],
-  'laser-constellation': ['+20% orbital and lunar construction speed for 12h', '+20 % de velocidad de construcción orbital y lunar durante 12 h'],
-  'toll-skimmer': ['$100–$2,000 for a completed run', 'De 100 a 2000 $ por completar el recorrido'],
-};
-export function dispatchRewardText(id) {
-  return rewards[id] ? text(...rewards[id]) : '';
+function targetName(state, offer) {
+  if (offer.techId) return catalogLabel(TECHS[offer.techId].name);
+  const site = state.sites.find(s => s.id === offer.siteId) || state.builds.find(b => b.id === offer.siteId);
+  return site?.name || (offer.region && catalogLabel(REGIONS[offer.region].name)) || '';
 }
 function reasonText({ reason, readyAt }) {
+  if (reason === 'used' && readyAt) return text('Played · returns ', 'Jugado · vuelve ') + campaignStamp(readyAt, menuLanguage());
   if (reason === 'cooldown') return text('Returns ', 'Regresa el ') + campaignStamp(readyAt, menuLanguage());
   const reasons = {
     used: ['Played', 'Ya jugado'], expired: ['Expired', 'Caducado'],
     ended: ['Campaign ended', 'Partida terminada'], tip: ['Resolve the tip first', 'Resuelve el aviso'],
     active: ['Another round is open', 'Ya hay una partida abierta'], research: ['No eligible research', 'Sin investigación disponible'],
-    region: ['Region locked', 'Región bloqueada'],
+    target: ['Target no longer available', 'Objetivo ya no disponible'],
   };
   return reasons[reason] ? text(...reasons[reason]) : '';
 }
@@ -50,26 +45,14 @@ function make(tag, className, content) {
 }
 
 function resultText(result) {
-  const title = catalog.get(result.gameId)?.title ?? '';
-  if (result.outcome !== 'complete') {
-    const label = result.outcome === 'abandoned' ? text('Left the round', 'Partida abandonada')
-      : result.outcome === 'partial' ? text('Partial result', 'Resultado parcial') : text('Round lost', 'Partida perdida');
-    return title + ' · ' + label + '. ' + text('No reward earned.', 'Sin recompensa.');
-  }
-  if (result.gameId === 'toll-skimmer') {
-    return title + ' · +$' + Number(result.amount).toLocaleString(menuLanguage()) + ' ' + text('received', 'recibidos');
-  }
-  if (result.gameId === 'escape-character') {
-    if (!result.techId) return title + ' · ' + text('No eligible topic remained.', 'No quedó ningún tema disponible.');
-    const work = Number(result.amount).toLocaleString(menuLanguage(), { maximumFractionDigits: 2 });
-    return title + ' · ' + catalogLabel(TECHS[result.techId]?.name ?? result.techId) + ' +' + work + ' CPU·h';
-  }
-  return title + ' · ' + dispatchRewardText(result.gameId);
+  const {headline,text} = localizedDispatch({kind:'dispatch.result', ...result}, menuLanguage());
+  return headline + ' · ' + text;
 }
 
-export function createArcadeDock(root, { getState, onCommand, openAudio, getRate }) {
+export function createArcadeDock(root, { getState, onCommand, onCheckpoint, openAudio, getRate }) {
   let session = null;
   let pending = null;
+  let interrupted = null;
   let signature = null;
   let message = '';
   let windowAwake = true;
@@ -118,6 +101,8 @@ export function createArcadeDock(root, { getState, onCommand, openAudio, getRate
       local.audio = null;
     } else {
       local.audio = openAudio?.(local.game.id, local.library);
+      if (local.musicMode) local.audio?.setMusicMode(local.musicMode);
+      if (local.radioEnabled !== undefined) local.audio?.radio?.setEnabled(local.radioEnabled);
     }
   }
 
@@ -130,7 +115,7 @@ export function createArcadeDock(root, { getState, onCommand, openAudio, getRate
     const leave = make('button', 'arcade-leave', text('Leave', 'Salir'));
     leave.type = 'button';
     leave.dataset.dispatchLeave = '';
-    leave.addEventListener('click', () => { settle('abandoned'); main.querySelector('[data-dispatch-result]')?.focus({preventScroll:true}); });
+    leave.addEventListener('click', () => { settle('abandoned', local.round?.getScore() || 0); main.querySelector('[data-dispatch-result]')?.focus({preventScroll:true}); });
     bar.append(gameName, leave);
     const area = make('div', 'arcade-round-area');
     area.dataset.dispatchControls = '';
@@ -143,14 +128,11 @@ export function createArcadeDock(root, { getState, onCommand, openAudio, getRate
     stage.setAttribute('aria-label', local.game.title + ' · ' + text('play area', 'zona de juego'));
     const controls = make('div', 'arcade-round-controls');
     controls.dataset.controls = '';
-    const details = make('details', 'arcade-round-help');
-    const summary = make('summary', '', text('Controls & hints', 'Controles y pistas'));
-    const status = make('p');
+    const status = make('p', 'arcade-round-help');
     status.dataset.status = '';
-    details.append(summary, status);
     const heldLabel = make('p', 'arcade-round-hold', text('Round paused', 'Partida en pausa'));
     heldLabel.hidden = true;
-    area.append(hud, stage, controls, details);
+    area.append(hud, stage, controls, status);
     const campaignHint = make('p', 'arcade-dock-caption', text('Campaign paused. Use Run below the map to advance it while playing.', 'Campaña en pausa. Pulsa ' + translate(menuLanguage(), 'Run') + ' bajo el mapa para avanzar mientras juegas.'));
     campaignHint.dataset.dispatchClock = '';
     local.campaignHint = campaignHint;
@@ -159,9 +141,20 @@ export function createArcadeDock(root, { getState, onCommand, openAudio, getRate
     local.heldLabel = heldLabel;
 
     const round = createArcadeRound({
-      stage, controls, hud, status, keyRoot: area, language: menuLanguage(),
-      audio: { sfx: cue => local.audio?.sfx(cue), setMusicMode: mode => local.audio?.setMusicMode(mode) },
-      acceptsKeys: event => !blocked() && event.target !== summary,
+      stage, controls, hud, status, keyRoot: area, seed:local.seed, variant:local.variant, language: menuLanguage(),
+      audio: {
+        sfx: cue => local.audio?.sfx(cue),
+        setMusicMode: mode => { local.musicMode=mode; local.audio?.setMusicMode(mode); },
+        radio: local.game.id === 'tell-them-im-weather' ? {
+          get enabled() { return local.radioEnabled ?? local.audio?.radio?.enabled; },
+          setEnabled(value) { local.radioEnabled=value; local.audio?.radio?.setEnabled(value); },
+          tone(...args) { local.audio?.radio?.tone(...args); },
+        } : undefined,
+      },
+      acceptsKeys: () => !blocked(),
+      onScore(performance) {
+        if (!getState().interventions.tip && local.id === activeIdentity()) onCheckpoint?.({type:'checkpoint-dispatch',eventId:local.eventId,performance});
+      },
       finish(outcome, detail, result) {
         if (session !== local) return;
         const retainFocus = local.area.contains(document.activeElement);
@@ -180,9 +173,9 @@ export function createArcadeDock(root, { getState, onCommand, openAudio, getRate
       if (!area.contains(event.relatedTarget)) round.clearInputs();
     });
     stage.addEventListener('pointerdown', () => stage.focus({ preventScroll: true }), { capture: true });
+    syncPause();
     mount(round.api);
     if (session !== local) return;
-    syncPause();
     if (!local.held) stage.focus({ preventScroll: true });
     // On phones the dock follows the central campaign panel.
     root.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -207,7 +200,7 @@ export function createArcadeDock(root, { getState, onCommand, openAudio, getRate
       if (!active || active.eventId !== eventId || active.gameId !== gameId) return false;
       const id = activeIdentity();
       receipt(id);
-      session = { id, game, eventId, library };
+      session = { id, game, eventId, library, seed:active.seed, variant:active.variant };
       renderRound(session, mount);
       return true;
     } catch (error) {
@@ -223,11 +216,20 @@ export function createArcadeDock(root, { getState, onCommand, openAudio, getRate
 
   function update() {
     const state = getState();
+    if (interrupted && !state.interventions.tip) {
+      const canSettle = interrupted === activeIdentity();
+      interrupted = null;
+      if (canSettle) {
+        receipt(null);
+        onCommand({type:'end-dispatch',eventId:state.dispatch.active.eventId,outcome:'abandoned'});
+        return;
+      }
+    }
     if (session && session.id !== activeIdentity()) {
       if (receipt() === session.id) receipt(null);
       disposeRound();
     }
-    const heading = text('News arcade', 'Arcade de noticias');
+    const heading = text('Attention Arcade', 'Arcade de atención');
     if (title.textContent !== heading) {
       title.textContent = heading;
       root.setAttribute('aria-label', heading);
@@ -239,13 +241,13 @@ export function createArcadeDock(root, { getState, onCommand, openAudio, getRate
     const now = state.hour * 60 + state.minute;
     const offers = [];
     const seen = new Set();
-    for (const marker of liveNewsMarkers(state).reverse()) {
-      if (!marker.gameId) continue;
+    for (const marker of dispatch.offers.slice().reverse()) {
+      if (marker.expiresAt <= now) continue;
       const availability = dispatchAvailability(state, marker);
       const key = marker.gameId;
       const prior = seen.has(key) && offers.find(offer => offer.marker.gameId === key);
       if (prior) {
-        // Keep a playable story even if another article for this game is spent.
+        // Prefer the available opportunity when a prior target has already closed.
         if (!availability.reason && prior.availability.reason) {
           prior.marker = marker;
           prior.availability = availability;
@@ -255,9 +257,9 @@ export function createArcadeDock(root, { getState, onCommand, openAudio, getRate
         offers.push({ marker, availability });
       }
     }
-    const effects = Object.entries(dispatch.effects).filter(([,until]) => until > now);
+    const effects = Object.entries(dispatch.effects).filter(([,effect]) => effect.endsAt > now);
     const next = JSON.stringify([menuLanguage(), active, offers.map(({ marker, availability }) =>
-      [marker.eventId, availability.reason, availability.readyAt]), effects, dispatch.lastResult, pending?.eventId, message]);
+      [marker.eventId, availability.reason, availability.readyAt]), effects, dispatch.lastResult, pending?.eventId, Boolean(state.interventions.tip), message]);
     if (signature === next) return;
     signature = next;
     const focusedId = main.contains(document.activeElement) && document.activeElement.dataset.eventId;
@@ -269,6 +271,7 @@ export function createArcadeDock(root, { getState, onCommand, openAudio, getRate
       main.append(make('h3', '', name), make('p', 'arcade-dock-caption', text('This round was opened in another session.', 'Esta partida se abrió en otra sesión.')));
       const end = make('button', 'arcade-close-interrupted', text('Close interrupted round', 'Cerrar partida interrumpida'));
       end.type = 'button';
+      end.disabled = Boolean(state.interventions.tip);
       end.addEventListener('click', () => {
         if (identity(state, active) === activeIdentity()) {
           receipt(null);
@@ -286,9 +289,9 @@ export function createArcadeDock(root, { getState, onCommand, openAudio, getRate
       result.setAttribute('role', 'status');
       main.append(result);
     }
-    for (const [gameId, until] of effects) {
+    for (const [gameId, effect] of effects) {
       const badge = make('p', 'arcade-dock-effect');
-      badge.append(make('strong', '', dispatchRewardText(gameId)), make('small','',text('Until ', 'Hasta el ') + campaignStamp(until, menuLanguage())));
+      badge.append(make('strong', '', arcadeEffectLabel(gameId,effect.score,menuLanguage())), make('small','',[targetName(state,effect),text('Until ', 'Hasta el ') + campaignStamp(effect.endsAt, menuLanguage())].filter(Boolean).join(' · ')));
       main.append(badge);
     }
     const list = make('div', 'arcade-offers');
@@ -302,7 +305,10 @@ export function createArcadeDock(root, { getState, onCommand, openAudio, getRate
       button.disabled = Boolean(pending || availability.reason);
       const label = pending?.eventId === marker.eventId ? text('Loading…', 'Cargando…') : reasonText(availability);
       const copy = make('span', 'arcade-offer-copy');
-      copy.append(make('strong', '', game.title), make('small', '', label || dispatchRewardText(game.id)));
+      const role = arcadeRole(game.id, menuLanguage());
+      const objective = [role.trigger, targetName(state,marker)].filter(Boolean).join(' · ');
+      copy.append(make('strong', '', game.title), make('small', '', objective), make('small', '', label || role.reward));
+      button.title = [role.objective, text('Expires ', 'Caduca el ') + campaignStamp(marker.expiresAt,menuLanguage())].join(' · ');
       if (!label) {
         const preview = make('img', 'arcade-offer-preview');
         preview.src = import.meta.env.BASE_URL + 'arcade-previews/' + game.id + '.webp';
@@ -312,13 +318,13 @@ export function createArcadeDock(root, { getState, onCommand, openAudio, getRate
         button.append(preview);
       }
       button.append(copy);
-      if (!label) button.setAttribute('aria-label', text('Play ', 'Jugar a ') + game.title + ' · ' + dispatchRewardText(game.id));
+      if (!label) button.setAttribute('aria-label', text('Play ', 'Jugar a ') + [game.title,objective,role.reward].join(' · '));
       list.append(button);
     }
     main.append(list);
     main.append(make('p', 'arcade-dock-caption', offers.length ?
-      text('One try per story. Each game cools down for 3 campaign days.', 'Un intento por noticia. Cada juego se recarga en 3 días de campaña.') :
-      text('Look for a playable story on the map or newswire.', 'Busca una noticia jugable en el mapa o en el boletín.')));
+      text('One try per offer. Each game returns after 3 campaign days.', 'Un intento por encargo. Cada juego vuelve tras 3 días de campaña.') :
+      text('New opportunities appear as the campaign advances.', 'Aparecen encargos a medida que avanza la campaña.')));
     if (focusedId) list.querySelector('[data-event-id="' + CSS.escape(focusedId) + '"]:not(:disabled)')?.focus({preventScroll:true});
   }
 
@@ -328,11 +334,11 @@ export function createArcadeDock(root, { getState, onCommand, openAudio, getRate
     signature = null;
     message = '';
     const active = getState().dispatch?.active;
+    interrupted = null;
     // Never write to a campaign just because another tab delivered a storage update.
     const ownReload = mode === 'startup' && performance.getEntriesByType('navigation')[0]?.type === 'reload' && receipt() === activeIdentity();
     if (active && (mode === 'restore' || ownReload)) {
-      receipt(null);
-      onCommand({ type: 'end-dispatch', eventId: active.eventId, outcome: 'abandoned' });
+      interrupted = activeIdentity();
     }
     update();
   }

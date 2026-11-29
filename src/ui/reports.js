@@ -5,7 +5,7 @@ import { campaignStatistics, comparisonReport, orderPrice } from '../game/report
 import { refitWarning } from './equipment-display.js';
 import { catalogLabel, menuLanguage } from './localization.js';
 import { reportLabel as t, reportFormats } from './report-languages.js';
-import { dossierFormat } from './dossier-translations.js';
+import { dossierFormat, dossierLabel } from './dossier-translations.js';
 import { facilityText } from './facility-language.js';
 import './reports.css';
 
@@ -57,7 +57,7 @@ function feedback(message, candidate) {
   const max = /^At most ([\d.]+) CPU are available for this project\.$/.exec(message);
   if (max) return format.message('Choose an amount between 0 and {max} CPU in steps of {step}.',
     { max: format.number(Number(max[1])), step: format.number(.01) });
-  const topic = candidate?.type === 'assign-research' && TECHS[candidate.id];
+  const topic = candidate?.type === 'research-priority' && TECHS[candidate.id];
   if (topic && message.startsWith('Requires an active ')) {
     return format.label('No eligible CPU is online.') + ' ' + format.safety(topic);
   }
@@ -69,8 +69,8 @@ function feedback(message, candidate) {
 }
 
 function nameOrder(state, action) {
-  if (action.type === 'assign-research') {
-    return catalogLabel(TECHS[action.id]?.name ?? 'Research') + ' · ' + reportFormats().number.format(action.cpu) + ' CPU';
+  if (action.type === 'research-priority') {
+    return catalogLabel(TECHS[action.id]?.name ?? 'Research') + ' · ' + dossierLabel('Priority', menuLanguage()) + ' ' + reportFormats().number.format(action.priority);
   }
   if (action.type === 'build') {
     const model = catalogLabel(SITE_TYPES[action.siteType]?.name ?? 'Facility');
@@ -261,10 +261,10 @@ function refresh(view) {
     'Orders draw funds as work advances. This forecast assumes no discoveries, failures or random news.'));
   fields.candidate.hidden = !candidate;
   if (candidate) {
-    const research = candidate.type === 'assign-research';
+    const research = candidate.type === 'research-priority';
     const kind = t(research ? 'Proposed assignment' : 'Proposed order');
     text(fields.kind, kind);
-    text(fields.place, t(research ? 'Assign CPU' : 'Place order'));
+    text(fields.place, research ? dossierLabel('Apply priority', menuLanguage()) : t('Place order'));
     text(fields.name, nameOrder(state, candidate));
     if (order) text(fields.kind, kind + ' · ' + t('{amount} new funding', { amount: money.format(order.price) }));
     const items = ['auto-install', 'auto-upgrade'].includes(candidate.type) ? candidate.expectedOrders || [] : [];

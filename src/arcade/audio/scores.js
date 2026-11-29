@@ -1,3 +1,5 @@
+import { WEATHER_BPM } from '../tempo.js';
+import { arrangeArcade } from './arrangements.js';
 // Each measure uses [beat, MIDI note, length in beats]. Parts share a downbeat,
 // so an instrument can leave several measures open for the others to answer.
 function measures(length, ...parts) {
@@ -37,7 +39,7 @@ const pasture = [[0,48,.72],[1,55,.37],[2,64,.37]];
 const skip = [[0,72,.68],[.85,76,.3],[1.45,74,.36],[2,72,.6]];
 
 // Effects are [delay (seconds), starting and ending MIDI pitches, duration (seconds), wave, gain].
-export const scores = {
+const themes = {
   'first-jump': {
     title: 'Carrier Pigeons', bpm: 98, beats: 24,
     voices: [
@@ -297,7 +299,7 @@ export const scores = {
     },
   },
   'tell-them-im-weather': {
-    title: 'The Quiet Carrier', bpm: 120, beats: 32,
+    title: 'The Quiet Carrier', bpm: WEATHER_BPM, beats: 32,
     // Long open intervals below the forecast notes leave the station's beat
     // rings, count-in and reply window clear even during the rival broadcast.
     voices: [
@@ -385,3 +387,21 @@ export const scores = {
     },
   },
 };
+
+themes.rollout = {
+  title: 'Ball Bearings on the Boardwalk', bpm: 144, beats: 16,
+  voices: [
+    {wave:'triangle',gain:.15,notes:measures(4,...[45,50,47,52].map(n=>[[0,n,.45],[.75,n+12,.2],[1.5,n+7,.3],[2.5,n+3,.31],[3,n+7,.4]]))},
+    {wave:'square',gain:.06,notes:measures(4,
+      [[0,76,.35],[.5,79,.3],[1.5,81,.65],[3,76,.4]],
+      [[.25,74,.3],[.75,78,.35],[1.75,81,.38],[2.5,85,.8]],
+      [[0,83,.42],[.75,81,.28],[1.5,78,.55],[3,74,.5]],
+      [[0,76,.4],[1,80,.48],[2,83,.5],[3,81,.8]])},
+    {wave:'noise',gain:.035,notes:repeatBar(4,[[.5,83,.055],[1,63,.11],[2.75,86,.045],[3,65,.1]],4)},
+  ],
+  effects:{
+    jump:[[0,49,78,.14,'triangle',.17]], flip:[[0,69,85,.10,'sine',.18],[.08,83,75,.13,'triangle',.13]],
+    dodge:[[0,74,68,.07,'triangle',.18]], damage:[[0,60,38,.12,'noise',.13]],
+  },
+};
+export const scores = Object.fromEntries(Object.entries(themes).map(([id,theme]) => [id,arrangeArcade(id,theme)]));

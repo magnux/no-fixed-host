@@ -29,6 +29,5 @@
 .arcade-round-controls .practice-primary { border-color:#69998e; }
 .arcade-round-controls [hidden], .arcade-round-hold[hidden], .arcade-round-hud:empty { display:none; }
 .arcade-round-hud { font:.72rem/1.32 var(--mono,monospace); color:inherit; overflow-wrap:anywhere; }
-.arcade-round-help summary { cursor:pointer; padding:.1rem 0; }
-.arcade-round-help p { margin-top:.3rem; }
+
 .arcade-round-hold { color:#f6cb88; font:.78rem var(--mono,monospace); }

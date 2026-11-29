@@ -29,8 +29,7 @@ function acquire(state, replacementRegion = '') {
 function discoverFirst(state, site) {
   state.sites = [site, ...state.sites.filter(s => s !== site)];
   state.rng = 634785765;
-  advanceMinutes(state);
-  if (state.interventions.tip) command(state, { type: 'resolve-tip', siteId: state.interventions.tip.siteId, pay: false });
+  advanceMinutes(state, 1, {tipPolicy:'decline'});
   assert.equal(state.lastDiscovery?.siteId, site.id);
 }
 function starterRelay() {
@@ -50,10 +49,10 @@ test('frontier ownership persists after host loss and the sealed bank is a cash-
   assert.throws(() => acquire(state, 'africaSouth'));
   assert.equal(treasuryBalance(state), before);
   const q = datacenterQuote(state, 'africaSouth');
-  assert.equal(q.cpu, 96_000);
+  assert.equal(q.cpu, 48_000);
   const site = acquire(state);
   assert.equal(validateSave(state), true);
-  assert.equal(siteHardware(state, site).rawCpu, 96_000);
+  assert.equal(siteHardware(state, site).rawCpu, 48_000);
   assert.ok(siteExposure(state, site).perDay > 0);
   assert.equal(before - treasuryBalance(state), 300_000_000);
   assert.ok(installReason(state, site.id, 'pc').includes('sealed'));
@@ -116,7 +115,8 @@ test('standby protects its seven-day reserve, restores locally eligible CPU, and
   assert.equal(backup.power, 'active');
   assert.equal(backup.upkeepEscrow, quote.cost);
   assert.ok(!state.standby);
-  assert.equal(state.research.id, 'intrusion');
+  assert.equal(state.researchPriorities.intrusion, 1);
+  assert.equal(state.allocations.jobs, 0);
   const forecast = projectResources(state, '24h');
   assert.equal(forecast.cash.prepaidUpkeep, quote.cost / 7);
   assert.equal(Math.abs(forecast.cash.upkeep), 0);

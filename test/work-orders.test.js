@@ -4,7 +4,7 @@ import { advanceMinutes, command, constructionStatuses, createGame, overview, pr
 import { TECHS } from '../src/game/content.js';
 import { nextOrderMinute } from '../src/game/work-order.js';
 
-test('a CPU-priced facility stops assembly and spending when research takes its CPU, and resumes from its paid balances', () => {
+test('a CPU-priced facility retains its funded reservation ahead of higher-ranked research', () => {
   const state = createGame(1);
   function grant(id) {
     if (state.completed.includes(id)) return;
@@ -18,27 +18,20 @@ test('a CPU-priced facility stops assembly and spending when research takes its 
   assert.equal(state.cash, 300_000);
   advanceMinutes(state, 120);
   assert.ok(order.work > 0 && order.cashPaid > 0 && order.hours > 0);
-  command(state, { type: 'assign-research', id: 'sociology', cpu: overview(state).activeCpu });
+  command(state,{type:'research',id:'sociology'});
   assert.ok(validateSave(state));
-  const paused = structuredClone(order);
-  const status = constructionStatuses(state).get(order);
-  assert.equal(status.stalled, true);
-  assert.match(status.reason, /research/);
-  assert.equal(status.etaHours, null);
-  assert.equal(status.cashRemaining, order.cashRequired - order.cashPaid);
-  advanceMinutes(state, 60);
-  assert.deepEqual(order, paused);
-  command(state, { type: 'assign-research', id: 'sociology', cpu: 0 });
+  const previous = order.work;
   const predicted = constructionStatuses(state).get(order);
   assert.equal(predicted.stalled, false);
   assert.ok(predicted.etaHours > 0);
-  advanceMinutes(state, 1);
-  assert.ok(Math.abs(order.work - paused.work - predicted.cpu / 60) < 1e-8);
+  assert.equal(previewWork(state).allocation.reservations.production,predicted.cpu);
+  advanceMinutes(state);
+  assert.ok(Math.abs(order.work - previous - predicted.cpu / 60) < 1e-8);
 });
 
 test('cash installments consume available dollars once and later queue entries wait for funds', () => {
   const state = createGame(2);
-  state.cash = 75;
+  state.cash = 25;
   command(state, { type: 'power', id: 'host-1', power: 'sleep' });
   for (let i = 0; i < 2; i++) command(state, { type: 'build', siteType: 'relay', region: 'africa' });
   const [first, second] = state.builds;
@@ -48,13 +41,13 @@ test('cash installments consume available dollars once and later queue entries w
   assert.equal(status.get(first).stalled, false);
   assert.match(status.get(second).reason, /funds/);
   advanceMinutes(state, 1);
-  assert.equal(first.cashPaid, 75);
+  assert.equal(first.cashPaid, 25);
   assert.equal(state.cash, 0);
   assert.equal(second.cashPaid, 0);
   assert.ok(validateSave(state));
   const restored = JSON.parse(JSON.stringify(state));
   restored.cash = 500;
-  const outstanding = first.cashRequired + second.cashRequired - 75;
+  const outstanding = first.cashRequired + second.cashRequired - 25;
   advanceMinutes(restored, 1);
   assert.equal(restored.cash, 500 - outstanding);
   assert.equal(restored.builds.length, 0);
@@ -90,16 +83,18 @@ test('available CPU and cash are capped by assembly time and released for the fo
   assert.equal(state.builds.length, 1);
 });
 
-test('a cash-only order can use explicit jobs earned this minute after reserving upkeep', () => {
+test('a cash-only order can use job wages as soon as they settle', () => {
   const state = createGame(12);
   state.cash = 0.999;
   command(state, { type: 'allocate', jobs: 100 });
   command(state, { type: 'build', siteType: 'relay', region: 'coast' });
   const [order] = state.builds;
-  assert.equal(constructionStatuses(state).get(order).stalled, false);
-  advanceMinutes(state, 1);
-  assert.equal(order.cashPaid, 1);
-  assert.ok(state.cash > 0 && state.cash < 0.01);
+  assert.equal(constructionStatuses(state).get(order).stalled,true);
+  advanceMinutes(state);
+  assert.equal(order.cashPaid,0);
+  assert.ok(state.cash >= 1);
+  advanceMinutes(state);
+  assert.equal(order.cashPaid,1);
 });
 
 test('late-game installments and minute fractions never complete without the final dollar or CPU unit', () => {
@@ -114,32 +109,26 @@ test('late-game installments and minute fractions never complete without the fin
   assert.equal(final.spent, 1);
 });
 
-test('unfunded research leaves CPU available to other projects and zeroing its allocation preserves all paid resources', () => {
+test('funded construction takes the first reservation and resuming research preserves paid work', () => {
   const state = createGame(6);
   state.completed.push('intrusion');
   state.cash = 0;
-  const cpu = overview(state).activeCpu;
-  command(state, { type: 'assign-research', id: 'stealth', cpu });
-  command(state, { type: 'build', siteType: 'sharedTime', region: 'coast' });
+  command(state,{type:'research',id:'stealth'});
+  command(state,{type:'build',siteType:'sharedTime',region:'coast'});
+  const [order] = state.builds;
+  assert.equal(previewWork(state).orders.get(order).cpu,overview(state).nativeCpu);
+  advanceMinutes(state,60);
+  assert.ok(order.work>0);
+  assert.equal(state.research,null);
+  command(state,{type:'cancel-build',id:order.id});
+  state.cash = 500;
+  advanceMinutes(state,1440);
   const project = state.research;
-  const [facility] = state.builds;
-  const proposal = previewWork(state);
-  assert.equal(proposal.orders.get(facility).cpu, cpu);
-  assert.equal(proposal.research.get(project).stalled, true);
-  assert.match(proposal.research.get(project).reason, /funds/);
-  assert.equal(proposal.researchCpu, 0);
-  advanceMinutes(state, 60);
-  assert.equal(project.work, 0);
-  assert.equal(project.cashPaid, 0);
-  assert.equal(facility.work, cpu);
-  state.cash = 100;
-  advanceMinutes(state, 720);
-  assert.ok(project.work > 0 && project.cashPaid > 0 && project.cashPaid < project.cashRequired);
-  const paid = { cash: project.cashPaid, work: project.work };
-  command(state, { type: 'assign-research', id: 'stealth', cpu: 0 });
-  advanceMinutes(state, 60);
-  assert.equal(project.cashPaid, paid.cash);
-  assert.equal(project.work, paid.work);
+  assert.ok(project.work > 0 && project.cashPaid > 0);
+  const saved = structuredClone(project);
+  command(state,{type:'allocate',jobs:100});
+  advanceMinutes(state,60);
+  assert.deepEqual(project,saved);
   assert.ok(validateSave(state));
 });
 

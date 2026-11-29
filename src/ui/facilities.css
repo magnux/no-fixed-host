@@ -184,7 +184,14 @@
 .facility-site-nav button, .facility-removal button { font-size: .8rem; }
 .facility-comparison, .facility-identity { min-width: 0; font-size: .8rem; }
 .facility-comparison { overflow-x: auto; }
-.facility-comparison summary { cursor: pointer; color: var(--mint); }
+.facility-table-scroll { max-height: 14rem; overflow: auto; scrollbar-gutter: stable; }
+.facility-comparison h4, .facility-offer h4 { margin: .3rem 0; }
+.facility-comparison thead { position: sticky; top: 0; z-index: 1; background: var(--panel, #11232b); }
+.facility-comparison th button { font: inherit; padding: .3rem; color: inherit; white-space: nowrap; }
+.facility-comparison [aria-sort="ascending"] button::after { content: ' ↑'; }
+.facility-comparison [aria-sort="descending"] button::after { content: ' ↓'; }
+.facility-place { display: flex; align-items: center; gap: .65rem; }
+.facility-comparison button[aria-pressed="true"] { color: var(--mint); text-decoration: underline; }
 .facility-comparison table { width: 100%; border-collapse: collapse; margin: .45rem 0; font: .75rem var(--mono); }
 .facility-comparison th, .facility-comparison td { padding: .2rem; text-align: right; }
 .facility-comparison caption, .facility-comparison td:first-child, .facility-comparison th:first-child { text-align: left; }

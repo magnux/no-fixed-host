@@ -21,11 +21,11 @@ const lines = {
   },
 };
 
-export function startPursuit() {
+export function startPursuit(random = () => .5) {
   return {
     phase: 'chase', x: 0, y: roof, vy: 0, slide: 0, time: 0, cover: 4, grace: 0,
     reload: 0, files: 0, shots: [], glints: [], alerts: [], nextGap: 0,
-    couriers: [245, 722, 1200].map((x, index) => ({
+    couriers: [245, 722, 1200].map(x => x + Math.round((random()-.5)*70)).map((x, index) => ({
       x, origin: x, index, phase: 'waiting', clock: 0, volley: 0, glint: 0,
     })),
   };
@@ -290,7 +290,8 @@ function draw(ctx, game) {
 
 export default function mount(api) {
   const l = lines[api.language || document.documentElement.dataset.menuLanguage] || lines.en;
-  const game = startPursuit(), held = new Set(), pointers = new Map();
+  const game = startPursuit(api.random), held = new Set(), pointers = new Map();
+  api.scoreFrom(() => game.files / 3);
   const { canvas, ctx } = api.canvas(width, height);
   canvas.style.imageRendering = 'pixelated';
   canvas.setAttribute('aria-label', l.stage);

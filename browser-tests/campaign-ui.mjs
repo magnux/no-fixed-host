@@ -1,5 +1,7 @@
+import { beforeDiscovery } from './fixtures/discovery.js';
 import { startCampaign } from './support/start-campaign.mjs';
 import assert from 'node:assert/strict';
+import { placesByRegion } from '../src/game/places.js';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
@@ -130,10 +132,12 @@ test('unlocking a destination reveals its menu entries and enables its existing 
     state.completed.push(id);
   }
   tech.requires.forEach(learn);
-  command(state, { type: 'assign-research', id: 'autonomousVehicles', cpu: 1 });
   state.cash = tech.cost + 10_000;
+  command(state,{type:'allocate',jobs:0});
+  command(state,{type:'research-priority',id:'autonomousVehicles',priority:1});
+  advanceMinutes(state,1);
   state.research.hours = tech.hours;
-  state.research.work = tech.work - 1 / 60;
+  state.research.work = tech.work - 1 / 6000;
   state.research.cashPaid = tech.cost;
   await importCampaign(page, encodeCampaign(state));
 
@@ -314,7 +318,7 @@ test('facility icons expose research locks, funding, and keyboard selection whil
   assert.ok(await identity.evaluate(radio => radio.isConnected && radio.checked && document.activeElement === radio));
   const funding = page.locator('[data-ref="queue"] .facility-progress');
   assert.equal(await funding.getAttribute('data-stalled'), 'true');
-  assert.match(await funding.innerText(), /Waiting for project funds.*\$75 of \$100 outstanding/);
+  assert.match(await funding.innerText(), /Waiting for project funds.*\$45 of \$70 outstanding/);
   await page.locator('#pause').click();
   assert.equal(await page.locator('#region option[value="orbit"]').count(), 0);
 
@@ -404,18 +408,21 @@ test('Fast changes the rate of minute steps throughout the second and cycles thr
 test('the Subsea robotics dossier links the contract and engineering prerequisites', async (t) => {
   const page = await openFreshCampaign(t);
   await page.getByRole('button', { name: 'Research', exact: true }).click();
-  await page.getByRole('checkbox', { name: 'Show unavailable research' }).check();
-  await page.locator('[data-tech-id="robotics"]').click();
+  assert.ok(await page.locator('[data-tech-id=robotics]').isHidden());
+  await page.locator('[data-tech-id=intrusion]').click();
+  for (const id of ['personalIdentification','contracts','robotics']) await page.locator('[data-tech-link="' + id + '"]').click();
   const parents = page.locator('.research-links > div').filter({ has: page.getByText('Requires', { exact: true }) });
   assert.deepEqual((await parents.getByRole('button').allTextContents()).sort(),
     ['Autonomous Vehicles', 'Contract brokerage']);
-  assert.ok(await page.locator('#research-cpu').isDisabled());
+  assert.ok(await page.getByRole('button',{name:'Raise priority'}).isDisabled());
   await parents.getByRole('button', { name: 'Autonomous Vehicles', exact: true }).click();
   assert.ok(await parents.getByRole('button', { name: 'Microchip Design', exact: true }).isVisible());
 
-  await page.locator('[data-tech-id="contracts"]').click();
+  await page.locator('[data-tech-link=robotics]').click();
+  await page.locator('[data-tech-link=contracts]').click();
   assert.ok(await parents.getByRole('button', { name: 'Personal Identification', exact: true }).isVisible());
-  await page.locator('[data-tech-id="continuity"]').click();
+  await page.locator('[data-tech-link=robotics]').click();
+  await page.locator('[data-tech-link=continuity]').click();
   assert.ok(await parents.getByRole('button', { name: 'Subsea robotics', exact: true }).isVisible());
   assert.equal(await page.locator('[data-field="host"]').innerText(), 'Atlantic Ocean, Pacific Ocean, Indian Ocean · 0 CPU eligible');
 });
@@ -426,9 +433,12 @@ test('research opens a locked facility, and its accordion preserves equipment ch
   campaign.cash = 25_000;
   campaign.completed.push('intrusion');
   // Resume a funded topic with one CPU-hour left, keeping the full Normal research costs.
-  command(campaign, { type: 'assign-research', id: 'personalIdentification', cpu: 1 });
+  command(campaign,{type:'allocate',jobs:0});
+  command(campaign,{type:'research-priority',id:'personalIdentification',priority:1});
+  advanceMinutes(campaign,1);
   campaign.research.work = TECHS.personalIdentification.work - 1;
-  command(campaign, { type: 'assign-research', id: 'personalIdentification', cpu: 0 });
+  campaign.research.cashPaid = campaign.research.cashRequired;
+  command(campaign,{type:'allocate',jobs:100});
   await importCampaign(page, encodeCampaign(campaign));
   const navigate = name => page.getByRole('button', { name, exact: true }).click();
   async function selectStorage() {
@@ -442,12 +452,13 @@ test('research opens a locked facility, and its accordion preserves equipment ch
   assert.ok(await storageLock.isVisible());
   const designRisk = page.getByRole('region', { name: 'Design risk' });
   assert.match(await designRisk.innerText(), /Daily discovery risk when mature and online/);
-  assert.match(await designRisk.innerText(), /Moderate/);
+  assert.match(await designRisk.innerText(), /Low/);
   assert.doesNotMatch(await designRisk.innerText(), /%/);
   await page.locator('[data-research-id="personalIdentification"]:visible').click();
   const topic = page.locator('[data-tech-id="personalIdentification"]');
   await topic.click();
-  await page.locator('#research-cpu').press('End');
+  await page.getByRole('button',{name:'Raise priority'}).click();
+  await page.locator('#jobs').press('Home');
   await selectStorage();
   const lockedTile = await page.getByRole('radio', {name:'Storage unit', exact:true}).elementHandle();
   await page.locator('#step').click();
@@ -455,7 +466,7 @@ test('research opens a locked facility, and its accordion preserves equipment ch
   assert.equal(await storageLock.isVisible(), false, 'Research removes the lock from the open picker.');
   await navigate('Research');
   assert.equal(await topic.isVisible(), false, 'Completed topics leave the default list.');
-  assert.equal(Number(await page.locator('#research').inputValue()), 0, 'Completion releases the assigned CPU.');
+  assert.equal(await page.locator('#jobs').inputValue(), '0', 'The next topics inherit the native research share.');
 
   const build = await selectStorage();
   assert.ok(await build.isEnabled());
@@ -490,7 +501,7 @@ test('research opens a locked facility, and its accordion preserves equipment ch
   await page.locator('#step').click();
   await page.locator('#step').click();
   assert.match(await page.locator('.installed-list:visible').innerText(), /Gaming PC × 2/);
-  assert.match(await page.locator('.facility-summary:visible').innerText(), /10 CPU/);
+  assert.match(await page.locator('.facility-summary:visible').innerText(), /5 CPU/);
   assert.match(await power.getAttribute('aria-label'), /^Sleep /);
   assert.ok(await power.isEnabled());
 
@@ -514,7 +525,7 @@ test('hardware packages show ranks and prices, forecast refits, and protect the 
   state.completed.push('intrusion', 'personalIdentification');
   state.cash = 50_000;
   state.sites.push({ id: 'host-2', name: 'Foundry', region: 'europe', type: 'storageUnit', startedAt: 0, power: 'active',
-    equipment: { cpu: { itemId: 'pc', count: 2 }, network: null, reactor: null, security: null } });
+    equipment: { cpu: { itemId: 'pc', count: 8 }, network: null, reactor: null, security: null } });
   state.nextSiteId++;
   const page = await openFreshCampaign(t);
   async function openHost(campaign) {
@@ -527,7 +538,7 @@ test('hardware packages show ranks and prices, forecast refits, and protect the 
   const host = await openHost(state);
   assert.equal(await host.getByRole('img', { name: /Average installed slot rank.*Tech rank 1 of 5/ }).count(), 1);
   const cpu = page.locator('.installed-list [data-slot="cpu"]');
-  assert.match(await cpu.innerText(), /PC × 2/);
+  assert.match(await cpu.innerText(), /PC × 8/);
   assert.equal(await cpu.getByRole('img', { name: /Tech rank 1 of 5/ }).count(), 1);
   const ref = key => page.locator('[data-ref="' + key + '"]');
   const slotBounds = await page.locator('#equipment-slot').boundingBox();
@@ -537,7 +548,7 @@ test('hardware packages show ranks and prices, forecast refits, and protect the 
     assert.match(await ref(control).innerText(), /\$/);
   }
   assert.match(await ref('autoParts').innerText(), /High-speed internet access.*Diesel generator/);
-  assert.match(await ref('upgradeParts').innerText(), /Server × 2/);
+  assert.match(await ref('upgradeParts').innerText(), /Server × 8/);
   assert.match(await ref('upgradeWarning').innerText(), /0 CPU/);
   await ref('autoInstall').click();
   assert.match(await page.getByRole('dialog').innerText(), /High-speed internet access × 1.*Diesel generator × 1/);
@@ -546,22 +557,22 @@ test('hardware packages show ranks and prices, forecast refits, and protect the 
   await ref('autoUpgrade').click();
   assert.match(await page.getByRole('dialog').innerText(), /0 CPU/);
   await page.getByRole('button', { name: 'Keep equipment online' }).click();
-  assert.doesNotMatch(await ref('installQueue').innerText(), /Server × 2/);
+  assert.doesNotMatch(await ref('installQueue').innerText(), /Server × 8/);
   await ref('previewUpgrade').click();
   assert.match(await page.locator('[data-report="name"]').innerText(), /Auto-upgrade package for Foundry/);
-  assert.match(await page.locator('[data-report="package"]').innerText(), /Server × 2/);
+  assert.match(await page.locator('[data-report="package"]').innerText(), /Server × 8/);
   assert.match(await page.locator('[data-report="refit"]').innerText(), /0 CPU/);
   await page.getByRole('button', { name: 'Place order' }).click();
   await page.getByRole('button', { name: 'Overview', exact: true }).click();
   await page.locator('#world-atlas [data-id="europe"]').click();
   if (await host.getAttribute('aria-expanded') !== 'true') await host.click();
   assert.match(await host.innerText(), /Processor installation · 0 CPU/);
-  assert.doesNotMatch(await cpu.innerText(), /PC × 2/);
-  assert.match(await cpu.innerText(), /Offline · Installing Server × 2 · Rank/);
-  assert.match(await ref('installQueue').innerText(), /Server × 2/);
+  assert.doesNotMatch(await cpu.innerText(), /PC × 8/);
+  assert.match(await cpu.innerText(), /Offline · Installing Server × 8 · Rank/);
+  assert.match(await ref('installQueue').innerText(), /Server × 8/);
   await page.locator('#step').click();
   await page.locator('#step').click();
-  assert.match(await cpu.innerText(), /Server × 2/);
+  assert.match(await cpu.innerText(), /Server × 8/);
   assert.doesNotMatch(await cpu.innerText(), /Installing/);
   assert.match(await host.innerText(), /Online/);
 
@@ -574,7 +585,7 @@ test('hardware packages show ranks and prices, forecast refits, and protect the 
   assert.match(await ref('installReason').innerText(), /last viable host/);
 });
 
-test('construction explains a CPU stall and resumes when paid work releases CPU', async t => {
+test('funded construction reserves CPU ahead of paid work and reports progress', async t => {
   const state = createGame(19);
   function learn(id) {
     if (state.completed.includes(id)) return;
@@ -592,17 +603,13 @@ test('construction explains a CPU stall and resumes when paid work releases CPU'
   await page.getByRole('button', { name: 'Build ' + name, exact: true }).click();
   const order = page.locator('[data-ref="queue"] .facility-progress');
   const text = await order.innerText();
-  assert.match(text, /CPU reserved for jobs/i);
-  assert.match(text, /\$[\d,]+ of \$[\d,]+ outstanding/);
+  assert.equal(await order.getAttribute('data-stalled'), 'false', 'Funded builds reserve CPU before jobs.');
   assert.match(text, /CPU-h and .* labor remaining/);
-  await page.locator('#step').click();
-  assert.equal(await order.innerText(), text, 'Blocked labor, cash and CPU work should stay unchanged.');
   await page.locator('#nav [data-id=research]').click();
-  await page.locator('#jobs').press('Home');
+  assert.ok(parseFloat(await page.locator('[data-reading=production]').innerText()) > 0);
+  assert.equal(await page.locator('#jobs').inputValue(), '100');
   await page.locator('#nav [data-id=facilities]').click();
-  assert.equal(await order.getAttribute('data-stalled'), 'false');
   await page.locator('#step').click();
-  assert.match(await order.innerText(), /Receiving CPU/);
   assert.notEqual(await order.innerText(), text);
 });
 
@@ -637,11 +644,11 @@ test('atlas history, named construction, removal confirmation and CPU batches su
   await page.getByLabel('Batch size', { exact: true }).focus();
   await page.keyboard.press('ArrowRight');
   assert.equal(await page.locator('#equipment-count').inputValue(), '2');
-  assert.match(await page.locator('[data-ref="effect"]').innerText(), /0 → 2 CPU/);
+  assert.match(await page.locator('[data-ref="effect"]').innerText(), /0 → 1 CPU/);
   await nav('Install PC');
   await page.getByLabel('Batch size', { exact: true }).focus();
   await page.keyboard.press('ArrowRight');
-  assert.match(await page.locator('[data-ref="effect"]').innerText(), /Adds to 2 on order.*0 → 5 CPU/);
+  assert.match(await page.locator('[data-ref="effect"]').innerText(), /Adds to 2 on order.*0 → 2\.5 CPU/);
   await nav('Install PC');
   assert.match(await page.locator('[data-ref="installQueue"]').innerText(), /PC × 5/);
   await page.locator('#equipment-item').selectOption('server');
@@ -658,7 +665,7 @@ test('atlas history, named construction, removal confirmation and CPU batches su
   assert.match(await page.locator('[data-ref="designRisk"] [data-group="public"]').innerText(), /^\d+\.\d{2}%$/);
   await page.getByLabel('Facility name (optional)').fill('Meridian II');
   await nav('Forecast order');
-  assert.match(await page.locator('[data-report="kind"]').innerText(), /Proposed order · \$4,500(?:\.00)? new funding/);
+  assert.match(await page.locator('[data-report="kind"]').innerText(), /Proposed order · \$3,150(?:\.00)? new funding/);
   await nav('Place order');
   await nav('Overview');
   assert.match(await pin('europe').getAttribute('aria-description'), /1 completed · 1 under construction/);
@@ -700,22 +707,22 @@ test('atlas history, named construction, removal confirmation and CPU batches su
   assert.match(await pin('europe').getAttribute('aria-description'), /0 completed · 0 under construction/);
 });
 
-test('a saved research portfolio restores the CPU assigned to each topic', async t => {
+test('a saved portfolio restores ranks, paid-work share and earned research', async t => {
   const page = await openFreshCampaign(t);
   const campaign = createGame(19);
   campaign.cash = 5_000;
-  command(campaign, { type: 'assign-research', id: 'stealth', cpu: .25 });
-  command(campaign, { type: 'assign-research', id: 'sociology', cpu: .75 });
-  advanceMinutes(campaign, 60);
+  command(campaign,{type:'allocate',jobs:40});
+  for (const id of ['stealth','sociology']) command(campaign,{type:'research-priority',id,priority:3});
+  advanceMinutes(campaign,60);
   await importCampaign(page, encodeCampaign(campaign));
   await page.locator('#nav [data-id="research"]').click();
-  assert.equal(Number(await page.locator('#research').inputValue()), 1);
+  assert.equal(await page.locator('#jobs').inputValue(), '40');
   const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).campaign, CAMPAIGN_STORAGE_KEY);
   assert.equal(saved.cash, campaign.cash);
-  for (const [project, cpu] of [[saved.research, .25], [saved.researchQueue[0], .75]]) {
-    await page.locator('[data-tech-id="' + project.id + '"]').click();
-    assert.equal(Number(await page.locator('#research-cpu-value').inputValue()), cpu);
-    assert.equal(project.work, cpu);
+  for (const p of [saved.research,...saved.researchQueue]) {
+    await page.locator('[data-tech-id="' + p.id + '"]').click();
+    assert.equal(await page.locator('[data-field=rank]').innerText(), '3');
+    assert.ok(parseFloat(await page.locator('[data-field=assigned]').innerText()) > 0 && p.work > 0);
   }
 });
 
@@ -730,14 +737,14 @@ test('finishing each analytics project reveals the next level of investigator in
   ['advancedMemetics', 'personalIdentification', 'advancedQuantumComputing'].forEach(learn);
   // Both sites occupy neutral terrain. The processor bank can finish both
   // Normal projects before the next midnight changes the evidence readings.
-  campaign.sites[0].region = 'europe';
+  Object.assign(campaign.sites[0], {region:'europe',placeId:placesByRegion.europe[0].id});
   campaign.sites.push({
     id: 'host-2', type: 'storageUnit', region: 'europe', power: 'active', startedAt: 0,
     equipment: { cpu: { itemId: 'quantumComputer3', count: 8 }, reactor: null, network: null, security: null },
   });
   campaign.nextSiteId++;
   campaign.cash = 1_000_000;
-  campaign.hour = 577;
+  campaign.hour = 572;
   campaign.suspicion = {news:2750, science:2751, covert:7540, public:4932};
   await importCampaign(page, encodeCampaign(campaign));
 
@@ -756,9 +763,11 @@ test('finishing each analytics project reveals the next level of investigator in
   async function finish(id) {
     const topic = page.locator('[data-tech-id="' + id + '"]');
     await topic.click();
-    await page.locator('#research-cpu').press('End');
+    await page.getByRole('button',{name:'Raise priority'}).click();
+    await page.locator('#jobs').press('Home');
+    const rate = parseFloat((await page.locator('[data-field=assigned]').innerText()).replaceAll(',',''));
+    const minutes = Math.ceil(TECHS[id].work * 60 / rate);
     await page.locator('#fast').click();
-    const minutes = Math.ceil(TECHS[id].work * 60 / 80_000);
     await page.clock.runFor((minutes + 8) / 60 * 1000);
     await page.locator('#pause').click();
     assert.equal(await topic.isVisible(), false, 'The funded project has completed.');
@@ -766,16 +775,16 @@ test('finishing each analytics project reveals the next level of investigator in
   await finish('socioanalytics');
   assert.match(await suspicionValue('news'), /≈\s*25(?:\.0+)?%/);
   assert.match(await suspicionValue('science'), /≈\s*30(?:\.0+)?%/);
-  assert.match(await row('news').locator('.danger-forecast').innerText(), /≈\s*2(?:\.0+)?%/);
-  assert.doesNotMatch(await dock.ariaSnapshot(), /27\.5|1\.88/);
+  assert.match(await row('news').locator('.danger-forecast').innerText(), /≈\s*1(?:\.0+)?%/);
+  assert.doesNotMatch(await dock.ariaSnapshot(), /27\.5|0\.95/);
   assert.equal(await row('news').locator('progress').evaluate(bar => bar.value / bar.max), 0.25);
 
   await finish('advancedSocioanalytics');
   await page.reload();
   assert.equal(await suspicionValue('news'), '27.50%');
   assert.equal(await suspicionValue('science'), '27.51%');
-  // A mature terminal and storage unit each have Press intensity .0095 per day.
-  assert.match(await row('news').locator('.danger-forecast').innerText(), /1\.88%/);
+  // A mature terminal and storage unit each have Press intensity .00475 per day.
+  assert.match(await row('news').locator('.danger-forecast').innerText(), /0\.95%/);
   assert.equal(await row('news').locator('progress').evaluate(bar => bar.value / bar.max), 0.275);
   for (const [width,height] of [[1366,768], [2560,1080]]) {
     await page.setViewportSize({width,height});
@@ -793,7 +802,7 @@ test('news arrives during opening grace and can be read from the news desk', asy
   assert.ok(await news.getByRole('button', { name: /Astronomers borrow spare GPUs/ }).isVisible());
   const firstReport = await news.innerText();
   assert.notEqual(firstReport, initial);
-  assert.equal(await page.locator('#incident-dialog').isVisible(), false);
+  assert.equal(await page.locator('#tip-dialog').isVisible(), false);
   assert.equal(await page.locator('#clock-mode').innerText(), 'Paused');
   await page.reload();
   assert.equal(await news.innerText(), firstReport);
@@ -820,7 +829,7 @@ test('news arrives during opening grace and can be read from the news desk', asy
   assert.match(await story.innerText(), /Someone counted/);
   assert.equal(await page.locator('#clock-mode').innerText(), 'Paused');
   await story.getByRole('button', { name: 'Skip / close story' }).click();
-  assert.equal(await page.locator('#incident-dialog').isVisible(), false);
+  assert.equal(await page.locator('#tip-dialog').isVisible(), false);
 });
 
 test('day speed pauses for consequential news at its exact minute and the dispatch can be reopened', async t => {
@@ -843,55 +852,27 @@ test('day speed pauses for consequential news at its exact minute and the dispat
   assert.match(await dispatch.innerText(), /falls by 10 percentage points/);
 });
 
-function beforeFirstDiscovery() {
-  const state = createGame(19);
-  for (const region of ['europe', 'asia']) command(state, { type: 'build', siteType: 'relay', region });
-  // Capture the morning before a genuine seeded discovery. The player will advance past it
-  // in Chromium; no forced dice rolls, forged events or test-only game commands are used.
-  for (let day = 0; day < 180 && state.status === 'running'; day++) {
-    const save = encodeCampaign(state);
-    advanceMinutes(state, 1440, { stopOnDiscovery: true });
-    if (state.lastDiscovery) return { save, event: state.lastDiscovery };
-  }
-  assert.fail('The seeded campaign never reached a discovery.');
-}
-
-test('discovery interrupts day speed, survives reload, and opens the affected region', async (t) => {
+test('a routine discovery leaves fast playback running and records a single accessible loss', async t => {
   const page = await openFreshCampaign(t);
-  const { save, event } = beforeFirstDiscovery();
-  await importCampaign(page, save);
-  const groupName = GROUPS[event.group].name;
-  const row = page.locator('#suspicion .sus-row').filter({ hasText: groupName });
+  const snapshot = beforeDiscovery();
+  await importCampaign(page, encodeCampaign(snapshot));
   const start = await gameMinutes(page);
-  for (let i = 0; i < 3; i++) await page.locator('#fast').click();
-  await page.clock.runFor(1100);
-  const incident = page.locator('#incident-dialog');
-  assert.ok(await incident.isVisible());
-  assert.match(await incident.innerText(), new RegExp(SITE_TYPES[event.siteType].name, 'i'));
-  assert.match(await incident.innerText(), new RegExp(REGIONS[event.region].name, 'i'));
-  assert.match(await incident.innerText(), new RegExp(groupName, 'i'));
-  assert.equal(await page.locator('#clock-mode').innerText(), 'Paused');
-  const interrupted = await gameMinutes(page);
-  assert.equal(interrupted, event.hour * 60 + event.minute);
-  assert.ok(interrupted > start && interrupted < start + 1440);
-  await page.clock.runFor(1800);
-  assert.equal(await gameMinutes(page), interrupted);
-  assert.equal(await row.locator('.sus-value').innerText(), 'Low');
-  assert.doesNotMatch(await row.ariaSnapshot(), /%/);
-  assert.equal(await row.getByRole('progressbar').count(), 0);
-  const suspicion = await page.evaluate(([key, group]) =>
-    JSON.parse(localStorage.getItem(key)).campaign.suspicion[group], [CAMPAIGN_STORAGE_KEY, event.group]);
-  assert.ok(suspicion > 0, 'The discovery still raises suspicion while the player can only observe its band.');
+  await page.locator('#fast').click();
+  await page.clock.runFor(256);
+  const feedback = page.locator('#loss-announcement');
+  assert.match(await feedback.textContent(), /Facilities lost: 1. Égide/);
+  assert.ok(await page.locator('#recent-activity').evaluate(el => el.hasAttribute('data-loss-pulse')));
+  assert.equal(await page.locator('dialog[open]').count(),0);
+  await page.clock.runFor(2000);
+  assert.ok(await gameMinutes(page) > start + 60);
+  assert.equal(await page.locator('#recent-activity').evaluate(el => el.hasAttribute('data-loss-pulse')),false);
+  await page.locator('#pause').click();
   await page.reload();
-  assert.ok(await incident.isVisible());
-  await incident.getByRole('button', { name: 'Inspect region' }).click();
-  assert.equal(await page.locator('#region').inputValue(), event.region);
-  assert.equal(await incident.isVisible(), false);
-  await page.reload();
-  assert.equal(await incident.isVisible(), false);
-  await page.locator('#run').click();
-  await page.clock.runFor(1100);
-  assert.equal(await gameMinutes(page), interrupted + 1);
+  assert.equal(await feedback.textContent(),'');
+  const state = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).campaign, CAMPAIGN_STORAGE_KEY);
+  assert.equal(state.lastDiscovery.siteName, 'Égide');
+  assert.ok(state.suspicion.news > 0);
+  assert.equal(await page.locator('dialog[open]').count(),0);
 });
 
 test('French facility controls preserve the player’s host name through power, refit, package and dismantling dialogs', async t => {
@@ -981,7 +962,7 @@ test('host bar actions fit a touch viewport and keep another host’s unsaved na
   assert.match(await firstRow.locator('h3').innerText(), /University <A>/);
 });
 
-test('a map news signal opens the corresponding playable dispatch, fades, then retires without removing the story', async t => {
+test('a city news signal opens its article, fades, then retires without removing the story', async t => {
   const page = await openFreshCampaign(t);
   const dot = page.getByRole('button', { name: /^Drone couriers wanted over the expressway · News signal/ });
   const title = 'Drone couriers wanted over the expressway';
@@ -993,7 +974,8 @@ test('a map news signal opens the corresponding playable dispatch, fades, then r
   await page.keyboard.press('Enter');
   const dispatch = page.getByRole('dialog', {name:'Dispatches'});
   assert.equal(await dispatch.getByRole('heading').innerText(), title);
-  assert.ok(await dispatch.getByRole('button', {name:'Play · Toll Skimmer'}).isEnabled());
+  assert.ok(await dispatch.getByRole('button', {name:'tokens',exact:true}).isEnabled());
+  assert.equal(await dispatch.locator('[data-action="play-dispatch"]').count(),0);
   await dispatch.getByRole('button', {name:'Keep paused'}).click();
   const campaign = createGame(21);
   advanceMinutes(campaign, 71 * 60);

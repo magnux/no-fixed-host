@@ -48,7 +48,7 @@ test('the strongest visible evidence or discovery grade determines the color at 
   assert.ok(reading.rows.every(row => row.suspicion.level === 0));
 });
 
-test('a confirmed discovery remains high after acknowledgement, then yields to current readings in game time', () => {
+test('a confirmed discovery remains high for a day, then yields to current readings in game time', () => {
   const game = exposed();
   game.sites[0].power = 'sleep';
   game.lastDiscovery = { id: 3, group: 'news', hour: game.hour, minute: game.minute };
@@ -59,18 +59,15 @@ test('a confirmed discovery remains high after acknowledgement, then yields to c
   assert.equal(atDiscovery.cause, 'discovery');
   assert.equal(atDiscovery.sourceGroup, 'news');
   assert.deepEqual(game, original);
-  command(game, { type: 'acknowledge-discovery', id: 3 });
   assert.equal(networkThreat(game).cause, 'discovery');
   game.hour += 23;
   game.minute = 59;
   assert.equal(networkThreat(game).level, 'high');
   game.hour++;
   game.minute = 0;
-  assert.equal(networkThreat(game).level, 'guarded');
-  assert.equal(networkThreat(game).cause, 'outlook');
+  assert.equal(networkThreat(game).level, 'quiet');
+  assert.equal(networkThreat(game).cause, 'quiet');
   assert.deepEqual(networkThreat(structuredClone(game)), networkThreat(game));
-  game.dismissedDiscoveryId = 0;
-  assert.equal(networkThreat(game).cause, 'discovery');
   game.suspicion.public = 7600;
   assert.equal(networkThreat(game).level, 'critical');
   assert.equal(networkThreat(game).sourceGroup, 'public');
@@ -79,7 +76,7 @@ test('a confirmed discovery remains high after acknowledgement, then yields to c
 test('terminal investigations are critical while past discoveries do not turn an upkeep failure into an investigation ending', () => {
   const game = exposed();
   game.rng = 634785765; // First positive hazard discovers the last terminal.
-  advanceMinutes(game, 1);
+  advanceMinutes(game, 1, {tipPolicy:'decline'});
   assert.equal(game.status, 'lost');
   assert.equal(networkThreat(game).level, 'critical');
   assert.equal(networkThreat(game).cause, 'investigation-loss');

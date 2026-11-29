@@ -929,7 +929,7 @@ select {
   z-index: 6;
   pointer-events: none;
 }
-#reset-dialog, #incident-dialog {
+#reset-dialog {
   color: #e8f0ed;
   background: #172126;
   border: 1px solid #587068;
@@ -937,7 +937,7 @@ select {
   padding: 1.5rem;
   width: min(25rem, 92vw);
 }
-#reset-dialog::backdrop, #incident-dialog::backdrop {
+#reset-dialog::backdrop {
   background: #05090bd9;
 }
 #reset-dialog p {
@@ -963,16 +963,6 @@ select {
 .event-list li[data-kind="news"] strong, #newswire .card-header > svg { color: var(--mint); }
 .event-list li[data-kind="discovery"] strong { color: #f0ad92; }
 #suspicion .card-header { flex-wrap: wrap; gap: 0.35rem; }
-#incident-dialog {
-  width: min(30rem, 92vw);
-  border-color: var(--threat-color, #a57159);
-  border-top-width: 3px;
-}
-#incident-dialog .incident-label { font: 0.72rem/1.5 var(--mono); text-transform: uppercase; color: var(--threat-color, #ffbd9d); letter-spacing: 0.08em; }
-#incident-dialog h2 { margin: 0.45rem 0; font-size: 1.5rem; line-height: 1.2; }
-#incident-dialog .incident-source { color: var(--quiet); font: 0.75rem/1.4 var(--mono); }
-#incident-text { margin: 1rem 0; line-height: 1.5; }
-#incident-consequence { padding: 0.65rem 0; margin-bottom: 1rem; border-block: 1px solid var(--line); color: #ffc5ab; font-size: 0.87rem; }
 .dock-events { padding-inline: 0.95rem; }
 .dock-events li { grid-template-columns: 1fr; gap: 0.22rem; padding: 0.7rem 0; }
 .dock-events time { color: #a2bbba; }

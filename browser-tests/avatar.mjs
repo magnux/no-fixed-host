@@ -1,3 +1,4 @@
+import { beforeDiscovery } from './fixtures/discovery.js';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
@@ -36,15 +37,17 @@ async function openCampaign(t, state, locale = 'en-US') {
 
 test('completing research evolves the portrait in place from Terminal to Face to Presence', async t => {
   const state = createGame(0);
-  command(state, { type: 'assign-research', id: 'intrusion', cpu: .5 });
-  command(state, { type: 'assign-research', id: 'telepresence', cpu: .5 });
-  command(state, { type: 'assign-research', id: 'telepresence', cpu: 0 });
-  // Resume just before each completion. Telepresence stays paused until the player assigns CPU.
-  state.research.work = state.research.workRequired - 1;
-  const telepresence = state.researchQueue[0];
+  command(state, {type:'allocate', jobs:0});
+  command(state, {type:'research-priority',id:'telepresence',priority:1});
+  advanceMinutes(state,1);
+  const telepresence = state.research;
   telepresence.work = telepresence.workRequired - 1;
   telepresence.cashPaid = telepresence.cashRequired - 2;
-
+  command(state, {type:'research-priority',id:'telepresence',priority:-1});
+  command(state, {type:'research-priority',id:'intrusion',priority:1});
+  advanceMinutes(state,1);
+  const intrusion = state.researchQueue.find(p => p.id === 'intrusion');
+  intrusion.work = intrusion.workRequired - 1;
   const page = await openCampaign(t, state);
   const portrait = page.locator('#ai-avatar');
   assert.equal(await portrait.getAttribute('data-form'), 'terminal');
@@ -55,7 +58,8 @@ test('completing research evolves the portrait in place from Terminal to Face to
   await page.locator('#ai-avatar[data-form="face"][data-reaction="message"]').waitFor();
   await page.locator('#nav [data-id="research"]').click();
   await page.locator('[data-tech-id="telepresence"]').click();
-  await page.locator('#research-cpu').press('End');
+  await page.getByRole('button', {name:'Raise priority'}).click();
+  await page.getByRole('button', {name:'Raise priority'}).click();
   await page.locator('#step').click();
   await page.locator('#ai-avatar[data-form="presence"]').waitFor();
   await page.reload();
@@ -98,38 +102,26 @@ test('two hosts in one region share their light, which dims only when both sleep
   assert.equal(await portrait.getAttribute('data-reaction'), null);
 });
 
-test('a discovered region disappears and attracts the gaze once, even when its report is restored', async t => {
-  const state = createGame(19);
+test('a quiet loss removes the constellation node, glances once and stays settled on reload', async t => {
+  const state = beforeDiscovery();
   state.completed.push('intrusion');
-  for (const region of ['europe', 'asia']) command(state, { type: 'build', siteType: 'relay', region });
-  advanceMinutes(state, 34 * 1440);
   const page = await openCampaign(t, state);
   const portrait = page.locator('#ai-avatar');
   const asia = portrait.locator('.avatar-node[data-region="asia"]');
   assert.equal(await asia.getAttribute('data-status'), 'online');
-  assert.equal(await portrait.getAttribute('data-reaction'), null);
+  await page.clock.install();
   await page.locator('#step').click();
-  await page.locator('#incident-dialog[open]').waitFor();
   assert.equal(await asia.count(), 0);
   assert.equal(await portrait.getAttribute('data-form'), 'face');
   assert.equal(await portrait.getAttribute('data-reaction'), 'loss');
   assert.equal(await portrait.getAttribute('data-reaction-region'), 'asia');
-  await page.clock.install();
-  await page.clock.fastForward(4000);
-  assert.equal(await portrait.getAttribute('data-reaction'), 'loss', 'the glance holds while the report is open');
-  const reportSave = await page.evaluate(key => localStorage.getItem(key), CAMPAIGN_STORAGE_KEY);
-  await page.locator('#incident-dialog').getByRole('button', { name: 'Acknowledge' }).click();
   await page.clock.fastForward(3000);
-  assert.equal(await portrait.getAttribute('data-reaction'), null, 'the paused avatar settles after acknowledgement');
-  await page.evaluate(([key, save]) => localStorage.setItem(key, save), [CAMPAIGN_STORAGE_KEY, reportSave]);
+  assert.equal(await portrait.getAttribute('data-reaction'), null);
   await page.reload();
-  await page.locator('#incident-dialog[open]').waitFor();
+  await portrait.waitFor();
   assert.equal(await portrait.getAttribute('data-reaction'), null);
   assert.equal(await asia.count(), 0);
-  await page.locator('#incident-dialog').getByRole('button', { name: 'Acknowledge' }).click();
-  assert.equal(await portrait.getAttribute('data-reaction'), null);
 });
-
 
 test('the embodied avatar shows each research part and progresses to its victory form after a reload', async t => {
   const state = createGame(5);

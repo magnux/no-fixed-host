@@ -223,7 +223,8 @@ function paint(ctx, state, moving, facing, feedback) {
 }
 
 export default function mount(api) {
-  const state = startShift();
+  const state = startShift(api.random);
+  api.scoreFrom(() => state.serviced.filter(Boolean).length / 3);
   const { canvas, ctx } = api.canvas(width, height);
   canvas.setAttribute('aria-label', state.decks.length + ' generated walkways, three service posts and two moving machines. Move right and cross beneath each machine as it retracts.');
   const keys = new Set();

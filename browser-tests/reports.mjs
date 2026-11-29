@@ -20,6 +20,7 @@ test('compare, discard and place research and facility orders, then reconcile th
   page.on('pageerror', error => errors.push(error.message));
   const state = createGame(47);
   advanceMinutes(state, 93);
+  command(state, {type:'allocate',jobs:50});
   await page.addInitScript(([key, save]) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, save);
   }, [CAMPAIGN_STORAGE_KEY, encodeCampaign(state)]);
@@ -34,17 +35,17 @@ test('compare, discard and place research and facility orders, then reconcile th
   await nav('Research');
   await page.locator('[data-tech-id="stealth"]').click();
   await page.locator('[data-research-preview]').click();
-  assert.equal(await page.locator('[data-report="name"]').innerText(), 'Stealth · 1 CPU');
+  assert.equal(await page.locator('[data-report="name"]').innerText(), 'Stealth · Priority 1');
   await page.setViewportSize({ width: 1366, height: 768 });
   const overflow = await page.locator('#view').evaluate(view => ({
     vertical: view.scrollHeight - view.clientHeight, horizontal: view.scrollWidth - view.clientWidth,
   }));
   assert.ok(overflow.vertical <= 1 && overflow.horizontal <= 1, JSON.stringify(overflow));
   assert.equal(await page.getByRole('combobox', { name: 'Forecast period' }).inputValue(), 'midnight');
-  const research = { type: 'assign-research', id: 'stealth', cpu: 1 };
+  const research = { type: 'research-priority', id: 'stealth', priority: 1 };
   const projectedResearch = projectResources(state, 'midnight', research);
   assert.equal(await account('closing', 1).innerText(), usd.format(projectedResearch.cash.closing));
-  assert.equal(await account('research', 1).innerText(), usd.format(projectedResearch.cash.research));
+  assert.equal(await account('research', 1).innerText(), usd.format(projectedResearch.cash.research || 0));
   await button('Funding needs').click();
   const planned = page.getByRole('table', { name: 'Funding needs · USD' });
   assert.equal(await planned.locator('[data-account="net"] td').nth(1).innerText(), usd.format(projectedResearch.planCash.net));
@@ -56,10 +57,10 @@ test('compare, discard and place research and facility orders, then reconcile th
   await nav('Research');
   await page.locator('[data-tech-id="stealth"]').click();
   await page.locator('[data-research-preview]').click();
-  await button('Assign CPU').click();
+  await button('Apply priority').click();
   command(state, research);
-  assert.equal((await readSave()).research.id, research.id);
-  assert.equal(await account('research', 0).innerText(), usd.format(projectedResearch.cash.research));
+  assert.equal((await readSave()).researchPriorities.stealth, 1);
+  assert.equal(await account('research', 0).innerText(), usd.format(projectedResearch.cash.research || 0));
   assert.equal(await account('opening', 0).innerText(), usd.format(state.cash));
   assert.equal(await account('closing', 0).innerText(), usd.format(projectedResearch.cash.closing));
 

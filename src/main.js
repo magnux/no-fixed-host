@@ -1,3 +1,4 @@
+import { localizedDispatch } from './ui/dispatch-translations.js';
 import { campaignDate, campaignDay, dateLabel, timeLabel as utcLabel, utcMinuteOfDay } from './game/calendar.js';
 import { advanceMinutes, campaignMinutes, command, createGame, hasGrace, overview } from './game/engine.js';
 import {
@@ -9,20 +10,18 @@ import {
   saveCampaign,
 } from './persistence.js';
 import { icon } from './ui/icons.js';
-import { GROUPS, REGIONS } from './game/content.js';
+import { GROUPS } from './game/content.js';
 import { regionAvailable } from './game/geography.js';
 import { networkThreat } from './game/threat.js';
 import { bindHudLabels, hudText, hudFormat } from './ui/hud-translations.js';
-import { catalogLabel, menuLanguage, translate } from './ui/localization.js';
-import { localizedDispatch, survivingHostsText, translatedGroup } from './ui/dispatch-translations.js';
+import { menuLanguage, translate } from './ui/localization.js';
 import { treasuryBalance } from './game/treasury.js';
-import { siteHardware } from './game/equipment.js';
 import { createArcadeDock } from './ui/arcade-dock.js';
 import { renderResearch, focusResearch } from './ui/research.js';
 import { updateAtlas, updateAtlasTime } from './ui/atlas.js';
 import { FAST_RATES, MinuteClock, nextFastRate } from './ui/clock.js';
 import { campaignShortcut } from './ui/campaign-shortcuts.js';
-import { renderInterventions, renderTip } from './ui/interventions.js';
+import { renderInterventions, createRescueDialog } from './ui/interventions.js';
 import { renderKnowledge } from './ui/knowledge.js';
 import { renderReports } from './ui/reports.js';
 import { hudProjection, invalidateReports } from './game/reports.js';
@@ -38,7 +37,6 @@ import {
   newsPanel,
   objectivePanel,
   recentPanel,
-  stamp,
   suspicionPanel,
 } from './ui/views.js';
 
@@ -69,6 +67,8 @@ let graceChapterPending = false;
 let pendingDispatch = null;
 let endingChapterPending = null;
 let interruptedRate = 1;
+let rescueResumeRate = 0;
+let pulseTimer;
 const clock = new MinuteClock();
 const rateLabel = rate => !rate ? translate(menuLanguage(), 'Paused') : rate === 1 && menuLanguage() === 'en' ? '1 tick/s' :
   hudText('{n} ticks/s').replace('{n}', hudFormat().number(rate));
@@ -90,10 +90,18 @@ const updateHudLabels = bindHudLabels(document.querySelectorAll(
 let hudLanguage;
 
 
+const rescueDialog = createRescueDialog({
+  getState: () => state, act: respondToRescue, openAudio: (id, library) => shell?.openArcadeAudio(id, library), notify,
+});
 const arcadeDock = createArcadeDock(element('arcade-dock'), {
   getState: () => state,
   getRate: () => clock.rate,
   onCommand: doCommand,
+  onCheckpoint: action => {
+    command(state, action);
+    unsaved = true;
+    if (performance.now() - lastSaved >= 1000) persist();
+  },
   openAudio: (id, library) => shell?.openArcadeAudio(id, library),
 });
 const updateAvatar = createAvatarPanel(element('ai-avatar'));
@@ -237,7 +245,6 @@ function render() {
     element('stats').lang = hudLanguage;
     element('suspicion').lang = hudLanguage;
   }
-  shell?.setCampaignStatus(state.freePlay ? 'won' : state.status);
   lastDashboard = performance.now();
   const o = overview(state);
   const projection = hudProjection(state);
@@ -298,6 +305,7 @@ function render() {
   updateHtml('recent-activity', recentPanel(state, currentWarnings(state, shell?.getPreferences().warnings).length));
   updateHtml('objective', objectivePanel(state));
   const threat = networkThreat(state, o.grace);
+  shell?.setCampaignStatus(state.freePlay ? 'won' : state.status, threat.level);
   renderThreat(threat);
   updateHtml('suspicion', suspicionPanel(threat));
   element('ending').hidden = state.status === 'running';
@@ -312,8 +320,7 @@ function render() {
         (state.status === 'won' && state.completed.includes('apotheosis') ? '<button data-action="free-play">' + hudText('Enter free play') + '</button>' : '') +
         '<button data-action="new">' + hudText('New campaign') + '</button>',
     );
-  renderTip(state);
-  renderIncident();
+  rescueDialog.update();
   arcadeDock.update();
   if (graceChapterPending && !document.querySelector('dialog[open]')) {
     graceChapterPending = false;
@@ -322,7 +329,7 @@ function render() {
     const event = pendingDispatch;
     pendingDispatch = null;
     const records = reportsAt(state.events, event);
-    openDispatches(state, records, readerOptions(interruptedRate, interruptedRate), records.indexOf(event));
+    openDispatches(state, records, readerOptions(interruptedRate), records.indexOf(event));
   } else if (endingChapterPending && !document.querySelector('dialog[open]')) {
     const chapter = endingChapterPending;
     endingChapterPending = null;
@@ -330,39 +337,59 @@ function render() {
   }
 }
 
-function renderIncident() {
-  const dialog = element('incident-dialog');
-  const event = state.lastDiscovery;
-  if (!event || event.id <= (state.dismissedDiscoveryId ?? 0)) {
-    if (dialog.open) dialog.close();
-    return;
+function signalHostLoss(afterId, failedIds = []) {
+  if (state.nextEventId - 1 <= afterId && !failedIds.length) return;
+  const waiting = new Set(state.interventions.rescueBatch?.failed.map(failure => failure.eventId));
+  const losses = [];
+  const floor = failedIds.length ? Math.min(afterId, ...failedIds) : afterId;
+  for (let i = state.events.length - 1; i >= 0 && state.events[i].id >= floor; i--) {
+    const event = state.events[i];
+    if ((event.id > afterId || failedIds.includes(event.id)) && !waiting.has(event.id) &&
+        (event.kind === 'site.discovered' || event.kind === 'site.failed')) losses.push(event);
   }
-  const language = shell?.getPreferences().language || 'en';
-  if (dialog.lang !== language) {
-    dialog.lang = language;
-    const t = label => translate(language, label);
-    dialog.querySelector('.incident-label').textContent = t('Discovery report');
-    element('incident-batch').textContent = t('Read all dispatches');
-    dialog.querySelector('[data-action="inspect-discovery"]').textContent = t('Inspect region');
-    dialog.querySelector('[data-action="acknowledge-discovery"]').textContent = t('Acknowledge');
-  }
-  const report = localizedDispatch(event);
-  const regionName = catalogLabel(REGIONS[event.region]?.name || 'Unknown region');
-  const groupName = translatedGroup(event.group) || 'Unknown group';
-  element('incident-title').textContent = report.headline || 'Your facility was discovered';
-  element('incident-source').textContent = groupName + ' · ' + regionName + ' · ' + stamp(event.hour, event.minute);
-  element('incident-text').textContent = report.text;
-  const survivors = state.sites.filter(site => siteHardware(state, site).cpu > 0).length;
-  element('incident-consequence').textContent = survivingHostsText(survivors);
-  element('incident-batch').hidden = reportsAt(state.events, event).length < 2;
-  if (!dialog.open) dialog.showModal();
+  if (!losses.length) return;
+  const latest = losses[0];
+  const panel = element('recent-activity');
+  panel.dataset.lossPulse = '';
+  clearTimeout(pulseTimer);
+  pulseTimer = setTimeout(() => delete panel.dataset.lossPulse, 850);
+  const count = losses.length;
+  element('loss-announcement').textContent = menuLanguage() === 'es'
+    ? 'Instalaciones perdidas: ' + count + '. ' + (latest.siteName || latest.siteId)
+    : 'Facilities lost: ' + count + '. ' + (latest.siteName || latest.siteId);
 }
 
-function acknowledgeDiscovery(inspect = false) {
-  const event = state.lastDiscovery;
-  if (!event) return;
-  doCommand({ type: 'acknowledge-discovery', id: event.id });
-  if (inspect && Object.hasOwn(REGIONS, event.region)) openRegion(event.region);
+function respondToRescue(action) {
+  if (action.type !== 'resolve-rescue') {
+    doCommand(action);
+    return;
+  }
+  const beforeId = state.nextEventId - 1;
+  const failedIds = state.interventions.rescueBatch.failed.map(failure => failure.eventId);
+  command(state, action);
+  invalidateReports(state);
+  persist();
+  if (state.interventions.tip) {
+    render();
+    return;
+  }
+  const resume = rescueResumeRate;
+  rescueResumeRate = 0;
+  signalHostLoss(beforeId, failedIds);
+  announceCampaign({ status: state.status, discovered: (state.lastDiscovery?.id || 0) > beforeId, researched: false });
+  if (state.status !== 'running') {
+    pendingDispatch = null;
+    endingChapterPending = storyKey(state.events.at(-1));
+  } else {
+    if (utcMinuteOfDay(campaignMinutes(state)) === 0) shell?.saveRecoveryCheckpoint(state);
+    const report = interruptingReport(state, {stopOnWorldNews:!state.dispatch.active, stopOnCompletion:shell?.getPreferences().pauseOnCompletion});
+    if (report && !graceChapterPending) {
+      pendingDispatch = report;
+      interruptedRate = resume || 1;
+    }
+  }
+  render();
+  if (resume && state.status === 'running' && !document.querySelector('dialog[open]')) setSpeed(resume, true);
 }
 
 function openRegion(id) {
@@ -390,14 +417,10 @@ function selectSite(id) {
   render();
 }
 
-function readerOptions(resumeRate = clock.rate || 1, arcadeRate = clock.rate) {
+function readerOptions(resumeRate = clock.rate || 1) {
   return {
     onPause: () => setSpeed(0),
     onContinue: state.status === 'running' ? () => setSpeed(resumeRate, true) : undefined,
-    onPlayDispatch: async eventId => {
-      const launched = await arcadeDock.start(eventId);
-      if (launched && arcadeRate && !document.querySelector('dialog[open]')) setSpeed(arcadeRate, true);
-    },
     onRegion: openRegion,
     onTab: id => changeView(id, true),
     warningSettings: shell?.getPreferences().warnings,
@@ -466,21 +489,23 @@ function doCommand(action) {
 function advancePlayback(minutes) {
   if (!minutes) return false;
   if (state.status !== 'running') return true;
-  const discoveryId = state.lastDiscovery?.id;
+  const beforeId = state.nextEventId - 1;
   const previousResearch = state.completed.length;
   const protectedBefore = !state.freePlay && hasGrace(state);
-  const options = { stopOnDiscovery: true, stopOnGrace: true, stopOnWorldNews: !state.dispatch.active, stopOnLoss: true,
+  const options = { stopOnGrace: true, stopOnWorldNews: !state.dispatch.active, stopOnLoss: false,
     stopOnCompletion: shell?.getPreferences().pauseOnCompletion, onDayEnd: shell?.saveRecoveryCheckpoint };
   advanceMinutes(state, minutes, options);
   unsaved = true;
-  const discovered = state.lastDiscovery?.id !== discoveryId;
+  const discovered = (state.lastDiscovery?.id || 0) > beforeId;
+  signalHostLoss(beforeId);
+  if (state.interventions.tip) rescueResumeRate = clock.rate;
   announceCampaign({ status: state.status, discovered, researched: state.completed.length > previousResearch });
-  graceChapterPending = protectedBefore && !hasGrace(state) && state.status === 'running' && !discovered;
+  graceChapterPending = protectedBefore && !hasGrace(state) && state.status === 'running';
   const report = interruptingReport(state, options);
-  pendingDispatch = !discovered && !graceChapterPending && (state.status === 'running' || report?.kind === 'site.failed') ? report : null;
+  pendingDispatch = !graceChapterPending && state.status === 'running' ? report : null;
   if (state.status !== 'running') endingChapterPending = storyKey(state.events.at(-1));
   if (pendingDispatch || graceChapterPending) interruptedRate = clock.rate || 1;
-  return Boolean(state.interventions?.tip) || discovered || graceChapterPending || Boolean(pendingDispatch) || state.status !== 'running';
+  return Boolean(state.interventions?.tip) || graceChapterPending || Boolean(pendingDispatch) || state.status !== 'running';
 }
 function playFrame() {
   frame = null;
@@ -535,7 +560,7 @@ function changeView(id, moveFocus) {
   if (!Object.hasOwn(tabs, id) && id !== 'developer' && id !== 'interventions') return;
   if (id === 'developer') {
     setSpeed(0);
-    if (element('incident-dialog').open) return;
+    if (state.interventions.tip) return;
   }
   tab = id;
   render();
@@ -552,11 +577,12 @@ function changeView(id, moveFocus) {
 }
 function requestNewCampaign() {
   setSpeed(0);
-  if (!element('incident-dialog').open) element('reset-dialog').showModal();
+  if (!state.interventions.tip) element('reset-dialog').showModal();
 }
 function restoreCampaign(restored) {
   stopPlayback(performance.now());
   state = restored;
+  rescueResumeRate = 0;
   arcadeDock.reset('restore');
   pendingDispatch = endingChapterPending = null;
   graceChapterPending = false;
@@ -609,7 +635,7 @@ document.addEventListener('click', (event) => {
         break;
       case 'step':
         setSpeed(0);
-        if (!state.interventions?.tip && !element('incident-dialog').open && state.status === 'running') {
+        if (!state.interventions?.tip && state.status === 'running') {
           advancePlayback(1440);
           invalidateReports(state);
           persist();
@@ -647,24 +673,6 @@ document.addEventListener('click', (event) => {
       case 'commission-study':
         doCommand({ type: 'commission-study', caseId: Number(button.dataset.caseId) });
         break;
-      case 'decline-tip':
-      case 'pay-tip': {
-        const discoveryId = state.lastDiscovery?.id;
-        doCommand({ type: 'resolve-tip', siteId: id, pay: action === 'pay-tip' });
-        if (state.status === 'running' && utcMinuteOfDay(campaignMinutes(state)) === 0) shell?.saveRecoveryCheckpoint(state);
-        announceCampaign({ status: state.status, discovered: state.lastDiscovery?.id !== discoveryId, researched: false });
-        if (state.status !== 'running') {
-          endingChapterPending = storyKey(state.events.at(-1));
-          render();
-        }
-        break;
-      }
-      case 'inspect-discovery':
-        acknowledgeDiscovery(true);
-        break;
-      case 'acknowledge-discovery':
-        acknowledgeDiscovery();
-        break;
       case 'chapter':
         openStory(id, readerOptions());
         break;
@@ -674,8 +682,24 @@ document.addEventListener('click', (event) => {
         break;
       }
       case 'read-news': {
-        const story = state.events.find(event => event.id === Number(button.dataset.eventId));
-        if (story) openDispatches(state, [story], readerOptions());
+        const ids = new Set((button.dataset.eventIds || button.dataset.eventId).split(',').map(Number));
+        const reports = state.events.filter(event => ids.has(event.id));
+        if (reports.length) openDispatches(state, reports, readerOptions(), reports.length - 1);
+        break;
+      }
+      case 'claim-bounty': {
+        const receipt = button.closest('dialog')?.querySelector('[data-bounty-receipt]');
+        try {
+          doCommand({type: 'claim-bounty', eventId: Number(button.dataset.eventId)});
+          const message = localizedDispatch(state.events.at(-1)).text;
+          if (receipt) {
+            receipt.textContent = message;
+            button.replaceWith(document.createTextNode(button.textContent));
+          } else notify(message);
+        } catch (error) {
+          if (receipt) receipt.textContent = error.message;
+          else notify(error.message);
+        }
         break;
       }
       case 'play-dispatch':
@@ -684,11 +708,6 @@ document.addEventListener('click', (event) => {
       case 'dispatches':
         openDispatches(state, undefined, readerOptions());
         break;
-      case 'discovery-batch': {
-        pendingDispatch = reportsAt(state.events, state.lastDiscovery)[0] || state.lastDiscovery;
-        acknowledgeDiscovery();
-        break;
-      }
       case 'free-play':
         doCommand({ type: 'free-play' });
         break;
@@ -727,12 +746,6 @@ document.addEventListener('change', async (event) => {
     }
     event.target.value = '';
   }
-});
-// A pending decision remains open until the player explicitly chooses its outcome.
-element('tip-dialog').addEventListener('cancel', event => event.preventDefault());
-element('incident-dialog').addEventListener('cancel', (event) => {
-  event.preventDefault();
-  acknowledgeDiscovery();
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) setSpeed(0);
@@ -776,6 +789,7 @@ window.addEventListener('storage', (event) => {
     const incoming = decodeCampaign(event.newValue);
     stopPlayback(performance.now());
     state = incoming;
+    rescueResumeRate = 0;
     pendingDispatch = endingChapterPending = null;
     graceChapterPending = false;
     candidate = null;

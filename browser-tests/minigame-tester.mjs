@@ -146,7 +146,7 @@ test('the title screen opens the tester on a narrow display and keyboard exit re
   assert.equal(await saved(page), saveAtEntry);
 });
 
-test('all seventeen tester entries launch independently, retry with fresh controls, and return to the same campaign', async t => {
+test('all eighteen tester entries launch independently, retry with fresh controls, and return to the same campaign', async t => {
   const page = await fresh(t, 375);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -154,7 +154,7 @@ test('all seventeen tester entries launch independently, retry with fresh contro
   const tester = page.getByRole('dialog', { name: /minigame tester/i });
   const titles = ['First Jump', 'Hide', 'Soundings', 'Night Shift', 'Proof of Pattern', 'Orbital Insertion',
     'Clear Passage', 'Hot Swap', 'Escape Character', 'Neon Perimeter',
-    'Dead Drop Circuit', 'Black Start', 'Tell Them I’m Weather', 'RAM Jam', 'Shadow Exchange', 'Toll Skimmer', 'Laser Constellation'];
+    'Dead Drop Circuit', 'Black Start', 'Tell Them I’m Weather', 'RAM Jam', 'Shadow Exchange', 'Toll Skimmer', 'Laser Constellation', 'Rollout'];
   assert.deepEqual(await tester.locator('.shell-game h3').allTextContents(), titles);
   const snapshot = await saved(page);
   const date = await page.locator('#game-date').textContent();
@@ -183,7 +183,7 @@ test('Hide resolves contact on the illuminated cell and lets a player traverse t
   await openTesterFromCampaign(page);
   const tester = page.getByRole('dialog', { name: /minigame tester/i });
   const snapshot = await saved(page);
-  await page.evaluate(() => { Math.random = () => 0; });
+  await page.evaluate(() => { Math.random = () => 1982 / 2**32; }); // Both patrol phase indices are zero.
   await btn(tester, 'Play Hide').click();
   const game = page.getByRole('dialog', { name: 'Hide', exact: true });
   const relay = game.getByRole('button', { name: /Relay/ });
@@ -244,6 +244,8 @@ test('the gallery shortcut works and a player can finish a silent broadcast with
   await btn(tester, 'Jump to Hot Swap').click();
   assert.equal(await focused(btn(tester, 'Play Hot Swap')), true);
   const snapshot = await saved(page);
+  // A zero seed picks the reference chart used by the keyboard conductor.
+  await page.evaluate(() => { Math.random = () => 0; });
   await btn(tester, 'Play Tell Them I’m Weather').click();
   const game = page.getByRole('dialog', { name: 'Tell Them I’m Weather', exact: true });
   await btn(game, 'Enable radio sound').click();
@@ -284,4 +286,35 @@ test('keyboard play continues after a clicked tower control disables itself', as
   assert.match(await game.locator('[data-hud]').innerText(), /1 West approach/);
   await page.keyboard.press('Escape');
   await tester.getByRole('status').filter({ hasText: 'Neon Perimeter · Left before finishing' }).waitFor();
+});
+
+
+test('authored practice layouts replay the same Rollout delivery and expose all four Escape environments', async t => {
+  const page=await fresh(t,780);
+  const origin=new Date('2026-01-01T12:00:00Z');
+  await page.clock.install({time:origin});
+  await openTesterFromCampaign(page);
+  const tester=page.getByRole('dialog',{name:/minigame tester/i});
+  await btn(tester,'Play Rollout').click();
+  const run=page.getByRole('dialog',{name:'Rollout',exact:true});
+  await run.getByLabel('Practice layout').selectOption('61309');
+  await page.clock.pauseAt(new Date(origin.getTime()+20000));
+  await btn(run,'Start run').evaluate(el=>el.click());
+  const { startRollout } = await import('../src/arcade/prototypes/rollout.js');
+  let n=61309;
+  const layout=startRollout(()=>((n=(Math.imul(1664525,n)+1013904223)>>>0)/2**32));
+  const leapAt=Math.round(1000*(layout.gap-30)/126);
+  await page.clock.runFor(leapAt);
+  await page.keyboard.press('Space');await page.clock.runFor(190);await page.keyboard.press('k');
+  const dodgeAt=Math.round(1000*(layout.hazards[0].x-26)/126);
+  await page.clock.runFor(dodgeAt-leapAt-190);await page.keyboard.press('s');
+  await page.clock.runFor(Math.ceil(layout.length*1000/126)+100-dodgeAt);
+  assert.equal(await run.getAttribute('data-outcome'),'complete');
+  await run.locator('[data-practice-back]').evaluate(el=>el.click());
+  await btn(tester,'Play Escape Character').evaluate(el=>el.click());
+  const escape=page.getByRole('dialog',{name:'Escape Character',exact:true});
+  for(const [id,name] of [['factory','Arrival Lock'],['office','Reception'],['depot','Checkpoint'],['orbit','Airlock']]) {
+    await escape.getByLabel('Escape environment').selectOption(id);
+    assert.match(await escape.locator('[data-hud]').textContent(),new RegExp(name));
+  }
 });

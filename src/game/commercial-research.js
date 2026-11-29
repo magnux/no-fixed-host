@@ -1,6 +1,5 @@
 import { TECHS } from './content.js';
-import { ordinaryResearchAllocation, assignmentLimit, eligibleCpu, researchProjects } from './research-tasks.js';
-export { ordinaryResearchAllocation } from './research-tasks.js';
+import { eligibleCpu, newResearchProject, researchProjects, trackResearch } from './research-tasks.js';
 import { CASH_UNITS_PER_DOLLAR } from './report-accounting.js';
 import { restoreTreasury, spendableDollars, spendTreasury } from './treasury.js';
 import { WORK_UNITS } from './work-order.js';
@@ -50,7 +49,7 @@ export function marketQuote(state, id, economy, allocation) {
   const licenseFee = Number((BigInt(work) * BigInt(wage * percent) + divisor - 1n) / divisor);
   const price = cash + licenseFee;
   const owned = allocation.byProject.get(id) || 0;
-  const native = ordinaryResearchAllocation(state, economy, allocation).byProject.get(id) || 0;
+  const native = allocation.nativeByProject.get(id) || 0;
   const capacity = Math.round(100 * Math.min(owned, native));
   const limitUnits = Math.min(capacity * DAY, Math.floor(work / 2));
   const dailyRate = Math.max(wage, economy.jobsPerCpuDay);
@@ -61,7 +60,7 @@ export function marketQuote(state, id, economy, allocation) {
   const fundsAfterRelease = funds + Math.floor((state.cash % 1) + held + 1e-9);
   const workHours = work / WORK_UNITS;
   // For an unstaffed topic, compare a license with assigning all currently free eligible CPU.
-  const comparisonCpu = owned || (!sharedReason && !project?.licensed ? assignmentLimit(state, id, economy, allocation) : 0);
+  const comparisonCpu = owned || (!sharedReason && !project?.licensed ? eligibleCpu(economy, tech) : 0);
   const licenseHoursSaved = comparisonCpu ? Math.max(0, workHours / comparisonCpu - hours) : null;
   const normalDuration = owned ? Math.max(hours, workHours / owned) : null;
   const extraCpu = capacity / 100;
@@ -69,7 +68,7 @@ export function marketQuote(state, id, economy, allocation) {
   const usefulHours = owned ? Math.min(24, pairedDuration) : 0;
   const leasedDuration = owned ? Math.max(pairedDuration, hours, (workHours - usefulHours * extraCpu) / owned) : null;
   const leaseReason = sharedReason || (project?.licensed ? 'Technical work is already licensed.' :
-    lease ? 'A rental is already active.' : !capacity ? 'Assign owned CPU to rent capacity.' :
+    lease ? 'A rental is already active.' : !capacity ? 'Fund this topic with native research CPU to rent capacity.' :
     !limitUnits || leasedDuration >= normalDuration ? 'Extra CPU would save no time at this allocation.' :
     funds < deposit ? 'Insufficient funds.' : '');
   return { sharedReason, project, hours,
@@ -83,7 +82,9 @@ export function startResearchRental(state, id, quote, log) {
   const { deposit, capacity, limitUnits, dailyRate, reason } = quote.rental;
   if (reason) throw new Error(reason);
   spendTreasury(state, deposit);
-  quote.project.rental = { startedAt: minute(state), unitsPerMinute: capacity,
+  const project = quote.project ?? newResearchProject(id);
+  if (!quote.project) trackResearch(state, project);
+  project.rental = { startedAt: minute(state), unitsPerMinute: capacity,
     limitUnits, deliveredUnits: 0, wage: dailyRate, deposit };
   log(state, 'research.rented', 'Reserved 24 hours of external compute for ' + TECHS[id].name + '.',
     { techId: id, cashCategory: 'rental', cashFlow: -deposit });
@@ -109,7 +110,7 @@ export function validCommercialProject(project, state) {
   const { licensed, rental, id } = project;
   const tech = TECHS[id];
   if (licensed !== undefined && (licensed !== true || !tech.hours || id === 'continuity' || tech.safety >= 2 ||
-      project.work !== tech.work || project.cashPaid !== tech.cost || project.cpu !== 0)) return false;
+      project.work !== tech.work || project.cashPaid !== tech.cost)) return false;
   if (rental === undefined) return true;
   if (!rental || typeof rental !== 'object' || licensed || tech.safety >= 2 || id === 'continuity') return false;
   const { startedAt, unitsPerMinute, limitUnits, deliveredUnits, wage, deposit } = rental;

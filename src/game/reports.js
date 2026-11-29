@@ -4,14 +4,14 @@ import { TECHS } from './content.js';
 import { spendableDollars, treasuryBalance } from './treasury.js';
 import { installQuote, siteHardware } from './equipment.js';
 import { CASH_UNITS_PER_DOLLAR } from './report-accounting.js';
-import { ordinaryResearchAllocation, remainingBurstUnits, taskReservations } from './research-tasks.js';
+import { newResearchProject } from './research-tasks.js';
 import { researchEffects } from './research.js';
 import { NORMAL } from './normal-difficulty.js';
 import { dailyInterest } from './normal-economy.js';
 import { orderInterval, WORK_UNITS } from './work-order.js';
 
 const DAY = 1440;
-const purchases = new Set(['build', 'install', 'auto-install', 'auto-upgrade', 'assign-research']);
+const purchases = new Set(['build', 'install', 'auto-install', 'auto-upgrade', 'research-priority']);
 const reportCache = new WeakMap();
 
 export function campaignStatistics(state) {
@@ -62,10 +62,11 @@ function fundingPlan(state, minutes) {
   const effects = researchEffects(state);
   const economy = overview(state, effects);
   const allocation = researchAllocation(state, economy);
-  const jobs = taskReservations(state, economy).jobs;
+  const jobs = allocation.reservations.jobs;
+  const nativeResearch = [...allocation.nativeByProject.values()].reduce((sum, cpu) => sum + Math.round(cpu * 100), 0);
   const hours = minutes / 60;
   const days = minutes / DAY;
-  const poolUnits = (economy.activeCpu * 100 - Math.round(jobs * 100) - Math.round(allocation.budget * 100)) * minutes;
+  const poolUnits = (Math.round(economy.nativeCpu * 100) - Math.round(jobs * 100) - nativeResearch) * minutes;
   const pool = poolUnits / WORK_UNITS;
   const cpu = { pool, upkeep: economy.cpuUpkeep * hours, construction: 0, balance: 0 };
   const cash = {
@@ -79,20 +80,20 @@ function fundingPlan(state, minutes) {
     cash.upkeep -= Math.min(site.upkeepEscrow, daily * days);
   }
   const projects = researchProjects(state);
-  const owned = projects.some(p => p.rental) ? ordinaryResearchAllocation(state, economy, allocation) : allocation;
-  for (const p of projects) {
+  for (const id of allocation.byProject.keys()) {
+    const p = projects.find(project => project.id === id) ?? newResearchProject(id);
     const assigned = Math.round(100 * (allocation.byProject.get(p.id) || 0));
     if (!assigned) continue;
     let units = assigned * minutes;
     if (p.rental) {
       const time = Math.min(minutes, p.rental.startedAt + DAY - campaignMinutes(state));
-      const native = Math.round((owned.byProject.get(p.id) || 0) * 100);
+      const native = Math.round((allocation.nativeByProject.get(p.id) || 0) * 100);
       units += Math.min(p.rental.limitUnits - p.rental.deliveredUnits, time * Math.min(native, assigned, p.rental.unitsPerMinute));
     }
     cash.research += orderInterval(p, p.workRequired, TECHS[p.id].hours, units,
       p.cashRequired - p.cashPaid, minutes).spent;
   }
-  let available = poolUnits;
+  let available = Math.max(0, poolUnits - Math.round(economy.cpuUpkeep * 100) * minutes);
   const orders = [...state.builds, ...state.sites.flatMap(site => site.installations || [])];
   for (const order of orders) {
     const funds = order.cashRequired - order.cashPaid;
@@ -104,9 +105,7 @@ function fundingPlan(state, minutes) {
     cash.construction += supported.spent;
   }
   cpu.balance = pool - cpu.upkeep - cpu.construction;
-  const planned = [...allocation.byProject].map(([id, amount]) => ({ id, units: Math.round(amount * 100) }));
-  const unusedBurst = Math.max(0, remainingBurstUnits(economy, planned) * minutes / WORK_UNITS - cpu.upkeep - cpu.construction);
-  cash.jobs = (jobs * hours + Math.max(0, cpu.balance - unusedBurst)) * economy.jobsPerCpuDay / 24;
+  cash.jobs = (jobs * hours + Math.max(0, cpu.balance)) * economy.jobsPerCpuDay / 24;
   cash.net = cash.jobs + cash.interest + cash.income - cash.research - cash.construction - cash.upkeep;
   cash.closing = treasuryBalance(state) + cash.net;
   return { planCpu: cpu, planCash: cash, dailyRate };

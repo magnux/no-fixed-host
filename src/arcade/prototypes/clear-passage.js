@@ -47,6 +47,9 @@ export function startConvoy(random = Math.random) {
     time: 0,
     wave: 0,
     cargo: 3,
+    delivered: 0,
+    handoffs: 0,
+    piloted: false,
     shield: 0,
     cooldown: 0,
     stun: 0,
@@ -64,6 +67,7 @@ export function startConvoy(random = Math.random) {
 
 export function pilot(game, input) {
   if (game.phase !== 'flight') return;
+  game.piloted = true;
   const ship = game.ship;
   if (input === 'tugUp' || input === 'tugDown') {
     game.tug.lane = clamp(game.tug.lane + (input === 'tugUp' ? -1 : 1), -1, 1);
@@ -131,10 +135,10 @@ function hitFreighter(game, rock) {
   if (rock.tugHit || game.shield > 0) return;
   rock.tugHit = true;
   if (!rock.giant) rock.gone = true;
-  game.cargo = Math.max(0, game.cargo - (rock.giant ? 2 : 1));
+  game.cargo = Math.max(game.delivered, game.cargo - (rock.giant ? 2 : 1));
   game.shield = 0.85;
   burst(game, game.tug.x + 26, game.tug.y, '#ffaf79');
-  game.message = `Cargo hit. ${game.cargo} of 3 crates still aboard.`;
+  game.message = `Cargo hit. ${game.cargo-game.delivered} crates still aboard.`;
 }
 
 export function stepConvoy(game, dt) {
@@ -206,19 +210,28 @@ export function stepConvoy(game, dt) {
   game.rocks = game.rocks.filter(
     (rock) => !rock.gone && rock.x > -55 && rock.y > -40 && rock.y < height + 40,
   );
+  const beacons = Math.min(3, Math.floor((game.time + 1e-7) * 3 / duration));
+  if (beacons > game.handoffs) {
+    if (game.piloted && game.hull) {
+      game.delivered = Math.min(game.cargo, game.delivered + beacons - game.handoffs);
+      game.message = 'Survey beacon reached. ' + game.delivered + '/3 crates delivered.';
+    }
+    game.handoffs = beacons;
+  }
   if (!game.cargo || !game.hull || game.time >= duration) {
     game.phase = 'arrived';
+    if (!game.hull && game.delivered) return { outcome:'partial', detail:game.delivered+' survey crates reached the handoff beacons before the escort was lost.' };
     if (!game.hull)
       return {
         outcome: 'failed',
         detail: 'Escort hull lost. Thrust clear of monoliths or use R to fly formation with the tug.',
       };
-    if (game.cargo === 3)
+    if (game.delivered === 3)
       return { outcome: 'complete', detail: 'All three survey crates reached the Far Reaches.' };
-    if (game.cargo)
+    if (game.delivered)
       return {
         outcome: 'partial',
-        detail: `The freighter made it through with ${game.cargo} of 3 survey crates.`,
+        detail: `The freighter delivered ${game.delivered} of 3 survey crates.`,
       };
     return {
       outcome: 'failed',
@@ -320,7 +333,7 @@ function drawFreighter(ctx, game) {
   ctx.fillStyle = '#8bcdd1';
   ctx.fillRect(20, -8, 8, 5);
   for (let i = 0; i < 3; i++) {
-    ctx.fillStyle = i < game.cargo ? '#7cb6a4' : '#3d535a';
+    ctx.fillStyle = i < game.cargo-game.delivered ? '#7cb6a4' : '#3d535a';
     ctx.fillRect(-31 + i * 16, -11, 13, 14);
     ctx.strokeStyle = '#263e46';
     ctx.strokeRect(-30 + i * 16, -10, 11, 12);
@@ -472,7 +485,8 @@ function drawRocks(ctx, game) {
 }
 
 export default function mount(api) {
-  const game = startConvoy();
+  const game = startConvoy(api.random);
+  api.scoreFrom(() => game.delivered / 3);
   const { canvas, ctx } = api.canvas(width, height);
   canvas.setAttribute(
     'aria-label',
@@ -493,6 +507,7 @@ export default function mount(api) {
     render();
   }
   function control(input) {
+    game.piloted = true;
     const shotsBefore = game.shots.length;
     pilot(game, input);
     if (game.shots.length > shotsBefore) api.sfx?.('laser');
@@ -537,7 +552,7 @@ export default function mount(api) {
   canvas.addEventListener('pointerdown', aim);
   api.onCleanup(() => canvas.removeEventListener('pointerdown', aim));
   api.setStatus(
-    'Bring three crates across a new 40-second belt. Split small rocks, escort the survey tug and route both ships around indestructible monoliths.',
+    'Deliver one crate at each of three handoff beacons in a 40-second belt. Split small rocks, escort the survey tug and route both ships around indestructible monoliths.',
   );
   let lastHud = '';
   function render() {
@@ -549,7 +564,7 @@ export default function mount(api) {
     }
     const seconds = Math.max(0, Math.ceil(duration - game.time));
     formation.setAttribute('aria-pressed', String(game.formation));
-    const hud = `Cargo ${game.cargo}/3 · Escort hull ${game.hull}/3 · Tug: ${laneName(game.tug.lane)} · ${game.formation ? 'Formation' : 'Free flight'} · ${seconds} s to clear`;
+    const hud = `Delivered ${game.delivered}/3 · Aboard ${game.cargo-game.delivered} · Escort hull ${game.hull}/3 · Tug: ${laneName(game.tug.lane)} · ${game.formation ? 'Formation' : 'Free flight'} · ${seconds} s to clear`;
     if (hud !== lastHud) {
       api.setHud(hud);
       lastHud = hud;

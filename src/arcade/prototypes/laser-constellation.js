@@ -252,7 +252,8 @@ export function drawConstellation(ctx, state) {
 }
 
 export default function mount(api) {
-  const state = startConstellation();
+  const state = startConstellation(api.random);
+  api.scoreFrom(() => state.locks / 3);
   const { canvas, ctx } = api.canvas(width, height);
   const es = (api.language ?? document.documentElement.dataset.menuLanguage) === 'es';
   const say = (en, spanish) => (es ? spanish : en);

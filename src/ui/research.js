@@ -1,14 +1,15 @@
 import { EQUIPMENT, REGIONS, SITE_TYPES, TECHS } from '../game/content.js';
-import { overview, previewWork, researchAllocation, researchProjects, researchReason, researchCpuLimit, researchMarketQuote } from '../game/engine.js';
-import { eligibleCpu } from '../game/research-tasks.js';
+import { overview, researchAllocation, researchProjects, researchMarketQuote } from '../game/engine.js';
+import { eligibleCpu, validPriority } from '../game/research-tasks.js';
 import { researchProgress, SAFETY_GUIDANCE } from '../game/research.js';
 import { rentalRefund } from '../game/commercial-research.js';
+import { spendableDollars } from '../game/treasury.js';
 import { WORK_UNITS } from '../game/work-order.js';
 import { icon } from './icons.js';
 import { navigateDirectory } from './directory-keys.js';
 import { catalogLabel, menuLanguage } from './localization.js';
 import { dossierFormat, dossierLabel, localizedResearchText } from './dossier-translations.js';
-import { mountReservedCompute, paintSlider } from './research-reservations.js';
+import { mountReservedCompute } from './research-reservations.js';
 import './research.css';
 
 const projects = Object.entries(TECHS);
@@ -82,15 +83,13 @@ function showDossier(view, id) {
 
 function selectProject(view, id, follow = false) {
   if (!Object.hasOwn(TECHS, id)) return;
-  if (follow && !inDirectory(view.state, id, view.funded)) {
-    view.fields.unavailable.checked = true;
-  }
+  view.reference = follow && !inDirectory(view.state, id, view.funded);
   const changed = view.selected !== id;
   view.selected = id;
   refresh(view);
   if (changed) view.fields.dossier.scrollTop = 0;
   if (follow) {
-    view.buttons.get(id).scrollIntoView({ block: 'nearest' });
+    if (!view.reference) view.buttons.get(id).scrollIntoView({ block: 'nearest' });
     view.fields.title.focus({ preventScroll: true });
   }
 }
@@ -98,28 +97,27 @@ function selectProject(view, id, follow = false) {
 function mount(container) {
   container.innerHTML = `<section class="panel research-console" aria-labelledby="research-title">
     <header class="card-header"><h2 id="research-title">${icon('research')}<span data-label="Research"></span></h2><span class="tag" data-field="count"></span></header>
-    <div class="research-toolbar">
-      <label><input id="research-unavailable" data-field="unavailable" type="checkbox"> <span data-label="Show unavailable research"></span></label>
-    </div>
     <div class="research-columns">
       <div class="research-directory" aria-label="Research projects" data-field="directory"></div>
       <article class="research-dossier" data-field="dossier" aria-labelledby="research-detail-title">
         <small data-field="branch"></small><h3 id="research-detail-title" data-field="title" tabindex="-1"></h3>
         <p data-field="description"></p>
         <div class="research-assignment">
-          <label for="research-cpu" data-label="Assigned CPU"></label>
-          <div class="research-cpu-controls">
-            <input type="range" id="research-cpu" data-field="slider" min="0" step="0.01" aria-describedby="research-allocation-note">
-            <input type="number" id="research-cpu-value" data-field="amount" min="0" step="0.01" inputmode="decimal" aria-describedby="research-allocation-note">
+          <div class="research-priority">
+            <span data-label="Priority"></span>
+            <button type="button" data-field="priorityDown" aria-label="Lower priority">−</button>
+            <strong data-field="rank"></strong>
+            <button type="button" data-field="priorityUp" aria-label="Raise priority">+</button>
+            <output data-field="assigned"></output>
           </div>
+          <small data-label="Higher ranks go first. Equal ranks share eligible CPU."></small>
           <small id="research-allocation-note">
-            <span data-field="note"></span>
+            <span data-field="note"><span></span></span>
             <span class="research-funding-note" data-field="funding">
               <span data-label="Funds are drawn as work advances."></span>
               <span data-label="Waiting for project funds."></span>
             </span>
           </small>
-          <button type="button" class="text-button" data-field="release" hidden data-label="Clear topic assignment"></button>
           <small data-field="feedback" role="status"></small>
         </div>
         <div class="research-progress" data-field="progress"><progress max="100" aria-label="Research progress"></progress><small data-field="progressText"><span></span></small></div>
@@ -127,13 +125,12 @@ function mount(container) {
           <div><dt>Funding</dt><dd data-field="price"></dd><dd data-field="cashLeft" hidden><span></span></dd></div><div><dt>Work</dt><dd data-field="work"></dd><dd data-field="workLeft" hidden><span></span></dd></div>
           <div data-field="duration"><dt>Minimum time</dt><dd></dd></div><div><dt>Research host</dt><dd data-field="host"></dd></div>
         </dl>
-        <details data-field="safetyHelp" hidden><summary data-label="Where can this research run?"></summary><p data-field="guidance"></p></details>
+        <section class="research-safety"><h4 data-label="Where can this research run?"></h4><p data-field="guidance"></p></section>
         <div class="research-order" data-field="forecast">
-          <label><span data-label="Preview CPU"></span> <input type="number" data-field="forecastCpu" min="0.01" step="0.01" inputmode="decimal"></label>
-          <button type="button" data-field="preview" data-research-preview data-label="Forecast allocation"></button>
+          <button type="button" data-field="preview" data-research-preview data-label="Forecast higher priority"></button>
         </div>
-        <details class="research-market" data-field="market">
-          <summary data-label="Research market"></summary>
+        <section class="research-market" data-field="market" aria-labelledby="research-market-title">
+          <h4 id="research-market-title" data-label="Research market"></h4>
           <small data-field="marketReason"></small>
           <div data-field="marketOffers">
             <div><button type="button" data-field="license" data-label="License finding"></button><small data-field="licenseCost"></small></div>
@@ -141,14 +138,14 @@ function mount(container) {
             <small class="research-rent-terms" data-field="rentTerms"></small>
             <button type="button" data-field="cancelRental" data-label="End rental"></button>
           </div>
-        </details>
+        </section>
         <dl class="research-links" data-field="links"></dl>
       </article>
       <p class="research-empty" data-field="empty" data-label="No unfinished research is available."></p>
     </div></section>`;
   const panel = container.firstElementChild;
   const fields = Object.fromEntries([...panel.querySelectorAll('[data-field]')].map(el => [el.dataset.field, el]));
-  const view = { panel, fields, buttons: new Map(), selected: null, shown: null, edit: null, language: menuLanguage() };
+  const view = { panel, fields, buttons: new Map(), selected: null, shown: null, reference: false, language: menuLanguage() };
   for (const node of panel.querySelectorAll('[data-label]')) node.textContent = dossierLabel(node.dataset.label, view.language);
   fields.directory.setAttribute('aria-label', dossierLabel('Research projects', view.language));
   fields.progress.firstElementChild.setAttribute('aria-label', dossierLabel('Research progress', view.language));
@@ -166,7 +163,19 @@ function mount(container) {
     view.buttons.set(id, button);
   }
 
-  fields.unavailable.addEventListener('change', () => refresh(view));
+  fields.priorityUp.setAttribute('aria-label', dossierLabel('Raise priority', view.language));
+  fields.priorityDown.setAttribute('aria-label', dossierLabel('Lower priority', view.language));
+  function changePriority(direction) {
+    if ((direction > 0 ? fields.priorityUp : fields.priorityDown).disabled) return;
+    try {
+      const id = view.selected;
+      view.onCommand({type: 'research-priority', id, priority: (view.state.researchPriorities[id] ?? 0) + direction});
+      setText(fields.feedback, '');
+    } catch (error) {
+      setText(fields.feedback, dossierLabel(error.message, view.language));
+    }
+    refresh(view);
+  }
   fields.directory.addEventListener('keydown', event => {
     if (navigateDirectory(event, fields.directory)) return;
     const direction = {ArrowLeft: -1, ArrowRight: 1, '+': 1, '-': -1}[event.key];
@@ -174,69 +183,9 @@ function mount(container) {
     if (!direction || !id || event.metaKey || event.altKey) return;
     event.preventDefault();
     selectProject(view, id);
-    if (fields.slider.disabled) return;
-    const active = overview(view.state).activeCpu;
-    const max = Number(fields.slider.max);
-    const jump = event.shiftKey ? max / 2 : event.ctrlKey ? max / 100 : active / 10;
-    const cpu = Math.round(100 * Math.min(max, Math.max(0,
-      fields.slider.valueAsNumber + direction * Math.max(1, Math.floor(jump))))) / 100;
-    view.onCommand({type: 'assign-research', id, cpu});
-    refresh(view);
+    changePriority(direction);
+    view.buttons.get(id).focus({preventScroll:true});
   });
-  fields.forecastCpu.addEventListener('input', () => {
-    fields.preview.disabled = !fields.forecastCpu.value || !fields.forecastCpu.validity.valid;
-  });
-  fields.slider.addEventListener('pointerdown', () => {
-    view.edit = { id: view.selected, control: fields.slider, changed: false };
-  });
-  fields.slider.addEventListener('pointerup', () => {
-    if (view.edit?.control === fields.slider && !view.edit.changed) {
-      view.edit = null;
-      refresh(view);
-    }
-  });
-  fields.slider.addEventListener('pointercancel', () => {
-    view.edit = null;
-    refresh(view);
-  });
-  for (const control of [fields.slider, fields.amount]) {
-    // Own the edit until the player commits it. A frame can complete a topic
-    // or change eligible capacity while text is being typed or a thumb dragged.
-    control.addEventListener('input', () => {
-      if (!view.edit || view.edit.control !== control) view.edit = { id: view.selected, control };
-      if (view.edit.id !== view.selected) return;
-      view.edit.changed = true;
-      const other = control === fields.amount ? fields.slider : fields.amount;
-      if (control.validity.valid && control.value !== '') other.value = control.value;
-      paintSlider(fields.slider);
-      setText(fields.feedback, '');
-    });
-    control.addEventListener('change', () => {
-      const id = view.edit?.id ?? view.selected;
-      view.edit = null;
-      if (!id || view.selected !== id || control.disabled) {
-        refresh(view);
-        return;
-      }
-      const cpu = control.valueAsNumber;
-      try {
-        if (!Number.isFinite(cpu) || !control.validity.valid) {
-          throw new Error(inputRange(view.language, view.limit));
-        }
-        view.onCommand({ type: 'assign-research', id, cpu });
-        setText(fields.feedback, '');
-      } catch (error) {
-        setText(fields.feedback, view.language === 'en' ? error.message : inputRange(view.language, view.limit));
-      }
-      refresh(view);
-    });
-    control.addEventListener('blur', () => {
-      if (view.edit?.control === control) {
-        view.edit = null;
-        refresh(view);
-      }
-    });
-  }
   panel.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button) return;
@@ -251,29 +200,18 @@ function mount(container) {
         setText(fields.feedback, dossierLabel(error.message, view.language));
       }
       refresh(view);
-    } else if (button === fields.release) {
-      try {
-        view.onCommand({ type: 'assign-research', id: view.selected, cpu: 0 });
-        setText(fields.feedback, '');
-      } catch (error) {
-        setText(fields.feedback, view.language === 'en' ? error.message : inputRange(view.language, view.limit));
-      }
-      fields.title.focus({ preventScroll: true });
-    } else if (button.dataset.techId) selectProject(view, button.dataset.techId);
+    } else if (button === fields.priorityUp) changePriority(1);
+    else if (button === fields.priorityDown) changePriority(-1);
+    else if (button.dataset.techId) selectProject(view, button.dataset.techId);
     else if (button.dataset.techLink) selectProject(view, button.dataset.techLink, true);
-    else if (button === fields.preview && fields.forecastCpu.reportValidity()) {
-      view.onPreviewOrder?.({ type: 'assign-research', id: view.selected, cpu: fields.forecastCpu.valueAsNumber });
+    else if (button === fields.preview) {
+      const id = view.selected;
+      view.onPreviewOrder?.({ type: 'research-priority', id, priority: (view.state.researchPriorities[id] ?? 0) + 1 });
     }
   });
   view.updateReservedCompute = mountReservedCompute(panel, view.language, order => view.onCommand(order));
   sessions.set(container, view);
   return view;
-}
-
-function inputRange(language, max) {
-  const format = dossierFormat(language);
-  return format.message('Choose an amount between 0 and {max} CPU in steps of {step}.',
-    {max: format.number(max), step: format.number(0.01)});
 }
 
 function showMarket(view, quote, format) {
@@ -299,12 +237,8 @@ function showMarket(view, quote, format) {
   if (license.hoursSaved !== null) licenseTerms += ' · ' +
     format.message('Saves about {n} h at {cpu} CPU', { n: format.number(license.hoursSaved), cpu: format.number(license.comparisonCpu) });
   setText(fields.licenseCost, licenseTerms);
-  fields.rentTerms.hidden = !lease && !rental.deposit;
-  if (!fields.rentTerms.hidden) {
-    const rate = (lease ? lease.wage : rental.dailyRate) * 1.5 / 24;
-    setText(fields.rentTerms, format.message('${rate}/CPU-h delivered. Unused funds return to the treasury.',
-      { rate: format.number(rate) }));
-  }
+  const rate = (lease ? lease.wage : rental.dailyRate) * 1.5 / 24;
+  setText(fields.rentTerms, format.message('${rate}/CPU-h delivered. Unused funds return to the treasury.', {rate:format.number(rate)}));
   if (lease) {
     const left = (lease.startedAt + 1440 - state.hour * 60 - state.minute) / 60;
     setText(fields.rentCost, format.message('Rental · {left} h left · {work} CPU-h delivered',
@@ -327,31 +261,32 @@ function refresh(view) {
   const economy = overview(state);
   const allocation = researchAllocation(state, economy);
   view.updateReservedCompute(state, economy, allocation);
-  let firstVisible = null;
-  for (const [id, button] of view.buttons) {
-    const available = inDirectory(state, id, funded);
-    button.hidden = !available && !fields.unavailable.checked;
-    if (button.hidden) continue;
-    if (!firstVisible) firstVisible = id;
-    const actual = allocation.byProject.get(id) || 0;
-    let summary = '';
-    if (funded.has(id)) {
-      if (funded.get(id).licensed) summary = format.label('Fieldwork');
-      else if (actual) summary = format.number(actual) + ' CPU';
-      else if (!funded.get(id).cpu) summary = format.label('Paused');
-      else summary = state.researchTarget === 0 ? format.label('Portfolio paused') : '0 CPU';
-      const percent = Math.floor(100 * researchProgress(funded.get(id), TECHS[id]));
-      summary += ' · ' + percent + '%';
-      button.style.setProperty('--completed', percent + '%');
-    } else {
-      button.style.removeProperty('--completed');
-      if (state.completed.includes(id)) summary = format.label('Completed');
-      else if (!available) summary = format.label('Locked');
-    }
-    setText(button.lastChild, summary);
-    button.lastChild.hidden = !summary;
+  const ranks = state.researchPriorities;
+  const ids = [...view.buttons.keys()].filter(id => inDirectory(state, id, funded));
+  // Map insertion order is alphabetical in the current language; stable sort preserves tied ranks.
+  ids.sort((a,b) => (ranks[b] ?? 0) - (ranks[a] ?? 0));
+  const order = ids.join('|');
+  if (order !== view.order) {
+    const visible = new Set(ids);
+    for (const [id, button] of view.buttons) button.hidden = !visible.has(id);
+    for (const id of ids) fields.directory.append(view.buttons.get(id));
+    view.order = order;
   }
-  if (!view.selected || view.buttons.get(view.selected).hidden) view.selected = firstVisible;
+  for (const id of ids) {
+    const button = view.buttons.get(id);
+    const project = funded.get(id);
+    const owned = allocation.byProject.get(id) || 0;
+    const rental = allocation.rentedByProject.get(id) || 0;
+    const cpu = format.number(owned + rental) + ' CPU';
+    const summary = [format.label('Priority') + ' ' + (ranks[id] ?? 0), project?.licensed ? format.label('Fieldwork') : cpu];
+    if (project) {
+      const percent = Math.floor(100 * researchProgress(project, TECHS[id]));
+      summary.push(percent + '%');
+      button.style.setProperty('--completed', percent + '%');
+    } else button.style.removeProperty('--completed');
+    setText(button.lastChild, summary.join(' · '));
+  }
+  if (!view.reference && !ids.includes(view.selected)) view.selected = ids[0] ?? null;
   if (view.selected !== view.shown) {
     view.buttons.get(view.shown)?.setAttribute('aria-pressed', 'false');
     view.buttons.get(view.selected)?.setAttribute('aria-pressed', 'true');
@@ -372,53 +307,26 @@ function refresh(view) {
   const eligible = eligibleCpu(economy, spec);
   const host = view.language !== 'en' ? format.safety(spec) : spec.regions ? spec.regions.map(r => catalogLabel(REGIONS[r].name)).join(', ') : safety[spec.safety];
   setText(fields.host, host + ' · ' + format.message('{n} CPU eligible', {n: format.number(eligible)}));
-  fields.safetyHelp.hidden = !spec.safety || Boolean(eligible);
-  const limit = researchCpuLimit(state, id, economy, allocation);
-  const reason = state.status !== 'running' ? 'The campaign has ended.' : project ? '' : researchReason(state, id);
-  view.limit = limit;
-  const idle = Math.max(0, limit - actual);
-  let note = reason;
-  if (reason && view.language !== 'en') {
-    if (state.status !== 'running') note = format.label('The campaign has ended.');
-    else if (state.completed.includes(id)) note = format.label('Research complete') + '.';
-    else {
-      const missing = spec.requires.find(parent => !state.completed.includes(parent));
-      note = missing ? format.message('Requires {topic}.', {topic: catalogLabel(TECHS[missing].name)}) :
-        format.label('No eligible CPU is online.') + ' ' + format.safety(spec);
-    }
-  }
-  if (!note && project?.licensed && eligible) note = format.label('Licensed · fieldwork in progress');
-  if (!note && project?.cpu > 0 && state.researchTarget === 0) {
-    note = format.label('Research is paused. Raise the main research slider to resume the previous split.');
-  } else if (!note && !eligible) {
-    note = format.label('No eligible CPU is online.');
-  } else if (!note && project?.cpu > 0 && !actual) {
-    note = format.label('This topic currently receives 0 CPU from the shared research allocation.');
-  } else if (!note && !limit) {
-    note = format.label('No idle CPU. Adjust paid work or another project to free capacity.');
-  }
-  const work = project && actual ? previewWork(state, economy).research.get(project) : null;
-  const waitingForFunds = work?.stalled && work.reason === 'Waiting for project funds';
-  if (!note && work?.stalled && !waitingForFunds) note = format.label(work.reason + '.');
-  if (!reason && !project?.licensed && limit > 0) {
-    note += (note ? ' ' : '') + format.message('{n} more CPU available.', {n: format.number(idle)});
-  }
-  fields.release.hidden = !(project?.cpu > 0 && !actual && state.status === 'running');
-  setText(fields.note, note);
-  fields.funding.hidden = Boolean(reason || !spec.cost || (work?.stalled && !waitingForFunds));
-  fields.funding.classList.toggle('waiting', Boolean(waitingForFunds));
-  const editing = view.edit?.id === id;
-  for (const control of [fields.slider, fields.amount]) {
-    control.disabled = Boolean(reason || project?.licensed) || limit === 0;
-    const label = format.message(control === fields.slider ? 'CPU allocation for {topic}' : 'Assigned CPU for {topic}',
-      {topic: catalogLabel(spec.name)});
-    if (control.getAttribute('aria-label') !== label) control.setAttribute('aria-label', label);
-    if (!editing) {
-      control.max = limit;
-      if (control.valueAsNumber !== actual) control.value = actual;
-    }
-  }
-  paintSlider(fields.slider);
+  const missing = spec.requires.find(parent => !state.completed.includes(parent));
+  const closed = state.status !== 'running' || state.completed.includes(id);
+  const fixed = Boolean(closed || missing || project?.licensed);
+  const rank = ranks[id] ?? 0;
+  fields.priorityUp.disabled = fixed || !validPriority(rank + 1);
+  fields.priorityDown.disabled = fixed || !validPriority(rank - 1);
+  setText(fields.rank, String(rank));
+  const rental = allocation.rentedByProject.get(id) || 0;
+  setText(fields.assigned, format.number(actual + rental) + ' CPU');
+  let note = '';
+  if (state.status !== 'running') note = format.label('The campaign has ended.');
+  else if (state.completed.includes(id)) note = format.label('Research complete');
+  else if (missing) note = format.message('Requires {topic}.', {topic: catalogLabel(TECHS[missing].name)});
+  else if (!eligible) note = format.label('No eligible CPU is online.');
+  else if (project?.licensed || (project && project.work >= spec.work)) note = format.label('Fieldwork');
+  else if (!actual) note = format.label('Waiting for eligible research capacity.');
+  fields.note.dataset.measure = format.label('Waiting for eligible research capacity.');
+  setText(fields.note.firstElementChild, note);
+  fields.funding.hidden = Boolean(closed || missing || !spec.cost || project?.licensed);
+  fields.funding.classList.toggle('waiting', Boolean(eligible && allocation.reservations.researchLimit > 0 && !actual && !rental && spendableDollars(state) < 1));
   fields.progress.hidden = !project;
   if (project) {
     const fraction = researchProgress(project, spec);
@@ -431,25 +339,17 @@ function refresh(view) {
     setText(fields.cashLeft.firstElementChild, format.label('Remaining') + ' · ' + format.money(spec.cost - project.cashPaid));
     setText(fields.workLeft.firstElementChild, format.label('Remaining') + ' · ' + format.number(spec.work - project.work) + ' CPU-h');
   }
-  fields.forecast.hidden = Boolean(project || reason || !limit || !view.onPreviewOrder);
-  if (!fields.forecast.hidden) {
-    fields.forecastCpu.max = limit;
-    if (view.forecastId !== id) {
-      fields.forecastCpu.value = Math.min(1, limit);
-      view.forecastId = id;
-    }
-    fields.preview.disabled = !fields.forecastCpu.value || !fields.forecastCpu.validity.valid;
-  }
+  fields.forecast.hidden = fields.priorityUp.disabled || !view.onPreviewOrder;
 }
 
 export function renderResearch(container, state, { onCommand, onPreviewOrder }) {
   let view = sessions.get(container);
   if (view?.panel.parentElement !== container || view.language !== menuLanguage()) {
     const previous = view?.selected;
-    const showLocked = view?.fields.unavailable.checked;
+    const reference = view?.reference;
     view = mount(container);
     view.selected = previous;
-    view.fields.unavailable.checked = Boolean(showLocked);
+    view.reference = Boolean(reference);
   }
   view.state = state;
   view.onCommand = onCommand;

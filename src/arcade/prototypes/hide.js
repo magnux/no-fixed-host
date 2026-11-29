@@ -112,7 +112,9 @@ function board(state) {
 }
 
 export default function mount(api) {
-  let state = newHide();
+  let state = newHide(api.random);
+  let checkpoint = 0;
+  api.scoreFrom(() => checkpoint / 3);
   const hostButtons = hosts.map((host, index) => api.action(`${host.mark} · ${host.name}`, () => choose(index)));
   const moveButtons = moves.map(move => api.action(move.name, () => advance(move)));
   function draw(message) {
@@ -135,6 +137,8 @@ export default function mount(api) {
     const next = stepHide(state, move.dx, move.dy);
     if (next === state) { api.setStatus('That direction is blocked. Both scanners hold position.'); return; }
     state = next;
+    if (state.outcome !== 'caught') checkpoint = Math.max(checkpoint,
+      state.outcome === 'complete' ? 3 : state.pos[0] >= 5 ? 2 : state.pos[0] >= 2 ? 1 : 0);
     if (!state.outcome) api.sfx?.(move.name === 'Wait' ? 'wait' : 'step');
     draw(move.name === 'Wait' ? 'One beat passed. Read the hatching and dashed corners.' : 'The skimmer moved. The iris turns a quarter turn every other beat.');
     if (state.outcome === 'complete') api.finish('complete', `${hosts[state.target].name} is hidden. You crossed the search grid in ${state.turn} moves.`);

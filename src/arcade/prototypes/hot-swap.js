@@ -42,13 +42,13 @@ export function enterPlant(game, id) {
   const plant = plants[id];
   const maxHp = game.cleared.includes('condenser') ? 6 : 5;
   Object.assign(game, {
-    phase: 'run', stage: id, x: 24, y: floor, vy: 0, face: 1, deck: 0, hp: maxHp, maxHp,
-    elapsed: 0, dash: 0, usedDash: false, cooldown: 0, invulnerable: 0, collapse: 0,
+    phase: 'run', stage: id, peakX: 24, x: 24, y: floor, vy: 0, face: 1, deck: 0, hp: maxHp, maxHp,
+    elapsed: game.cadence ?? 0, dash: 0, usedDash: false, cooldown: 0, invulnerable: 0, collapse: 0,
     shield: 0, shieldCooldown: 0, effects: [], stride: 0, moving: false, reflections: 0,
-    bullets: [], embers: [], checkpoint: false, bossHp: 8, bossFlash: 0, bossClock: 0, nextShot: 1.3, wave: 0,
+    bullets: [], embers: [], checkpoint: false, bossHp: 8, bossFlash: 0, bossClock: 0, nextShot: 1.3 + (game.cadence ?? 0)*.25, wave: 0,
     enemies: [
       { type: 'crawler', origin: plant.crawler, x: plant.crawler, y: floor - 7, hp: 2, flash: 0 },
-      { type: 'sentry', origin: plant.drone, x: plant.drone, y: floor - 62, hp: 3, flash: 0, charge: 1.7 },
+      { type: 'sentry', origin: plant.drone, x: plant.drone, y: floor - 62, hp: 3, flash: 0, charge: 1.7 + (game.cadence ?? 0)*.6 },
     ],
     message: 'Jump, then dash across striped shafts. The sentry flashes before its heavy shot. Shield just before impact.',
   });
@@ -207,6 +207,7 @@ export function tickChassis(game, dt, direction, firing) {
   game.stride += Math.abs(direction) * dt * 13;
   game.x = Math.max(game.checkpoint ? bossGate - 9 : 5, Math.min(end - 8,
     game.x + dt * (dash ? game.face * 286 : direction * walkSpeed)));
+  game.peakX = Math.max(game.peakX, game.x);
   if (game.deck === plant.fragile) game.collapse += dt;
   function supports(index) {
     const [left, right] = plant.decks[index];
@@ -247,7 +248,7 @@ export function tickChassis(game, dt, direction, firing) {
   updateFire(game, dt);
   if (game.bossHp <= 0 && game.phase === 'run') {
     game.cleared.push(game.stage);
-    game.phase = game.cleared.length === Object.keys(plants).length ? 'complete' : 'swap';
+    game.phase = game.singleStage || game.cleared.length === Object.keys(plants).length ? 'complete' : 'swap';
     game.message = plant.boss + ' released the ' + plant.reward.toLowerCase() + '. Extract or choose another plant.';
   }
 }
@@ -473,8 +474,20 @@ function draw(ctx, game) {
   }
 }
 
+export function chassisScore(game) {
+  if (game.cleared.length) return 1;
+  if (!game.stage) return 0;
+  const travel = Math.max(0, Math.min(1, (game.peakX - 24) / (bossGate - 24)));
+  return .4 * travel + .6 * (1 - Math.max(0, game.bossHp) / 8);
+}
+
 export default function mount(api) {
   const game = newChassis();
+  game.cadence = api.random() * 1.2;
+  const stage = api.stageId ?? api.variant;
+  game.singleStage = Object.hasOwn(plants, stage);
+  if (game.singleStage) enterPlant(game, stage);
+  api.scoreFrom(() => chassisScore(game));
   const { canvas, ctx } = api.canvas(width, height);
   canvas.style.imageRendering = 'pixelated';
   canvas.setAttribute('aria-label', 'Four repair contracts. Choose a plant, cross its shafts, parry sentries and recover a boss core.');
@@ -582,7 +595,7 @@ export default function mount(api) {
     document.removeEventListener('visibilitychange', clearInput);
     clearInput();
   });
-  game.message += ' Select with 1–4 or the plant buttons.';
+  if (!game.singleStage) game.message += ' Select with 1–4 or the plant buttons.';
   menu();
   api.frame(dt => {
     const inputs = [...pointers.values()];

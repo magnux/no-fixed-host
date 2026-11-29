@@ -4,6 +4,13 @@ import { menuLanguage, translate } from '../ui/localization.js';
 
 const resultLabels = { complete: 'Completed', partial: 'Partial result', failed: 'Attempt ended' };
 let currentSession;
+// These layouts exercise specific recoveries and perfect routes in the arcade regression suite.
+const practiceSeeds = {
+  hide: [[1982, 'Close call at C3', 'Encuentro en C3']],
+  soundings: [[0, 'Western wrecks', 'Pecios occidentales'], [1000, 'Central shelf', 'Plataforma central'], [1500, 'Eastern trench', 'Fosa oriental']],
+  rollout: [[61309, 'Clean run · one drone', 'Ruta limpia · un dron'], [777777, 'Recovery · long jump', 'Recuperación · salto largo']],
+  'tell-them-im-weather': [[0, 'Concert · original chart', 'Concierto · partitura original']],
+};
 
 export async function openPractice(game, mount, { closeLabel = 'Back to tester', radio, sfx, resetAudioRound, setMusicMode } = {}) {
   if (currentSession) return currentSession;
@@ -23,6 +30,7 @@ export async function openPractice(game, mount, { closeLabel = 'Back to tester',
     </header>
     <div class="practice-body">
       <p id="practice-brief"></p>
+      <label class="practice-layout"><span data-layout-label></span> <select data-layout></select></label>
       <p class="practice-hud" data-hud></p>
       <div class="practice-stage" data-stage></div>
       <div class="practice-controls" data-controls></div>
@@ -39,6 +47,13 @@ export async function openPractice(game, mount, { closeLabel = 'Back to tester',
   el('#practice-brief').textContent = t(game.brief);
   const back = el('[data-practice-back]');
   const retry = el('[data-retry]');
+  const layout = el('[data-layout]');
+  const es = language.startsWith('es');
+  el('[data-layout-label]').textContent = es ? 'Escenario de práctica' : 'Practice layout';
+  layout.add(new Option(es?'Nuevo escenario':'New layout','new'));
+  layout.add(new Option(es?'Repetir este escenario':'Replay this layout','repeat'));
+  for (const [seed,en,spanish] of practiceSeeds[game.id] || []) layout.add(new Option(es?spanish:en,String(seed)));
+  let currentSeed;
   const hud = el('[data-hud]');
   const result = el('[data-result]');
   const status = el('[data-status]');
@@ -72,6 +87,8 @@ export async function openPractice(game, mount, { closeLabel = 'Back to tester',
       dialog.close();
     }
     const round = createArcadeRound({
+      practice: true,
+      seed: layout.value === 'new' ? undefined : layout.value === 'repeat' ? currentSeed : Number(layout.value),
       stage, controls, hud, status, keyRoot: document, audio: { sfx, radio, setMusicMode },
       language,
       acceptsKeys(event) {
@@ -91,6 +108,7 @@ export async function openPractice(game, mount, { closeLabel = 'Back to tester',
       },
       onError: reportError,
     });
+    currentSeed = round.api.seed;
     dispose = round.dispose;
     try {
       mount(round.api);
@@ -104,7 +122,9 @@ export async function openPractice(game, mount, { closeLabel = 'Back to tester',
   }
 
   back.addEventListener('click', () => dialog.close());
-  retry.addEventListener('click', () => { resetAudioRound?.(); start(); });
+  function restart() { resetAudioRound?.(); start(); }
+  retry.addEventListener('click', restart);
+  layout.addEventListener('change', () => { if (layout.value !== 'repeat') restart(); });
   document.body.append(dialog);
   try {
     dialog.showModal();

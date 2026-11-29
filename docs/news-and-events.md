@@ -25,7 +25,7 @@ The browser campaign checks each eligible event once per simulated minute, with 
 
 | Broadcast | Publication | What the player sees |
 | --- | --- | --- |
-| Opening bulletins | Dec 12 at 04:20 and 10:20, then Dec 14 at 04:20 UTC | The opening highway contract is followed by the night-sky volunteer survey and secondhand accelerator market. |
+| Opening bulletins | Dec 12 at 04:20 and 10:20, then Dec 14 at 04:20 UTC | The opening highway bulletin is followed by the night-sky volunteer survey and secondhand accelerator market. |
 | Public editions | Day 6 at noon, then every four days through day 66 | Sixteen original reports cover everyday computing, orbital radio, machine cognition and local currencies. |
 | Follow-up coverage | At 15:00, starting one full day after an active world story | Each of the eight investigative stories has a separate follow-up from the people affected. Each follow-up runs once and leaves the modifier alone. |
 | Field reports | At 18:00, when a completed host occupies a previously uncovered remote region | Antarctica, the Atlantic, Pacific and Indian Oceans, the Mariana Trench, Earth Orbit, the Moon, the Far Reaches and Transdimensional space have distinct reports. At most one airs per evening. Each airs once per campaign. |
@@ -40,4 +40,6 @@ The newswire is an in-world publication. Its neighbourhoods, incidents, agencies
 
 The opening editions follow a volunteer sky survey and the secondhand accelerator market. Later editions visit a community translation project, a voice donor, a satellite imagery classroom and a family recording a personal assistant’s last recipe. Each of the eight investigation stories has a follow-up from someone affected by the news. Undersea editions cover a Pacific repair crew, Indian Ocean buoys and a pressure recorder at the Mariana Trench.
 
-Recent news appears on the atlas as small fading markers. Opening a marker shows the dispatch. Some stories link to a [playable campaign minigame](minigames.md). World stories continue to reach the wire during an active arcade round. Discoveries, losses and enabled completion alerts keep their normal priority.
+Each dispatch keeps a dateline. A local report inherits its host’s city, ocean station or off-world destination. A global story names the city of its filing bureau. Terrestrial pins use real geographic coordinates. Reports from the same point share a marker with a count and a page for each article. Markers fade over three game days. The Activity journal retains the articles while they remain in campaign history.
+
+A few articles contain a clickable word. A find can pay $50–$200, credit up to 0.01% of one eligible topic’s total research work, or remove up to 0.1 percentage point of evidence from one group. The same article can be claimed once across all languages, screens and reloads. A research clipping stays claimable when no topic can receive it. The journal records the reward. The independent Attention Arcade has its own offers and cooldowns. [Campaign games](minigames.md)

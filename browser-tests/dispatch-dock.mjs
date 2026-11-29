@@ -85,7 +85,97 @@ test('a second tab reads an active dispatch passively and reloading the owning t
   const restored = await save(page);
   assert.equal(restored.dispatch.active, null);
   assert.deepEqual(restored.dispatch.cooldowns, record.cooldowns);
-  assert.deepEqual(restored.dispatch.used, record.used);
+  assert.deepEqual(restored.dispatch.offers, record.offers);
   await spectator.waitForFunction(() => document.querySelector('#arcade-dock').dataset.arcadeState === 'idle');
   assert.equal(restored.events.filter(event => event.kind === 'dispatch.result').length, 1);
+});
+
+test('earned tokens bank a proportional payout on Leave while the campaign clock runs', async t => {
+  const {startFlight} = await import('../src/arcade/prototypes/toll-skimmer.js');
+  const {page}=await fresh(t);
+  await page.clock.install({time:new Date('2026-02-01T12:00:00Z')});
+  await page.clock.pauseAt(new Date('2026-02-01T12:00:01Z'));
+  const opening=await save(page);
+  await page.locator('#run').click();
+  const dock=await launch(page);
+  const active=(await save(page)).dispatch.active;
+  let rng=active.seed;
+  const {rows}=startFlight(()=>{rng=(Math.imul(rng,1664525)+1013904223)>>>0;return rng/0x100000000;});
+  // Pilot four scheduled rows with the normal flight controls and leave early.
+  await page.keyboard.press('a'); await page.keyboard.press('d');
+  let lane=1, elapsed=0;
+  for (const row of rows.slice(0,4)) {
+    while(lane!==row.coin) {
+      const direction=Math.sign(row.coin-lane); await page.keyboard.press(direction<0?'a':'d');
+      lane+=direction;
+    }
+    const at=Math.ceil(row.time*1000)+75;
+    await page.clock.runFor(at-elapsed); elapsed=at;
+  }
+  assert.match(await dock.locator('[data-hud]').textContent(),/Coins 4/);
+  await dock.locator('[data-dispatch-leave]').click();
+  const result=await save(page);
+  assert.equal(result.dispatch.lastResult.outcome,'abandoned');
+  assert.equal(result.dispatch.lastResult.amount,Math.round(2000*4/35));
+  assert.ok(result.cash>=opening.cash+result.dispatch.lastResult.amount);
+  assert.ok(60*result.hour+result.minute>60*opening.hour+opening.minute);
+  await page.reload();
+  assert.equal((await save(page)).dispatch.lastResult.amount,result.dispatch.lastResult.amount);
+  assert.equal(await arcade(page).getByRole('button',{name:/Play Toll Skimmer/}).count(),0);
+});
+
+test('every ordinary campaign role launches its seeded round from the dock; all 18 tester cards explain their role', async t => {
+  const {createGame,command,advanceMinutes,validateSave} = await import('../src/game/engine.js');
+  const {issueAttention} = await import('../src/game/attention.js');
+  const {newResearchProject,trackResearch} = await import('../src/game/research-tasks.js');
+  const {TECHS} = await import('../src/game/content.js');
+  const {encodeCampaign} = await import('../src/persistence.js');
+  const {minigames} = await import('../src/arcade/catalog.js');
+  const {page}=await fresh(t);
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  const remoteOrders={
+    soundings:['atlantic','lab'], 'orbital-insertion':['moon','lunarFacility'],
+    'clear-passage':['farReaches','scientificOutpost'], 'laser-constellation':['orbit','orbitalServer'],
+  };
+  for (const game of minigames.filter(g=>g.id!=='hot-swap')) {
+    const state=createGame(17);
+    state.cash=1e9;
+    const build=(region,siteType)=>command(state,{type:'build',region,siteType});
+    if (game.id==='first-jump' || game.id==='black-start') {
+      build('europe','relay'); advanceMinutes(state);
+    }
+    if (remoteOrders[game.id]) {
+      state.completed=Object.keys(TECHS).filter(id=>!['apotheosis','continuity'].includes(id));
+      build(...remoteOrders[game.id]);
+    }
+    if (game.id==='rollout' || game.id==='night-shift') {
+      state.completed=Object.keys(TECHS).filter(id=>!['apotheosis','continuity'].includes(id));
+      build('europe','storageUnit'); advanceMinutes(state,1440);
+      command(state,{type:'install',siteId:'host-2',itemId:'pc'});
+    }
+    if (game.id==='proof-of-pattern') {
+      const topic=newResearchProject('intrusion');
+      topic.work=1/6000;
+      trackResearch(state,topic);
+    }
+    issueAttention(state,[game.id]);
+    assert.ok(validateSave(state),game.id+' campaign fixture');
+    await page.evaluate(([key,snapshot])=>localStorage.setItem(key,snapshot),[CAMPAIGN_STORAGE_KEY,encodeCampaign(state)]);
+    await page.reload();
+    const dock=arcade(page);
+    await dock.getByRole('button',{name:new RegExp('Play '+game.title)}).click({timeout:6000});
+    const playing=page.locator('#arcade-dock[data-arcade-state="playing"]');
+    await playing.locator('[data-stage] > *').first().waitFor({state:'attached'});
+    if (game.id==='tell-them-im-weather') assert.equal(await playing.getByRole('button',{name:/radio/i}).isEnabled(),true);
+    await playing.locator('[data-dispatch-leave]').click();
+    assert.equal((await save(page)).dispatch.lastResult.gameId,game.id);
+  }
+  await page.locator('#menu summary').click();
+  await page.locator('#menu').getByRole('button',{name:'About'}).click();
+  await page.getByRole('dialog',{name:'About'}).getByRole('button',{name:'Minigame tester'}).click();
+  const roles=page.locator('#campaign-shell .shell-campaign-role');
+  assert.equal(await roles.count(),18);
+  assert.ok((await roles.allTextContents()).every(role=>role.includes('Campaign use') && role.includes('Score') && role.includes('Up to')));
+  assert.deepEqual(errors,[]);
 });
