@@ -2,7 +2,7 @@
 export const MENU_LANGUAGES = {
   en: 'English', 'ar-SA': 'العربية (السعودية)', de: 'Deutsch', es: 'Español',
   fr: 'Français', gd: 'Gàidhlig', it: 'Italiano', ja: '日本語', ko: '한국어',
-  'pt-BR': 'Português (Brasil)', ru: 'Русский', sv: 'Svenska',
+  'pt-BR': 'Português', ru: 'Русский', sv: 'Svenska',
   'zh-Hans': '普通话（简体中文）', 'yue-HK': '廣東話（香港）',
 };
 
