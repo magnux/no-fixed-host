@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
+import { makePattern, turnMask } from '../src/arcade/prototypes/proof-of-pattern.js';
 import { broadcastChart, broadcastEnd } from '../src/arcade/prototypes/tell-them-im-weather.js';
 import { CAMPAIGN_STORAGE_KEY } from '../src/persistence.js';
 
@@ -67,6 +68,8 @@ test('practice pauses the live clock and supports all three First Jump outcomes 
   async function openDrill() {
     await launch.evaluate(el => el.click());
     await drill.locator('canvas').waitFor({ state: 'attached' });
+    assert.equal(await drill.locator('[data-patrol]').inputValue(), 'new');
+    await drill.locator('[data-patrol]').selectOption('0');
     await page.clock.runFor(16);
   }
   await openDrill();
@@ -183,22 +186,22 @@ test('Hide resolves contact on the illuminated cell and lets a player traverse t
   await openTesterFromCampaign(page);
   const tester = page.getByRole('dialog', { name: /minigame tester/i });
   const snapshot = await saved(page);
-  await page.evaluate(() => { Math.random = () => 1982 / 2**32; }); // Both patrol phase indices are zero.
+  await page.evaluate(() => { Math.random = () => 1982 / 2**32; }); // Fixed blueprint and patrol offsets.
   await btn(tester, 'Play Hide').click();
   const game = page.getByRole('dialog', { name: 'Hide', exact: true });
   const relay = game.getByRole('button', { name: /Relay/ });
   await relay.click();
-  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowRight');
   assert.equal(await game.getAttribute('data-outcome'), 'failed');
-  assert.equal(await game.locator('[data-player="C3"]').count(), 1);
-  assert.equal(await game.locator('[data-cell="C3"][data-live]').count(), 1);
+  assert.equal(await game.locator('[data-player="B4"]').count(), 1);
+  assert.equal(await game.locator('[data-cell="B4"][data-live]').count(), 1);
   await game.locator('[data-retry]').click();
   await relay.click();
-  for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowRight', 'ArrowRight']) await page.keyboard.press(key);
+  for (const key of ['ArrowUp', 'ArrowDown', 'ArrowUp', 'h', 'ArrowRight']) await page.keyboard.press(key);
   assert.equal(await game.getAttribute('data-outcome'), 'active');
-  assert.equal(await game.locator('[data-player="C3"]').count(), 1);
-  assert.equal(await game.locator('[data-cell="C3"][data-live]').count(), 0);
+  assert.equal(await game.locator('[data-player="B4"]').count(), 1);
+  assert.equal(await game.locator('[data-cell="B4"][data-live]').count(), 0);
   await game.locator('[data-practice-back]').click();
   assert.equal(await saved(page), snapshot);
 });
@@ -272,6 +275,40 @@ test('the gallery shortcut works and a player can finish a silent broadcast with
   assert.deepEqual(errors, []);
 });
 
+test('three completed observation circuits archive on the final rotation from the keyboard', async t => {
+  const page = await fresh(t);
+  await openTesterFromCampaign(page);
+  await btn(page.getByRole('dialog', { name: /minigame tester/i }), 'Play Proof of Pattern').click();
+  const game = page.getByRole('dialog', { name: 'Proof of Pattern', exact: true });
+  const canvas = game.locator('canvas');
+  assert.equal(await btn(game, 'Test model').count(), 0);
+  const faces = ['north', 'east', 'south', 'west'];
+  const boards = [];
+  for (let sample = 0; sample < 3; sample++) for (let rotation = 0; rotation < 4; rotation++) {
+    for (const mirror of [false, true]) boards.push(makePattern(sample, rotation, mirror));
+  }
+  for (let trace = 1; trace <= 3; trace++) {
+    const label = await canvas.getAttribute('aria-label');
+    const ports = Array.from(label.matchAll(/(?:Input at tile|[ABC] at) (\d) (north|east|south|west)/g),
+      ([, tile, side]) => [Number(tile) - 1, faces.indexOf(side)]);
+    assert.equal(ports.length, 4);
+    const solution = boards.find(model => JSON.stringify([model.source, ...model.probes]) === JSON.stringify(ports));
+    assert.ok(solution);
+    for (let cell = 0; cell < 9; cell++) {
+      await page.keyboard.press(String(cell + 1));
+      const current = await canvas.getAttribute('aria-label');
+      const mask = current.match(/connects ([^.]+)/)[1].split(', ').reduce((bits, face) => bits | (1 << faces.indexOf(face)), 0);
+      const turns = [0, 1, 2, 3].find(n => turnMask(mask, n) === solution.masks[cell]);
+      assert.notEqual(turns, undefined);
+      for (let i = 0; i < turns; i++) await page.keyboard.press('e');
+      if (await game.getAttribute('data-outcome') === 'complete' ||
+          (await game.locator('[data-hud]').textContent()).startsWith('Trace ' + (trace + 1))) break;
+    }
+  }
+  assert.equal(await game.getAttribute('data-outcome'), 'complete');
+  assert.match(await game.locator('[data-status]').textContent(), /Three traces archived/);
+});
+
 test('keyboard play continues after a clicked tower control disables itself', async t => {
   const page = await fresh(t, 360);
   await openTesterFromCampaign(page);
@@ -288,6 +325,34 @@ test('keyboard play continues after a clicked tower control disables itself', as
   await tester.getByRole('status').filter({ hasText: 'Neon Perimeter · Left before finishing' }).waitFor();
 });
 
+
+test('a police interception returns the keyboard courier to the same pickup with two lives', async t => {
+  const page=await fresh(t);
+  await openTesterFromCampaign(page);
+  const tester=page.getByRole('dialog',{name:/minigame tester/i});
+  // District 1 has a straight first job, within two blocks of the starting car.
+  await page.evaluate(()=>{ Math.random=()=>1/2**32; });
+  await btn(tester,'Play Dead Drop Circuit').click();
+  const game=page.getByRole('dialog',{name:'Dead Drop Circuit',exact:true});
+  const hud=game.locator('[data-hud]');
+  const pickup=(await hud.textContent()).match(/Pickup at (.*?) ·/)[1];
+  const origin=new Date('2026-02-02T12:00:00Z');
+  await page.clock.install({time:origin});
+  await page.clock.pauseAt(new Date(origin.getTime()+1000));
+  await btn(game,'Dispatch courier').evaluate(el=>el.click());
+  await page.keyboard.down('w');
+  await page.clock.runFor(2464);
+  await page.keyboard.up('w');
+  await page.keyboard.down('e');
+  await page.clock.runFor(1024);
+  await page.keyboard.up('e');
+  assert.match(await hud.textContent(),/Drop at .*Lives 3\/3 · POLICE/);
+  await page.clock.runFor(6400);
+  const intercepted=await hud.textContent();
+  assert.ok(intercepted.includes('Pickup at '+pickup+' ·'));
+  assert.match(intercepted,/Lives 2\/3/);
+  assert.doesNotMatch(intercepted,/POLICE/);
+});
 
 test('authored practice layouts replay the same Rollout delivery and expose all four Escape environments', async t => {
   const page=await fresh(t,780);
@@ -308,7 +373,8 @@ test('authored practice layouts replay the same Rollout delivery and expose all 
   for(let frame=1;layout.phase==='run' && frame<1800;frame++) {
     const near=(at,r)=>at>layout.x && at-layout.x<r;
     if(layout.gaps.some(g=>near(g.at,46)) && jumpRollout(layout)) commands.push([frame*16,'Space']);
-    if(layout.z>17 && stuntRollout(layout)) commands.push([frame*16,'k']);
+    const banking=layout.loops.some(l=>l.corkscrew && !l.banked && layout.x>=l.at && layout.x<l.at+l.arc);
+    if((layout.z>17 || banking) && stuntRollout(layout)) commands.push([frame*16,'e']);
     const pad=layout.loops.some(l=>!l.armed && near(l.at,88));
     if((pad || layout.hazards.some(h=>near(h.x,60))) && dodgeRollout(layout)) commands.push([frame*16,'s']);
     stepRollout(layout,.016);

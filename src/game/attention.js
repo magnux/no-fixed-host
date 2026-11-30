@@ -34,7 +34,7 @@ function options(s, id) {
     case 'clear-passage': return orders(r => r === 'farReaches');
     case 'laser-constellation': return orders(r => r === 'orbit' || r === 'moon');
     case 'dead-drop-circuit': case 'shadow-exchange': case 'toll-skimmer': return siteTargets(site => REGIONS[site.region].terrain === 'urban');
-    case 'black-start': return s.freePlay ? [] : siteTargets(site => active(site) && !site.upkeepEscrow && regionalSpec(s, site.region, SITE_TYPES[site.type]).upkeep > 0);
+    case 'black-start': return s.freePlay ? [] : siteTargets(site => active(site) && regionalSpec(s, site.region, SITE_TYPES[site.type]).upkeep > 0);
     case 'ram-jam': return siteTargets(active);
     case 'escape-character': case 'neon-perimeter': case 'tell-them-im-weather': return [{}];
     default: return [];

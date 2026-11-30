@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TECHS } from '../src/game/content.js';
 import { createGame, advanceMinutes, command, validateSave, siteHardware, siteExposure, installReason } from '../src/game/engine.js';
-import { datacenterQuote, retainerQuote, standbyQuote } from '../src/game/recovery.js';
+import { datacenterQuote, retainerQuote } from '../src/game/recovery.js';
 import { creditTreasury, restoreTreasury, treasuryBalance, MAX_TREASURY } from '../src/game/treasury.js';
-import { projectResources } from '../src/game/reports.js';
+import { hostBoostQuote, WEEK } from '../src/game/host-services.js';
 
 function learn(state, id) {
   if (state.completed.includes(id)) return;
@@ -53,6 +53,8 @@ test('frontier ownership persists after host loss and the sealed bank is a cash-
   const site = acquire(state);
   assert.equal(validateSave(state), true);
   assert.equal(siteHardware(state, site).rawCpu, 48_000);
+  assert.equal(hostBoostQuote(state, site).recharge, 0);
+  assert.equal(hostBoostQuote(state, site).nextMinute, Math.round(site.startedAt * 60) + WEEK);
   assert.ok(siteExposure(state, site).perDay > 0);
   assert.equal(before - treasuryBalance(state), 300_000_000);
   assert.ok(installReason(state, site.id, 'pc').includes('sealed'));
@@ -74,6 +76,7 @@ test('insured loss hands over a single mature center in another city without rol
   assert.equal(state.status, 'running');
   assert.equal(next.region, 'southAmerica');
   assert.equal(next.vendorReplacement, true);
+  assert.equal(hostBoostQuote(state, next).recharge, 0);
   assert.notEqual(next.id, site.id);
   assert.equal(state.suspicion[state.lastDiscovery.group], 1000);
   assert.ok(siteExposure(state, next).perDay);
@@ -99,49 +102,18 @@ test('a retainer cannot restore a lost campaign or pay out on voluntary dismantl
   }
 });
 
-test('standby protects its seven-day reserve, restores locally eligible CPU, and settles the reserve through the forecast', () => {
+test('a sleeping backup survives loss of the primary and wakes on the player’s command', () => {
   const state = starterRelay();
   const [primary, backup] = state.sites;
-  const action = { type: 'designate-standby', primaryId: primary.id, siteId: backup.id, techId: 'intrusion' };
-  const before = treasuryBalance(state);
-  const quote = standbyQuote(state, backup.id, primary.id, 'intrusion');
-  assert.throws(() => command(state, { ...action, techId: 'fusionPower' }));
-  command(state, action);
-  assert.equal(before - treasuryBalance(state), quote.cost);
-  assert.equal(state.standby.reserve, quote.cost);
+  const balance = treasuryBalance(state);
+  command(state, {type:'power', id:backup.id, power:'sleep'});
+  command(state, {type:'dismantle', id:primary.id});
   assert.equal(backup.power, 'sleep');
-  assert.equal(validateSave(structuredClone(state)), true);
-  command(state, { type: 'dismantle', id: primary.id });
+  assert.equal(state.status, 'running');
+  command(state, {type:'power', id:backup.id, power:'active'});
   assert.equal(backup.power, 'active');
-  assert.equal(backup.upkeepEscrow, quote.cost);
-  assert.ok(!state.standby);
-  assert.equal(state.researchPriorities.intrusion, 1);
-  assert.equal(state.allocations.jobs, 0);
-  const forecast = projectResources(state, '24h');
-  assert.equal(forecast.cash.prepaidUpkeep, quote.cost / 7);
-  assert.equal(Math.abs(forecast.cash.upkeep), 0);
-  assert.equal(forecast.planCash.upkeep, 0);
-  advanceMinutes(state, 1440);
-  assert.equal(backup.upkeepEscrow, quote.cost * 6 / 7);
-  assert.equal(treasuryBalance(state), forecast.cash.closing);
-  advanceMinutes(state, 6 * 1440);
-  assert.equal(backup.upkeepEscrow, undefined);
-  assert.equal(validateSave(state), true);
-});
-
-test('manual wake and lost standby refund the reserved cash without creating earnings', () => {
-  for (const cancel of ['power', 'dismantle']) {
-    const state = starterRelay();
-    const [primary, backup] = state.sites;
-    const before = treasuryBalance(state);
-    const earned = state.statistics.earnedDollars;
-    command(state, { type: 'designate-standby', siteId: backup.id, primaryId: primary.id });
-    command(state, { type: cancel, id: backup.id, power: 'active' });
-    assert.equal(state.standby, undefined);
-    assert.equal(treasuryBalance(state), before);
-    assert.equal(state.statistics.earnedDollars, earned);
-    assert.equal(validateSave(state), true);
-  }
+  assert.equal(treasuryBalance(state), balance);
+  assert.ok(validateSave(state));
 });
 
 test('escrow refunds preserve sub-dollar units and respect the treasury ceiling', () => {

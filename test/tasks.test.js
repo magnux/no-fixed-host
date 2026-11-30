@@ -66,6 +66,7 @@ test('ties share hundredths fairly; a temporarily deferred topic resumes after i
 
 test('cash-blocked research releases ordinary and boost capacity to the next runnable rank', () => {
   const s = createGame();
+  s.hour = 7 * 24;
   command(s,{type:'boost-site',id:'host-1',active:true});
   s.cash = 0;
   rank(s,'stealth',2);
@@ -85,6 +86,7 @@ test('queued construction reserves only usable native work before the slider or 
   const s = createGame();
   grant(s,'intrusion');
   command(s,{type:'build',region:'coast',siteType:'sharedTime'});
+  s.hour = 7 * 24;
   command(s,{type:'boost-site',id:'host-1',active:true});
   split(s,100);
   const result = previewWork(s);
@@ -102,6 +104,7 @@ test('ground bonuses cannot fund lunar experiments, rent a sponsor, or substitut
   TECHS.fusionPower.requires.forEach(id => grant(s,id));
   s.sites.push({id:'host-3',region:'coast',type:'relay',power:'active',startedAt:0});
   s.sites.push({id:'host-2',region:'moon',type:'capsule',power:'active',startedAt:0});
+  s.hour = 7 * 24;
   command(s,{type:'boost-site',id:'host-1',active:true});
   const {reservations} = researchAllocation(s);
   assert.ok(reservations.maintenance>0);
@@ -141,4 +144,40 @@ test('both one-percent endpoints on a half-CPU terminal deliver exactly over tim
     }
     assert.ok(validateSave(state));
   }
+});
+
+test('new rows inherit the lowest visible rank including implicit zero, after selecting a license', () => {
+  for (const values of [[7,4,5,8],[-2,-6,0,-3],[0,0,0,0]]) {
+    const state = createGame(19);
+    const rest = ['stealth','sociology','telepresence','stockManipulation'];
+    rest.forEach((id,i) => rank(state,id,values[i]));
+    rank(state,'intrusion',-20);
+    command(state,{type:'license-research',id:'intrusion'});
+    assert.ok(state.completed.includes('intrusion'));
+    for (const child of ['personalIdentification','exploitDiscoveryRepair']) {
+      assert.equal(state.researchPriorities[child] ?? 0,Math.min(...values));
+    }
+    const saved = decodeCampaign(encodeCampaign(state));
+    assert.deepEqual(saved.researchPriorities,state.researchPriorities);
+    rest.forEach((id,i) => assert.equal(saved.researchPriorities[id] ?? 0,values[i]));
+  }
+});
+
+test('simultaneous research completions give every new topic the same inherited rank', async () => {
+  const {newResearchProject,trackResearch} = await import('../src/game/research-tasks.js');
+  const state = createGame(3);
+  for (const id of ['sociology','telepresence','stockManipulation']) rank(state,id,5);
+  for (const id of ['intrusion','stealth']) {
+    rank(state,id,-4);
+    const project = newResearchProject(id);
+    project.work = TECHS[id].work;
+    project.cashPaid = TECHS[id].cost;
+    project.hours = TECHS[id].hours;
+    trackResearch(state,project);
+  }
+  advanceMinutes(state);
+  assert.deepEqual(state.completed.slice().sort(),['intrusion','stealth']);
+  const opened = Object.entries(TECHS).filter(([,t]) => t.requires.length && t.requires.every(p=>state.completed.includes(p)));
+  assert.ok(opened.length >= 2);
+  for (const [id] of opened) assert.equal(state.researchPriorities[id],5);
 });

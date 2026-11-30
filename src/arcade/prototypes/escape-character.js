@@ -153,7 +153,7 @@ export function startEscape(random = Math.random, variant = 'factory') {
   rooms[hatchRoom].hint+=' A violet hatch offers a separate service route.';
   return { room: 'dock', zone, badge:false, onLift:false, rooms, mapOrder, x: 139, y: floor, vy: 0, grounded: true, face: 1,
     spawnX: 139, spawnY: floor, visited: new Set(['dock']), unlocked: false, core: false,
-    memory: false, ended: '', time: 0, steps: 0, rescues: 0, shiftFlash: 0, landFlash: 0, rescueFlash: 0,
+    memory: false, ended: '', time: 0, steps: 0, lives: 3, rescues: 0, shiftFlash: 0, landFlash: 0, rescueFlash: 0,
     message: rooms.dock.hint };
 }
 
@@ -309,7 +309,13 @@ export function stepEscape(s, dt, direction) {
   const hazard = escapeHazard(s);
   const hit = hazard?.active && Math.abs(s.x-hazard.x) < hazard.halfWidth + 4 &&
     s.y > hazard.top + 1 && s.y - (s.core ? 10 : 23) < hazard.bottom;
-  if (s.y > height + 12 || hit) {
+  if (s.y > height + 12 || (hit && s.rescueFlash === 0)) {
+    s.lives--;
+    if (!s.lives) {
+      s.ended = 'failed';
+      s.message = 'Signal lost. All three shells are gone.';
+      return;
+    }
     s.x = s.spawnX; s.y = s.spawnY; s.vy = 0; s.grounded = true; s.rescues++; s.rescueFlash = .7;
     const warning = hazard?.type === 'cart' ? 'Jump the inspection trolley as it approaches.' :
       hazard?.type === 'shutter' ? 'Wait for the scanner to turn green.' :
@@ -653,7 +659,7 @@ export function drawEscape(ctx, s, moving=false) {
 export default function mount(api) {
   const stages=Object.keys(escapeStages);
   let s=startEscape(api.random, api.variant ?? stages[Math.floor(api.random()*stages.length)]);
-  api.scoreFrom(() => (Number(s.unlocked) + Number(s.memory) + Number(!!s.ended)) / 3);
+  api.scoreFrom(() => (Number(s.unlocked) + Number(s.memory) + Number(s.ended === 'complete' || s.ended === 'partial')) / 3);
   const { canvas, ctx } = api.canvas(width, height);
   canvas.style.imageRendering = 'pixelated';
   canvas.setAttribute('role', 'img');
@@ -720,7 +726,7 @@ export default function mount(api) {
   });
   function render(dir) {
     const hud = escapeStages[s.zone].name + ' · ' + s.rooms[s.room].name + ' · ' + s.visited.size + '/8 rooms · ' + (s.core ? 'Rolling core' : 'Walking shell') +
-      (s.memory ? ' · Memory recovered' : '');
+      ' · ' + s.lives + '/3 lives' + (s.memory ? ' · Memory recovered' : '');
     if (lastHud !== hud) {
       api.setHud(hud); lastHud = hud;
       api.setActionLabel(form, s.core ? 'Rebuild shell ({KeyC})' : 'Release core ({KeyC})');

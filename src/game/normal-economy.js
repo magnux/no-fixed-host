@@ -14,6 +14,11 @@ export function maintenanceInstallment(dailyRate, endMinute) {
   return Math.floor(dailyRate * endMinute / 1440) - Math.floor(dailyRate * (endMinute - 1) / 1440);
 }
 
+export function regionalAttentionPercent(recentRegions, region) {
+  const latest = recentRegions[0] === region ? 120 : 100;
+  return recentRegions[1] === region ? latest * 110 / 100 : latest;
+}
+
 // Only two reports can shape regional attention. For simultaneous finds,
 // sample two distinct reports; both can legitimately name the same region.
 export function recentDiscoveryRegions(previous, discoveries, random) {

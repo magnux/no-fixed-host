@@ -13,7 +13,7 @@ test('every playable keyboard slot maps a unique physical key and emits its cano
     const keyboard = keyboardForGame(id,memoryStore());
     const codes = keyboard.rows.flatMap(([, ...slots]) => slots);
     assert.equal(new Set(codes).size,codes.length,id);
-    for (const code of codes) assert.equal(keyboard.translate({code}).code,code);
+    for (const code of codes) assert.equal(keyboard.translate({code:keyboard.physical(code)}).code,code);
     assert.equal(keyboard.translate({code:'F5'}),null);
   }
 });
@@ -47,4 +47,19 @@ test('corrupt and unavailable browser storage still provide a usable keyboard', 
   assert.deepEqual(keyboard.bind('Space','KeyP'),{stored:false});
   assert.equal(keyboardForGame('black-start',unavailable).label('Space'),'P');
   keyboardForGame('black-start',store).reset();
+});
+
+test('one-handed defaults retain previous custom actions on both sides of a changed key', () => {
+  for (const [id, physical] of [['rollout','KeyE'],['shadow-exchange','KeyD']]) {
+    const storage = memoryStore(), key = 'no-fixed-host:keyboard:' + id;
+    const layout = () => keyboardForGame(id, storage);
+    assert.equal(layout().translate({code:physical}).code, 'KeyK');
+    storage.setItem(key, JSON.stringify({Space:physical}));
+    assert.equal(layout().physical('Space'), physical);
+    assert.equal(layout().physical('KeyK'), 'KeyK');
+    assert.deepEqual(layout().bind('KeyK','KeyL'), {stored:true});
+    assert.equal(layout().translate({code:'KeyL'}).code, 'KeyK');
+    layout().reset();
+    assert.equal(layout().physical('KeyK'), physical);
+  }
 });

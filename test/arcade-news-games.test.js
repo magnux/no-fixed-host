@@ -20,81 +20,97 @@ function seeded(seed) {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32;
 }
 
-test('the highway has a reachable coin in every row and stops at sixty seconds', () => {
-  for (let seed = 0; seed < 15; seed++) {
-    const flight = startFlight(seeded(seed));
-    for (const row of flight.rows) {
-      assert.notEqual(row.coin, row.mast);
-      while (flight.target !== row.coin) changeLane(flight, Math.sign(row.coin - flight.target));
-      stepFlight(flight, row.time - flight.elapsed);
-      assert.ok(row.passed);
-    }
-    assert.equal(flight.outcome, null);
-    stepFlight(flight, 100);
-    assert.equal(flight.elapsed, 60);
-    assert.equal(flight.hits, 0);
-    assert.equal(flight.collected, flight.rows.length);
-    assert.equal(flight.outcome, 'complete');
-    assert.equal(flightScore(flight), 1);
-    assert.equal(climb(flight), false);
-    assert.equal(changeLane(flight, 1), false);
+function steerToLane(flight, lane) {
+  while (flight.target !== lane) changeLane(flight, Math.sign(lane - flight.target));
+}
+function collectRow(flight, row) {
+  if (row.wall) {
+    steerToLane(flight, row.coin);
+    stepFlight(flight, row.trafficTime - .43 - flight.elapsed);
+    assert.equal(climb(flight), true);
+  } else {
+    steerToLane(flight, row.gap);
+    stepFlight(flight, row.trafficTime - flight.elapsed);
+    steerToLane(flight, row.coin);
   }
-});
-
-test('all four city and weather combinations have distinct traffic, steering and fully collectible routes', () => {
-  const signatures=new Set();
-  for(const [i,district] of flightDistricts.entries()) {
-    const f=startFlight(seeded(8712),i);
-    signatures.add(f.rows.slice(0,18).map(row=>row.coin).join(''));
-    assert.equal(f.rows.some(row=>row.secondMast!==undefined),['metro','mesa'].includes(district.id));
-    for(const row of f.rows) {
-      assert.notEqual(row.coin,row.secondMast);
-      while(f.target!==row.coin) changeLane(f,Math.sign(row.coin-f.target));
-      stepFlight(f,row.time-f.elapsed);
+  stepFlight(flight, row.time - flight.elapsed);
+}
+test('all four highways have reachable trailing coins and jumpable bus walls for a full minute', () => {
+  const signatures = new Set();
+  for (const [district] of flightDistricts.entries()) {
+    for (let seed = 0; seed < 30; seed++) {
+      const flight = startFlight(seeded(seed), district);
+      if (!seed) signatures.add(flight.rows.map(row => row.coin).join(''));
+      for (const row of flight.rows) {
+        assert.equal(row.vehicles[row.coin], 'car');
+        assert.ok(row.time - row.trafficTime >= .35 && row.time - row.trafficTime <= .43);
+        if (row.wall) assert.equal(row.vehicles.filter(v => v === 'bus').length, 3);
+        else {
+          assert.equal(row.vehicles[row.gap], null);
+          assert.equal(Math.abs(row.gap - row.coin), 1);
+        }
+        collectRow(flight, row);
+        assert.equal(row.passed, true);
+        assert.equal(row.struck, false);
+      }
+      assert.ok(flight.rows.filter(row => row.wall).length >= 5);
+      stepFlight(flight, 100);
+      assert.equal(flight.elapsed, 60);
+      assert.equal(flight.lives, 3);
+      assert.equal(flight.collected, flight.rows.length);
+      assert.equal(flight.outcome, 'complete');
+      assert.equal(flightScore(flight), 1);
+      assert.equal(climb(flight), false);
+      assert.equal(changeLane(flight, 1), false);
     }
-    stepFlight(f,60);assert.equal(f.hits,0);assert.equal(f.collected,f.rows.length);
-    assert.equal(flightScore(f),1);
   }
-  assert.equal(new Set(flightDistricts.map(d=>d.weather)).size,4);
-  assert.equal(new Set(flightDistricts.map(d=>d.speed)).size,4);assert.equal(signatures.size,4);
+  assert.equal(signatures.size, 4);
 });
-
-test('the first earned token counts and an unattended flight earns none', () => {
-  const active=startFlight(seeded(7)), row=active.rows[0];
-  while(active.target!==row.coin) changeLane(active,Math.sign(row.coin-active.target));
-  stepFlight(active,row.time);
-  assert.equal(active.collected,1);
-  assert.equal(flightScore(active),1/35);
-  const idle=startFlight(seeded(7));
-  stepFlight(idle,60);assert.equal(flightScore(idle),0);
+test('three traffic collisions ground the drone and preserve the value of earlier tokens', () => {
+  const active = startFlight(seeded(7));
+  collectRow(active, active.rows[0]);
+  for (let index = 1; index <= 3; index++) {
+    const row = active.rows[index];
+    steerToLane(active,row.coin);
+    stepFlight(active, row.time - active.elapsed);
+    assert.equal(active.lives, 3 - index);
+  }
+  assert.equal(active.outcome, 'partial');
+  assert.equal(active.collected, 1);
+  assert.equal(flightScore(active), 1/35);
+  const idle = startFlight(seeded(7));
+  stepFlight(idle, 60);
+  assert.equal(idle.outcome, 'failed');
+  assert.equal(flightScore(idle), 0);
 });
-
-test('climbing a mast protects the haul, misses low coins, and needs two seconds to recharge', () => {
-  const flight = startFlight(seeded(4));
-  const mast = flight.rows[0].mast;
-  flight.lane = flight.target = mast;
-  flight.collected = 7;
-  const next = flight.rows[0].time;
-  stepFlight(flight, next - 0.25);
+test('jumping a low car can earn the original lane’s token without any steering', () => {
+  const flight = startFlight(seeded(3), 0);
+  const row = flight.rows.find(item => item.coin === flight.target);
+  stepFlight(flight, row.trafficTime - .43);
   assert.equal(climb(flight), true);
-  assert.equal(climb(flight), false);
-  stepFlight(flight, 0.25);
-  assert.equal(flight.hits, 0);
-  assert.equal(flight.collected, 7);
-  assert.equal(climb(flight), false);
-  const second = flight.rows[1];
-  flight.lane = flight.target = second.mast;
-  stepFlight(flight, second.time - flight.elapsed);
-  assert.equal(flight.hits, 1);
-  assert.equal(flight.collected, 5);
-  const missed = startFlight(seeded(4));
-  missed.lane = missed.target = missed.rows[0].coin;
-  stepFlight(missed, next - 0.25);
-  climb(missed);
-  stepFlight(missed, 0.25);
-  assert.equal(missed.collected, 0);
-  stepFlight(missed, 100);
-  assert.equal(missed.outcome, 'failed');
+  stepFlight(flight, row.time - flight.elapsed);
+  assert.equal(flight.lane, 1);
+  assert.equal(flight.collected, 1);
+});
+test('a late climb clears the car but misses its low token, and a bus cannot be jumped', () => {
+  const f = startFlight(seeded(55));
+  const row = f.rows[0];
+  steerToLane(f,row.coin);
+  stepFlight(f,row.trafficTime - .16);
+  assert.equal(climb(f),true);
+  stepFlight(f,row.time-f.elapsed);
+  assert.equal(f.lives,3);
+  assert.equal(f.collected,0);
+  assert.equal(climb(f),false);
+  for (const next of f.rows.slice(1)) {
+    if (!next.wall) {collectRow(f,next); continue;}
+    steerToLane(f,next.vehicles.indexOf('bus'));
+    stepFlight(f,next.trafficTime-.39-f.elapsed);
+    assert.equal(climb(f),true);
+    stepFlight(f,next.trafficTime-f.elapsed);
+    assert.equal(f.lives,2);
+    break;
+  }
 });
 
 test('laser controls move a single satellite, and a fast pass through a ring never locks it', () => {

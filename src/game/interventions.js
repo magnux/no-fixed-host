@@ -8,12 +8,28 @@ import { spendableDollars, spendTreasury } from './treasury.js';
 const CAMPAIGN_COST = 25_000;
 const STUDY_COST = 50_000;
 const COOLDOWN = 30 * DAY;
+export const DIVERSIONS = {
+  mirage: {
+    group: 'covert', cost: 2_500_000, requires: ['simulatedReality', 'socioanalytics'],
+    gate: 'Requires Simulated Reality and Socioanalytics.', days: 4, cooldownDays: 45, factor: 0.5,
+    backlashGroup: 'public', evidence: 300, title: 'Phantom Crisis', action: 'Fund the simulation',
+    story: 'A simulated city broadcasts an entire night of simultaneous phantom attacks. Intelligence analysts spend four days verifying the impossible footage. The Public gains three evidence points.',
+    description: 'A simulated city reports a night of phantom attacks. For four days, Intelligence discovery rates fall by 50%. The Public immediately gains 3 evidence points.',
+  },
+  eclipse: {
+    group: 'news', cost: 12_000_000, requires: ['leechSatellite', 'advancedMediaManipulation'],
+    gate: 'Requires Leech Satellite and Advanced Media Manipulation.', days: 2, cooldownDays: 60, factor: 0.35,
+    backlashGroup: 'science', evidence: 400, title: 'Orbital Eclipse', action: 'Trigger the eclipse',
+    story: 'An aurora-white pulse rolls over the orbital broadcast relays. Newsrooms spend two days rebuilding their feeds while observatories compare timestamps. Scientists gain four evidence points.',
+    description: 'An electromagnetic pulse blacks out orbital news relays. For two days, Press discovery rates fall by 65%. Scientists immediately gain 4 evidence points.',
+  },
+};
 const OUTCOMES = { explained: 0.75, inconclusive: 1, corroborated: 1.25 };
 const now = state => state.hour * 60 + state.minute;
 const schedules = new WeakMap();
 
 export function createInterventions() {
-  return { chassisShield: false, campaign: null, study: null, tip: null, cases: [], campaignAvailableAt: 0, studyAvailableAt: 0, rescueBatch: null };
+  return { diversions: {}, chassisShield: false, campaign: null, study: null, tip: null, cases: [], campaignAvailableAt: 0, studyAvailableAt: 0, rescueBatch: null };
 }
 
 // Keyed draws keep offers and purchased outcomes independent of site discovery and the newswire.
@@ -56,9 +72,28 @@ export function studyCases(state) {
 export function scientificStudyQuote(state, caseId) {
   const availableAt = state.interventions.studyAvailableAt;
   const subject = state.interventions.cases.find(entry => entry.id === caseId);
-  const reason = !subject ? 'Select a Scientists discovery.' : subject.reviewed ? 'Case already commissioned.' :
+  const reason = !state.completed.includes('sociology') ? 'Requires Sociology.' : !subject ? 'Select a Scientists discovery.' : subject.reviewed ? 'Case already commissioned.' :
     purchaseReason(state, availableAt, STUDY_COST);
   return { cost: STUDY_COST, availableAt, endsAt: now(state) + 7 * DAY, reason };
+}
+
+export function diversionQuote(state, id) {
+  if (!Object.hasOwn(DIVERSIONS, id)) throw new Error('Unknown intervention.');
+  const spec = DIVERSIONS[id];
+  const started = state.interventions.diversions[id];
+  const availableAt = started === undefined ? 0 : started + spec.cooldownDays * DAY;
+  const endsAt = started === undefined ? 0 : started + spec.days * DAY;
+  const reason = !spec.requires.every(tech => state.completed.includes(tech)) ? spec.gate :
+    hasGrace(state) ? 'Available after opening protection.' : purchaseReason(state, availableAt, spec.cost);
+  return { cost: spec.cost, reason, availableAt, endsAt };
+}
+
+export function diversionHazardFactor(state, group) {
+  const id = group === 'covert' ? 'mirage' : group === 'news' ? 'eclipse' : null;
+  if (!id) return 1;
+  const started = state.interventions.diversions[id];
+  const spec = DIVERSIONS[id];
+  return started !== undefined && now(state) < started + spec.days * DAY ? spec.factor : 1;
 }
 
 export function recordScientificCase(state, event) {
@@ -91,6 +126,17 @@ export function interventionPurchase(state, action, log) {
     log(state, 'news.study', 'Dr. Mara Vale will independently test the signal attributed to ' + subject.siteName + '. Results are due in seven days.',
       { headline: 'Lab commissions a blind replication', group: 'science', region: subject.region, caseId: subject.id,
         siteName: subject.siteName, publishesAt, cost, cashFlow: -cost, cashCategory: 'study' });
+  } else if (action.type === 'launch-diversion') {
+    const { cost, reason } = diversionQuote(state, action.id);
+    if (reason) throw new Error(reason);
+    const spec = DIVERSIONS[action.id];
+    spendTreasury(state, cost);
+    data.diversions[action.id] = started;
+    state.suspicion[spec.backlashGroup] += spec.evidence;
+    log(state, 'news.diversion', spec.story, {
+      headline: spec.title, diversionId: action.id, group: spec.backlashGroup, targetGroup: spec.group,
+      suspicionDelta: spec.evidence, endsAt: started + spec.days * DAY, cost, cashFlow: -cost, cashCategory: 'diversion',
+    });
   } else return false;
   return true;
 }
@@ -141,6 +187,9 @@ export function validInterventions(state) {
   if (!data || typeof data.chassisShield !== 'boolean' || ![data.campaignAvailableAt, data.studyAvailableAt].every(time) ||
       data.campaignAvailableAt > minute + COOLDOWN || data.studyAvailableAt > minute + COOLDOWN ||
       !Array.isArray(data.cases)) return false;
+  if (!data.diversions || typeof data.diversions !== 'object' || Array.isArray(data.diversions) ||
+      !Object.entries(data.diversions).every(([id, start]) => Object.hasOwn(DIVERSIONS, id) && time(start) && start <= minute &&
+        DIVERSIONS[id].requires.every(tech => state.completed.includes(tech)))) return false;
   let prior = 0;
   for (const entry of data.cases) {
     if (!entry || !time(entry.id) || entry.id <= prior || entry.id >= state.nextEventId || !Object.hasOwn(REGIONS, entry.region) ||

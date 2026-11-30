@@ -14,7 +14,6 @@ const charts = {
   'dead-drop-circuit': [4, 43, 'swing', [67,71,74,76,72,69,66,64], 'triangle'],
   'black-start': [3, 40, 'glass', [67,71,76,74,70,67,64,59], 'triangle'],
   'tell-them-im-weather': [4, 43, 'drift', [62,67,64,66,69,64,62,57], 'sine'],
-  'shadow-exchange': [4, 42, 'shadow', [73,69,66,68,71,69,65,61], 'triangle'],
   'toll-skimmer': [4, 45, 'lift', [76,79,81,85,83,79,76,73], 'triangle'],
   'laser-constellation': [6, 45, 'glass', [69,73,80,76,71,74,68,64], 'sine'],
   'ram-jam': [3, 48, 'swing', [72,76,79,83,81,77,74,67], 'triangle'],

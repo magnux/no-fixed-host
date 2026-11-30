@@ -1,3 +1,4 @@
+import { shadowScore } from './shadow-score.js';
 import { WEATHER_BPM } from '../tempo.js';
 import { arrangeArcade } from './arrangements.js';
 // Each measure uses [beat, MIDI note, length in beats]. Parts share a downbeat,
@@ -314,23 +315,6 @@ const themes = {
       tune: [[0,54,60,.055,'noise',.1],[.055,62,62,.08,'sine',.15]],
     },
   },
-  'shadow-exchange': {
-    title: 'Last Train, Platform Nine', bpm: 130, beats: 16,
-    voices: [
-      { wave: 'triangle', gain: .13, release: .07, notes: measures(4, ...[42,40,38,37].map(root =>
-        [[0,root,.48],[.75,root+12,.18],[1.5,root+7,.33],[2.5,root,.32],[3,root+3,.28],[3.5,root+9,.22]])) },
-      { wave: 'square', gain: .047, attack: .025, notes: measures(4,
-        [[0,69,.4],[1,66,.6],[2.75,67,.65]], [[.5,64,.4],[1.75,67,.75],[3.25,71,.35]],
-        [[0,69,.45],[1,66,.55],[2.25,74,.8]], [[.5,73,.5],[1.5,67,.35],[2.5,65,1]]) },
-      { wave: 'noise', gain: .045, notes: repeatBar(4, [[.5,82,.05],[1,62,.13],[2.5,80,.05],[3,65,.12]],4) },
-    ],
-    effects: {
-      jump: [[0,53,69,.09,'triangle',.20]],
-      pulse: [[0,79,43,.07,'square',.10],[.02,67,48,.065,'noise',.07]],
-      pickup: [[0,71,73,.085,'triangle',.19],[.09,78,80,.11,'sine',.2]],
-      damage: [[0,56,32,.14,'sawtooth',.12],[.08,51,39,.10,'noise',.14]],
-    },
-  },
   'toll-skimmer': {
     title: 'Exact Change', bpm: 122, beats: 16,
     voices: [
@@ -404,4 +388,7 @@ themes.rollout = {
     dodge:[[0,74,68,.07,'triangle',.18]], damage:[[0,60,38,.12,'noise',.13]],
   },
 };
-export const scores = Object.fromEntries(Object.entries(themes).map(([id,theme]) => [id,arrangeArcade(id,theme)]));
+export const scores = {
+  ...Object.fromEntries(Object.entries(themes).map(([id,theme]) => [id,arrangeArcade(id,theme)])),
+  'shadow-exchange': shadowScore,
+};

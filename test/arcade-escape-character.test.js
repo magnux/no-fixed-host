@@ -182,3 +182,22 @@ test('optional service hatches have four playable shortcuts and change destinati
     assert.equal(revisions.size,2);assert.equal(sources.size,3);
   }
 });
+
+test('the third shell loss ends the run, two earlier losses return to the checkpoint', () => {
+  const s = startEscape(generator(32));
+  assert.equal(s.lives,3);
+  s.room = 'tanks';
+  for (let lives = 2; lives >= 0; lives--) {
+    s.y = 300;
+    s.x=(s.rooms.tanks.platforms[0][1]+s.rooms.tanks.platforms[1][0])/2;
+    stepEscape(s,1/120,0);
+    assert.equal(s.lives,lives);
+    if (lives) {
+      assert.equal(s.ended,'');
+      assert.equal(s.x,s.spawnX);
+    }
+  }
+  assert.equal(s.ended,'failed');
+  stepEscape(s,1,1);
+  assert.equal(s.lives,0);
+});

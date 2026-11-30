@@ -219,6 +219,12 @@
 .facility-offer label, .facility-crew label { font-size: .82rem; }
 .facility-offer label select { display: block; margin-top: .2rem; }
 .facility-offer small, .facility-crew small { color: var(--quiet); line-height: 1.4; }
+.facility-host-action[data-host-action="boost"] { position: relative; }
+.facility-host-action[data-host-action="boost"]::after {
+  content: "";
+  position: absolute; inset: auto 4px 2px; height: 3px; border-radius: 2px;
+  background: linear-gradient(to right, var(--mint) var(--boost-charge, 0%), #405151 var(--boost-charge, 0%));
+}
 .facility-host-action[data-host-action="boost"][aria-pressed="true"] { border-color: var(--mint); color: var(--mint); }
 .facility-service-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .5rem; }
 .facility-command .facility-crew-summary { flex-basis: 100%; }

@@ -3,7 +3,7 @@ import { placeById } from './places.js';
 import { ARCADE_ROLES, rewardScore } from './arcade-roles.js';
 import { attentionTargetAlive } from './attention.js';
 import { REGIONS, TECHS } from './content.js';
-import { eligibleCpu, newResearchProject, researchProjects, trackResearch } from './research-tasks.js';
+import { eligibleCpu, eligibleTopics, newResearchProject, researchProjects, trackResearch } from './research-tasks.js';
 import { creditTreasury } from './treasury.js';
 import { WORK_UNITS } from './work-order.js';
 
@@ -45,8 +45,8 @@ export function startDispatch(state, eventId, getEconomy) {
   offer.used = true;
   d.active = { ...offer, startedAt:now(state), score:0 };
   if (offer.gameId === 'escape-character') {
-    const topics = unstartedTopics(state,getEconomy(state),researchProjects(state));
-    if (topics.length) d.active.techId = topics[offer.seed % topics.length];
+    const target = archiveTarget(state, getEconomy(state), researchProjects(state), offer.seed);
+    if (target) d.active.techId = target;
     const available = escapeStages.filter(id => !d.recentEscape.includes(id));
     d.active.variant = available[offer.seed % available.length];
     d.recentEscape = [...d.recentEscape,d.active.variant].slice(-3);
@@ -54,45 +54,58 @@ export function startDispatch(state, eventId, getEconomy) {
   d.cooldowns[offer.gameId] = now(state) + DISPATCH_COOLDOWN;
 }
 
-function unstartedTopics(state, economy, projects) {
-  return Object.keys(TECHS).filter(id => !state.completed.includes(id) && !projects.some(p => p.id === id) &&
-    TECHS[id].work > 0 && TECHS[id].requires.every(req => state.completed.includes(req)) && eligibleCpu(economy,TECHS[id]) > 0);
+function archiveTarget(state, economy, projects, seed, preferred) {
+  const available = eligibleTopics(state).filter(id => TECHS[id].work > 0 && eligibleCpu(economy, TECHS[id]) > 0);
+  const current = new Map(projects.map(project => [project.id, project]));
+  const untouched = available.filter(id => !current.has(id));
+  if (untouched.length) return untouched.includes(preferred) ? preferred : untouched[seed % untouched.length];
+  // Compare fractions: 3 CPU-h on a later topic may represent less progress
+  // than 1 CPU-h on an early one. Catalog order breaks exact ties.
+  let least;
+  let lowest = 1;
+  for (const id of available) {
+    const project = current.get(id);
+    const progress = project.work / TECHS[id].work;
+    if (!project.licensed && progress < lowest) {
+      least = id;
+      lowest = progress;
+    }
+  }
+  return least;
 }
 
 function creditProject(state, result, earned, getEconomy, bankAllowed) {
   const economy = getEconomy(state);
   const projects = researchProjects(state);
-  const proof = result.gameId === 'proof-of-pattern';
+  const archive = result.gameId === 'escape-character';
   const role = ARCADE_ROLES[result.gameId];
-  let project = proof ? projects.find(p => p.id === result.techId && !p.licensed) : null;
-  let id = project?.id;
-  if (!proof) {
-    const candidates = unstartedTopics(state,economy,projects);
-    // Ordinary settlement honours the topic snapshotted at launch. A banked
-    // fragment waiting for an unlock chooses from the newly eligible set.
-    if (result.techId) id = candidates.includes(result.techId) ? result.techId : null;
-    else id = candidates.length ? candidates[result.seed % candidates.length] : null;
-    if (!id && bankAllowed && earned > 0) {
-      const previous = state.dispatch.fragment;
-      if (!previous || previous.score < earned) state.dispatch.fragment = { seed:result.seed, score:earned };
-      else result.keptFragment = true;
-      result.banked = true;
-    }
-  }
+  const id = archive ? archiveTarget(state, economy, projects, result.seed, result.techId) : result.techId;
+  let project = projects.find(p => p.id === id);
   const tech = TECHS[id];
   result.amount = 0;
-  if (!tech || !eligibleCpu(economy,tech)) return;
-  const remaining = tech.work - (project?.work || 0);
-  const maximum = Math.min(tech.work * role.researchShare, eligibleCpu(economy,tech) * role.productionHours);
-  const units = Math.min(Math.floor(remaining * WORK_UNITS + 1e-8), Math.floor(maximum * earned * WORK_UNITS + 1e-8));
-  if (!units) return;
-  if (!project) {
-    project = newResearchProject(id);
-    trackResearch(state, project);
+  if (archive) delete result.techId;
+  if (tech && !project?.licensed && eligibleCpu(economy, tech) && (archive || project)) {
+    const remaining = tech.work - (project?.work ?? 0);
+    const maximum = Math.min(tech.work * role.researchShare, eligibleCpu(economy,tech) * role.productionHours);
+    const remainingFraction = archive ? remaining / tech.work : 1;
+    const units = Math.min(Math.floor(remaining * WORK_UNITS + 1e-8), Math.floor(maximum * earned * remainingFraction * WORK_UNITS + 1e-8));
+    if (units > 0) {
+      if (!project) {
+        project = newResearchProject(id);
+        trackResearch(state, project);
+      }
+      project.work = (Math.round(project.work * WORK_UNITS) + units) / WORK_UNITS;
+      result.techId = id;
+      result.amount = units / WORK_UNITS;
+      return;
+    }
   }
-  project.work = (Math.round(project.work * WORK_UNITS) + units) / WORK_UNITS;
-  result.techId = id;
-  result.amount = units / WORK_UNITS;
+  if (archive && bankAllowed && earned > 0) {
+    const previous = state.dispatch.fragment;
+    if (!previous || previous.score < earned) state.dispatch.fragment = { seed:result.seed, score:earned };
+    else result.keptFragment = true;
+    result.banked = true;
+  }
 }
 
 export function redeemAttentionFragment(state, getEconomy, log) {
@@ -163,10 +176,10 @@ export function applyRelayHandover(state, build) {
 }
 
 // The grid keeps this percentage of the target's actual power bill off the treasury.
-// Standby supplies are accounted separately; a rebate can never be withdrawn as cash.
+// A rebate covers the target’s bills and cannot be withdrawn as cash.
 export function gridDiscount(state, site) {
   const effect = state.dispatch?.effects['black-start'];
-  if (effect?.siteId !== site.id || site.upkeepEscrow) return 0;
+  if (effect?.siteId !== site.id) return 0;
   return strength(state,'black-start');
 }
 

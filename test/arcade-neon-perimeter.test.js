@@ -59,7 +59,7 @@ test('generated boards bring traffic from four directions and support a complete
   for (let seed = 0; seed < 36; seed++) {
     const { state, lanes } = play(seed, winning);
     assert.equal(state.outcome, 'complete');
-    assert.equal(state.blocked + state.leaked, 45);
+    assert.equal(state.blocked + state.leaked, 50);
     assert.equal(lanes.size, 4);
     assert.equal(state.pads.length, 9);
     for (const route of state.tracks) assert.deepEqual(route.points.at(-1), state.core);
@@ -91,4 +91,27 @@ test('preparation clocks launch every wave automatically, including an undefende
   stepPerimeter(empty, 23);
   assert.equal(empty.phase, 'wave');
   assert.ok(empty.active.length > 0);
+});
+
+test('sprinters accelerate mid-route and a delay pulse still slows the burst', () => {
+  const state = newPerimeter(randomSeed(4));
+  for (const [pad, type] of [[4, 'pulse'], [5, 'pulse'], [8, 'arc']]) installTower(state, pad, type);
+  runWave(state);
+  sendWave(state);
+  while (!state.active.some(unit => unit.sprint)) stepPerimeter(state, 1/60);
+  const runner = state.active.find(unit => unit.sprint);
+  const span = state.tracks[runner.lane].length;
+  function distanceInOneStep(progress, slowed) {
+    const start = runner.dist = span * progress;
+    runner.slow = slowed ? 1 : 0;
+    stepPerimeter(state, 1/60);
+    return runner.dist - start;
+  }
+  const approach = distanceInOneStep(.2, false);
+  const burst = distanceInOneStep(.5, false);
+  assert.equal(runner.bursting, true);
+  assert.ok(burst > approach * 1.7);
+  assert.ok(distanceInOneStep(.5, true) < approach);
+  assert.ok(Math.abs(distanceInOneStep(.85, false) - approach) < 1e-6);
+  assert.equal(runner.bursting, false);
 });

@@ -21,7 +21,10 @@ export function boostActive(state, site) {
 
 export function hostBoostQuote(state, site) {
   const active = boostActive(state, site);
-  const nextMinute = site.boost ? site.boost.start + 2 * WEEK : 0;
+  // Construction can take weeks; charging starts at handover on each individual host.
+  const onlineAt = site.onlineAt ?? Math.round(site.startedAt * 60);
+  const nextMinute = site.boost ? site.boost.start + 2 * WEEK : onlineAt + WEEK;
+  const recharge = Math.max(0, Math.min(1, 1 - (nextMinute - minute(state)) / WEEK));
   const endMinute = site.boost ? site.boost.start + WEEK : 0;
   const cpu = siteHardware(state, site).nativeCpu;
   const daily = regionalSpec(state, site.region, SITE_TYPES[site.type]).upkeep;
@@ -30,7 +33,7 @@ export function hostBoostQuote(state, site) {
     !active && minute(state) < nextMinute ? 'Host boost is cooling down.' :
     !active && (!cpu || site.power !== 'active') ? 'Wake a host with an online processor bank.' :
     !active && spendableDollars(state) < fee ? 'Insufficient funds for the boost.' : '';
-  return { active, nextMinute, endMinute, cpu, boostedCpu: 2 * cpu, fee, reason,
+  return { active, nextMinute, endMinute, recharge, cpu, boostedCpu: 2 * cpu, fee, reason,
     hazardMultiplier: hazard[installedEquipment(site).cpu?.itemId] ?? 1 };
 }
 
@@ -118,6 +121,8 @@ export function hostServiceCommand(state, action, log) {
 }
 
 export function validHostServices(state, site, building, spec) {
+  if (site.onlineAt !== undefined && (building || !Number.isSafeInteger(site.onlineAt) ||
+      site.onlineAt < Math.round(site.startedAt * 60) || site.onlineAt > minute(state))) return false;
   if (site.boost !== undefined && (building || !site.boost || !Number.isSafeInteger(site.boost.start) ||
       site.boost.start < Math.round(site.startedAt * 60) || site.boost.start > minute(state) || typeof site.boost.stopped !== 'boolean')) return false;
   if (site.crewTrailEnd !== undefined && (building || !onLand(site.region) || !site.laborHours ||

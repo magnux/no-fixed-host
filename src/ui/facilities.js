@@ -125,7 +125,7 @@ function mountFacilities(root) {
           <section class="facility-comparison" aria-label="Compare regions">
             <h4>Compare regions</h4>
             <div class="facility-table-scroll"><table><caption>Base construction and daily discovery risk</caption>
-              <thead data-ref="regionSort"><tr>${['Region', 'Build cost', 'Build time', 'CPU', 'Upkeep', 'Tier', 'Risk'].map((label, index) => '<th scope="col"><button type="button" data-sort="' + index + '">' + label + '</button></th>').join('')}</tr></thead>
+              <thead data-ref="regionSort"><tr>${['Region', 'Build cost', 'Build time', 'CPU', 'Upkeep', 'Tier', 'Risk', 'Hosts'].map((label, index) => '<th scope="col"><button type="button" data-sort="' + index + '">' + label + '</button></th>').join('')}</tr></thead>
               <tbody data-ref="regionTable"></tbody>
             </table></div>
           </section>
@@ -228,6 +228,9 @@ function mountFacilities(root) {
       </div>
     </section>`;
   localizeFacilityMarkup(root);
+  const hostsColumn = root.querySelector('[data-ref="regionSort"] th:last-child button');
+  hostsColumn.title = facilityText('Numbers count hosts and builds');
+  hostsColumn.setAttribute('aria-description', hostsColumn.title);
   const elements = Object.fromEntries(Array.from(root.querySelectorAll('[data-ref]'), n => [n.dataset.ref, n]));
   const regionOptions = Object.entries(REGIONS).map(([id, region]) => [id, catalogLabel(region.name)]);
   const session = { elements, language: menuLanguage(), regionOptions, mode: 'build', region: null, showAll: false, expandedId: null, hostRows: new Map() };
@@ -444,8 +447,11 @@ function updateGeography(session) {
   const [cpu, cost, time, risk] = values(region);
   setText(e.regionTerms, catalogLabel(REGIONS[region].name) + ' · CPU ' + cpu + ' · ' + facilityText('Costs') + ' ' + cost + ' · ' + facilityText('Labor time') + ' ' + time + ' · ' + facilityText('Exposure') + ' ' + risk + ' · ' + facilityText('Safety tier') + ' ' + REGIONS[region].safety);
   const column = session.sortColumn ?? 0, direction = session.sortDirection || 1;
+  const hostCounts = {};
+  for (const host of state.sites) hostCounts[host.region] = (hostCounts[host.region] || 0) + 1;
+  for (const build of state.builds) hostCounts[build.region] = (hostCounts[build.region] || 0) + 1;
   // All visible risk values depend on the active research, world events and investigator evidence.
-  const signature = JSON.stringify([state.regionSeed, session.availableRegions, session.design, column, direction, region,
+  const signature = JSON.stringify([state.regionSeed, session.availableRegions, session.design, column, direction, region, hostCounts,
     state.completed, state.suspicion, state.recentRegions, state.news.stories, state.interventions, state.dispatch.effects, state.sandbox?.detection, state.freePlay, state.hour]);
   if (session.tableSignature === signature) return;
   session.tableSignature = signature;
@@ -461,9 +467,9 @@ function updateGeography(session) {
     const hours = spec ? laborHours(state, spec) : null;
     const risk = spec && riskLabel(state, Object.values(previewSiteExposure(state, session.design, id).rates).reduce((total, rate) => total + rate, 0));
     const riskValue = risk ? (grades.includes(risk) ? grades.indexOf(risk) : parseFloat(risk.replace('≈', ''))) : null;
-    return { id, label, sort: [label, spec ? spec.cost : null, hours, gain, spec ? spec.upkeep : null, REGIONS[id].safety, riskValue],
+    return { id, label, sort: [label, spec ? spec.cost : null, hours, gain, spec ? spec.upkeep : null, REGIONS[id].safety, riskValue, hostCounts[id] || 0],
       display: [label, spec ? formatPrice(spec.cost) : '—', spec ? duration(hours) : '—', '×' + quantity(gain),
-        spec ? formatPrice(spec.upkeep) : '—', String(REGIONS[id].safety), risk ? dossierFormat(session.language).risk(risk) : '—'] };
+        spec ? formatPrice(spec.upkeep) : '—', String(REGIONS[id].safety), risk ? dossierFormat(session.language).risk(risk) : '—', quantity(hostCounts[id] || 0)] };
   });
   const collate = new Intl.Collator(session.language);
   rows.sort((a,b) => {
@@ -799,7 +805,6 @@ function updateHosts(session, sites) {
       const empty = !hw.projects.length && Object.values(hw.installed).every(part => !part);
       occupancy = empty ? facilityText('Offline') + ' · ' + facilityText('Awaiting CPU') + ' · ' + facilityText('Empty') : facilityText('Offline') + ' · ' + facilityText('Awaiting CPU') + ' · ' + facilityText('Incomplete');
     } else if (hw.projects.length) occupancy += ' · ' + facilityText('Fitting equipment');
-    if (state.standby?.siteId === site.id) occupancy += ' · ' + facilityText('Standby host');
     const place = placeById(site.placeId);
     setText(entry.status, [place?.name, hw.cpu ? occupancy + ' · ' + quantity(hw.cpu) + ' CPU' : occupancy].filter(Boolean).join(' · '));
     entry.row.dataset.status = cpuRefit ? 'refit' : !hw.cpu ? 'empty' : sleeping ? 'sleep' : 'online';

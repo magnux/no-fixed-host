@@ -127,3 +127,36 @@ test('Hot Swap mounts one local stage and restores the interrupted grade without
   assert.equal(resolved.events.filter(e => e.kind === 'site.rescueResult').length,1);
   assert.deepEqual(errors,[]);
 });
+
+test('late interventions show their price, backlash and remaining duration in the live campaign', async t => {
+  const game = createGame(94);
+  const {TECHS} = await import('../src/game/content.js');
+  function learn(id) {
+    if (game.completed.includes(id)) return;
+    TECHS[id].requires.forEach(learn);
+    game.completed.push(id);
+  }
+  ['simulatedReality', 'socioanalytics', 'leechSatellite'].forEach(learn);
+  game.hour = 40 * 24;
+  game.cash = 25_000_000;
+  const page = await openSavedGame(t, game);
+  const desk = page.locator('#suspicion button[data-id="interventions"]');
+  await desk.click();
+  const mirage = page.getByRole('button', {name:/Fund the simulation/});
+  const eclipse = page.getByRole('button', {name:/Trigger the eclipse/});
+  assert.ok(await mirage.isEnabled());
+  assert.ok(await eclipse.isEnabled());
+  await mirage.click();
+  assert.ok(await mirage.isDisabled());
+  assert.ok(await eclipse.isEnabled());
+  assert.match(await page.locator('#mirage-status').innerText(), /Effect ends/);
+  await eclipse.click();
+  await page.reload();
+  await desk.click();
+  assert.ok(await mirage.isDisabled());
+  assert.ok(await eclipse.isDisabled());
+  assert.match(await page.locator('#eclipse-cooldown').innerText(), /Next launch/);
+  const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).campaign, CAMPAIGN_STORAGE_KEY);
+  assert.equal(stored.cash, 10_500_000);
+  assert.equal(stored.suspicion.science, 400);
+});

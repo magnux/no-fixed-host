@@ -3,7 +3,7 @@ import { REGIONS } from '../game/content.js';
 import { placeById } from '../game/places.js';
 import { rescueContact } from '../game/rescues.js';
 import { createArcadeRound } from '../arcade/round.js';
-import { publicCampaignQuote, scientificStudyQuote, studyCases } from '../game/interventions.js';
+import { DIVERSIONS, diversionQuote, publicCampaignQuote, scientificStudyQuote, studyCases } from '../game/interventions.js';
 import { spendableDollars } from '../game/treasury.js';
 import { catalogLabel, menuLanguage } from './localization.js';
 import { translatedGroup } from './dispatch-translations.js';
@@ -17,6 +17,13 @@ const money = value => hudFormat().money(value);
 const stamp = minute => campaignStamp(minute, menuLanguage());
 const regionName = id => catalogLabel(REGIONS[id]?.name || id);
 const mounted = new WeakMap();
+
+function diversionCard(id, spec) {
+  return `<section aria-labelledby="${id}-heading"><h3 id="${id}-heading">${icon(id === 'mirage' ? 'shield' : 'globe')}${text(spec.title)}</h3>
+    <p>${text(spec.description)}</p><p class="intervention-interval" id="${id}-terms">${text(spec.gate)} ${text('Cooldown')} · ${spec.cooldownDays} ${text('days')}.</p>
+    <p id="${id}-status" class="intervention-status"></p><p id="${id}-cooldown" class="intervention-status"></p>
+    <div class="intervention-order"><button type="button" data-action="launch-diversion" data-id="${id}" aria-describedby="${id}-terms ${id}-status ${id}-cooldown ${id}-balance"></button><small id="${id}-balance"></small></div></section>`;
+}
 
 function mount(view) {
   const panel = document.createElement('section');
@@ -40,6 +47,7 @@ function mount(view) {
         <p id="study-status" class="intervention-status"></p><p id="study-cooldown" class="intervention-status"></p>
         <div class="intervention-order"><button type="button" data-action="commission-study" aria-describedby="study-status study-cooldown study-balance"></button>
         <small id="study-balance"></small></div></section>
+      ${Object.entries(DIVERSIONS).map(([id,spec]) => diversionCard(id,spec)).join('')}
     </div>
     <section class="tip-rules" aria-labelledby="tip-rules-heading"><h3 id="tip-rules-heading">${text('Facility rescue')}</h3>
       <p>${text('One discovery in six opens a Hot Swap extraction. Another one in six offers a payment to the group’s contact. Paying the quote guarantees the host.')}</p>
@@ -83,15 +91,21 @@ function refresh(v, state) {
     ['campaign', 'launch-campaign', 'Launch campaign', publicQuote, 'Next launch', campaign ? text('Campaign ends') + ' ' + stamp(campaign.endsAt) : ''],
     ['study', 'commission-study', 'Commission study', studyQuote, 'Next commission', studyStatus],
   ];
+  for (const [id, spec] of Object.entries(DIVERSIONS)) {
+    const quote = diversionQuote(state, id);
+    const status = quote.endsAt > now ? text('Effect ends') + ' ' + stamp(quote.endsAt) : '';
+    orders.push([id, 'launch-diversion', spec.action, quote, 'Next launch', status]);
+  }
   for (const [id, action, label, quote, next, status] of orders) {
-    const button = panel.querySelector('[data-action="' + action + '"]');
+    const button = panel.querySelector('#' + id + '-heading').parentElement.querySelector('[data-action="' + action + '"]');
     const labelText = text(label) + ' · ' + money(quote.cost);
     if (button.textContent !== labelText) button.textContent = labelText;
     button.disabled = Boolean(quote.reason);
     if (id === 'study') button.dataset.caseId = select.value;
     const cooling = quote.availableAt > now;
     setLine(panel.querySelector('#' + id + '-cooldown'), cooling ? text(next) + ' · ' + stamp(quote.availableAt) : '');
-    setLine(panel.querySelector('#' + id + '-status'), status || (quote.reason && !cooling ? text(quote.reason) : ''));
+    const showReason = quote.reason && !cooling && quote.reason !== DIVERSIONS[id]?.gate;
+    setLine(panel.querySelector('#' + id + '-status'), status || (showReason ? text(quote.reason) : ''));
     const funds = spendableDollars(state) - quote.cost;
     setLine(panel.querySelector('#' + id + '-balance'), funds >= 0 ? text('Funds after payment') + ' · ' + money(funds) : text('Insufficient funds'));
   }

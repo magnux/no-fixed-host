@@ -1,4 +1,4 @@
-import { candidates, jumpLimit, layers, pulseJump, selectRelay, startJump, tickJump } from '../migration.js';
+import { candidates, pulseJump, selectRelay, startJump, tickJump } from '../migration.js';
 import { createMigrationView } from './migration-scene.js';
 import { keyboardForGame } from './keyboard.js';
 import { mountKeyboardEditor } from './keyboard-editor.js';
@@ -17,10 +17,10 @@ export async function openFirstJump({ closeLabel = 'Close drill', sfx = () => {}
   dialog.innerHTML = `
     <header class="jump-head"><div><p>Migration drill</p><h2 id="jump-title">First Jump</h2></div>
       <button type="button" data-close></button></header>
-    <p id="jump-brief">Reach Haven across four links. Choose a lit relay, then tap quickly to build launch speed. In flight, tap to lift and release to fall. Stay near the wire, dodge amber listeners, and line up with the socket.</p>
-    <label class="jump-keys">Patrol timing <select data-patrol>
-      <option value="0">Reference route</option><option value="2.75">Close call · early sweep</option>
-      <option value="4.8">Recovery · late sweep</option><option value="new">Fresh sweep</option>
+    <p id="jump-brief">Plot a route through the mesh to Haven. Choose a lit relay, then tap quickly to build launch speed. In flight, tap to lift and release to fall. Stay near the wire and dock inside the socket. Amber listeners sweep vertically, pink skaters ride a wire, and blue orbiters circle the midpoint of a wire.</p>
+    <label class="jump-keys">Relay mesh <select data-patrol>
+      <option value="new">New network each run</option><option value="0">Reference route</option><option value="2.75">Close call · early sweep</option>
+      <option value="4.8">Recovery · late sweep</option>
     </select></label>
     <div class="jump-stage" aria-label="Network map and live packet flight"></div>
     <dl class="jump-stats">
@@ -41,7 +41,7 @@ export async function openFirstJump({ closeLabel = 'Close drill', sfx = () => {}
   const restart = select('[data-restart]'), close = select('[data-close]'), status = select('.jump-message');
   const signal = select('[data-signal]'), count = select('[data-links]'), clock = select('[data-clock]');
   const returnFocus = document.activeElement;
-  let state = startJump(), game, previousTime, frameId, routeKey = '', statusKey = '';
+  let state = startJump(Math.random), game, previousTime, frameId, routeKey = '', statusKey = '';
   let viewReady = false, editingKeys = false;
   const keyboard = keyboardForGame('first-jump');
   function showKeys() {
@@ -66,7 +66,7 @@ export async function openFirstJump({ closeLabel = 'Close drill', sfx = () => {}
       if (active) options.forEach((index, i) => {
         const b = document.createElement('button');
         b.type = 'button';
-        b.textContent = `${keyboard.label('Digit' + (i + 1))} · ${layers[state.hop + 1][index].name}`;
+        b.textContent = `${keyboard.label('Digit' + (i + 1))} · ${state.mesh.layers[state.hop + 1][index].name}`;
         b.disabled = !docked;
         b.addEventListener('click', () => { choose(index); pulse.focus({ preventScroll: true }); });
         routes.append(b);
@@ -75,8 +75,8 @@ export async function openFirstJump({ closeLabel = 'Close drill', sfx = () => {}
     }
     [...routes.children].forEach((b, i) => b.setAttribute('aria-pressed', String(candidates(state)[i] === state.choice)));
     set(signal, !active ? endings[state.outcome] : docked ? Math.floor(state.energy) + '% charged' : (state.offset > 8 ? 'Below wire' : state.offset < -8 ? 'Above wire' : 'On wire'));
-    set(count, `${state.hop} / 4`);
-    set(clock, Math.max(0, Math.ceil(jumpLimit - state.elapsed)) + ' s');
+    set(count, `${state.hop} / ${state.mesh.links.length}`);
+    set(clock, Math.max(0, Math.ceil(state.limit - state.elapsed)) + ' s');
     dialog.dataset.alert = String(state.outcome === 'traced');
     dialog.dataset.flight = state.phase;
     dialog.dataset.hop = state.hop;
@@ -88,7 +88,7 @@ export async function openFirstJump({ closeLabel = 'Close drill', sfx = () => {}
       set(status, state.reason || 'A second copy of you is awake on Haven.');
       restart.focus();
     } else if (!docked) set(status, 'Packet airborne. Tap to rise, coast to fall. Dock inside the mint receiver.');
-    else set(status, `${layers[state.hop][state.relay].name} online. Choose your next relay and pulse to launch.`);
+    else set(status, `${state.mesh.layers[state.hop][state.relay].name} online. Choose your next relay and pulse to launch.`);
   }
   function update(time) {
     const dt = previousTime === undefined ? 0 : Math.min(.1, (time - previousTime) / 1000);
@@ -133,9 +133,10 @@ export async function openFirstJump({ closeLabel = 'Close drill', sfx = () => {}
   });
   function restartFlight() {
     resetAudioRound();
-    state = startJump();
     const timing = select('[data-patrol]').value;
-    state.time = timing === 'new' ? Math.random()*6 : Number(timing);
+    state = startJump(timing === 'new' ? Math.random : undefined);
+    if (timing !== 'new') state.time = Number(timing);
+    routeKey = statusKey = '';
     render();
     pulse.focus();
     schedule();

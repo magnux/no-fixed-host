@@ -11,6 +11,7 @@ import { catalogLabel, menuLanguage, translate } from './localization.js';
 import './arcade-dock.css';
 
 const catalog = new Map(minigames.map(game => [game.id, game]));
+const editable = 'input, select, textarea, [contenteditable]:not([contenteditable="false"]), [role="textbox"]';
 const receiptKey = 'no-fixed-host:dispatch-flight';
 const text = (en, es) => menuLanguage().startsWith('es') ? es : en;
 function targetName(state, offer) {
@@ -84,9 +85,23 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
     disposeRound();
     onCommand({ type: 'end-dispatch', eventId: current.eventId, outcome, performance });
     update();
+    if (!blocked() && !document.activeElement?.closest(editable)) {
+      document.getElementById('workspace')?.focus({ preventScroll: true });
+    }
   }
   function blocked() {
     return document.hidden || !windowAwake || Boolean(document.querySelector('dialog[open],#menu[open]'));
+  }
+  function focusStage() {
+    if (session?.stage && !blocked() && !document.activeElement?.closest(editable)) {
+      session.stage.focus({ preventScroll: true });
+    }
+  }
+  // Let campaign controls perform their click first. Text fields, sliders, menus
+  // and dialogs retain their native input. Tab navigation remains unrestricted.
+  function afterCampaignClick(event) {
+    if (!session || root.contains(event.target) || event.target.closest?.(editable + ', label, #menu, dialog')) return;
+    focusStage();
   }
   function syncPause() {
     const local = session;
@@ -105,6 +120,7 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
       local.audio = openAudio?.(local.game.id, local.library);
       if (local.musicMode) local.audio?.setMusicMode(local.musicMode);
       if (local.radioEnabled !== undefined) local.audio?.radio?.setEnabled(local.radioEnabled);
+      focusStage();
     }
   }
 
@@ -117,7 +133,7 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
     const leave = make('button', 'arcade-leave', text('Leave', 'Salir'));
     leave.type = 'button';
     leave.dataset.dispatchLeave = '';
-    leave.addEventListener('click', () => { settle('abandoned', local.round?.getScore() || 0); main.querySelector('[data-dispatch-result]')?.focus({preventScroll:true}); });
+    leave.addEventListener('click', () => settle('abandoned', local.round?.getScore() || 0));
     bar.append(gameName, leave);
     const area = make('div', 'arcade-round-area');
     area.dataset.dispatchControls = '';
@@ -139,6 +155,7 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
     campaignHint.dataset.dispatchClock = '';
     local.campaignHint = campaignHint;
     main.append(bar, heldLabel, area, campaignHint);
+    local.stage = stage;
     local.area = area;
     local.heldLabel = heldLabel;
 
@@ -161,9 +178,7 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
       },
       finish(outcome, detail, result) {
         if (session !== local) return;
-        const retainFocus = local.area.contains(document.activeElement);
         settle(outcome, result?.score);
-        if (retainFocus) main.querySelector('[data-dispatch-result]')?.focus({ preventScroll: true });
       },
       onError() {
         if (session === local) {
@@ -174,7 +189,14 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
     });
     local.round = round;
     area.addEventListener('focusout', event => {
-      if (!area.contains(event.relatedTarget)) round.clearInputs();
+      if (area.contains(event.relatedTarget)) return;
+      round.clearInputs();
+      // A game can disable or hide its focused button during a click or a later frame.
+      // The browser then sends the next key to the campaign unless we recover focus.
+      if (!event.relatedTarget) queueMicrotask(() => {
+        if (session === local && document.activeElement === document.body &&
+            (!event.target.isConnected || event.target.matches(':disabled') || event.target.closest('[hidden]'))) focusStage();
+      });
     });
     stage.addEventListener('pointerdown', () => stage.focus({ preventScroll: true }), { capture: true });
     syncPause();
@@ -357,6 +379,7 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
   observer.observe(document.body, { subtree:true, attributes:true, attributeFilter:['open'] });
   const blur = () => { windowAwake = false; syncPause(); };
   const focus = () => { windowAwake = true; syncPause(); };
+  window.addEventListener('click', afterCampaignClick);
   window.addEventListener('blur', blur);
   window.addEventListener('focus', focus);
   document.addEventListener('visibilitychange', syncPause);
@@ -364,6 +387,7 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
     pending = null;
     disposeRound();
     observer.disconnect();
+    window.removeEventListener('click', afterCampaignClick);
     window.removeEventListener('blur', blur);
     window.removeEventListener('focus', focus);
     document.removeEventListener('visibilitychange', syncPause);

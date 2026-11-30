@@ -3,6 +3,15 @@ import { GROUPS, REGIONS } from '../game/content.js';
 import { catalogTranslation } from './catalog-languages.js';
 
 const phrases = {
+  'Requires Sociology.': 'Requiere Sociología.',
+  'Requires Simulated Reality and Socioanalytics.': 'Requiere Realidad simulada y Socioanalítica.',
+  'Requires Leech Satellite and Advanced Media Manipulation.': 'Requiere Satélite parásito y Manipulación avanzada de los medios.',
+  'Phantom Crisis': 'Crisis fantasma', 'Orbital Eclipse': 'Eclipse orbital',
+  'Cooldown': 'Recarga', 'days': 'días', 'Fund the simulation': 'Financiar la simulación', 'Trigger the eclipse': 'Activar el eclipse',
+  'A simulated city reports a night of phantom attacks. For four days, Intelligence discovery rates fall by 50%. The Public immediately gains 3 evidence points.':
+    'Una ciudad simulada informa de una noche de ataques fantasma. Durante cuatro días, la tasa de detección de Inteligencia baja un 50 %. El público gana 3 puntos de pruebas de inmediato.',
+  'An electromagnetic pulse blacks out orbital news relays. For two days, Press discovery rates fall by 65%. Scientists immediately gain 4 evidence points.':
+    'Un pulso electromagnético silencia los repetidores orbitales de noticias. Durante dos días, la tasa de detección de la prensa baja un 65 %. Los científicos ganan 4 puntos de pruebas de inmediato.',
   'Facility rescue': 'Rescate de instalación', 'Extraction window':'Ventana de extracción',
   'Unfiled report':'Informe sin entregar', 'Play Hot Swap':'Jugar a Hot Swap', 'Pay contact':'Pagar al contacto',
   'Accept facility loss':'Aceptar pérdida de la instalación', 'Resolve extraction':'Resolver extracción',
@@ -42,13 +51,17 @@ const phrases = {
   'Activity log': 'Registro de actividad',
 };
 
-export const interventionText = (message, language) => language === 'es' ? phrases[message] ?? message : message;
+export const interventionText = (message, language) => language.startsWith('es') ? phrases[message] ?? message : message;
 
 export function interventionDispatch(event, language) {
-  if (language !== 'es') return null;
+  if (!language.startsWith('es')) return null;
   const region = catalogTranslation(language, REGIONS[event.region]?.name || '');
   const group = catalogTranslation(language, GROUPS[event.group]?.name || '');
   switch (event.kind) {
+    case 'news.diversion':
+      if (event.diversionId === 'mirage') return { headline: phrases['Phantom Crisis'], text: 'Inteligencia dedica cuatro días a comprobar las imágenes de una ciudad simulada. El público gana tres puntos de pruebas.' };
+      if (event.diversionId === 'eclipse') return { headline: phrases['Orbital Eclipse'], text: 'Un destello dejó en silencio los repetidores orbitales. La prensa tardará dos días en recuperar las emisiones. Los científicos ganan cuatro puntos de pruebas.' };
+      return null;
     case 'news.campaign': return { headline: 'Campaña pública en marcha', text: 'La campaña acelera el descenso de las pruebas del público durante siete noches.' };
     case 'news.expose': return { headline: 'El patrocinador queda al descubierto', text: group + ' ha identificado al patrocinador y suma tres puntos de pruebas.' };
     case 'news.study': return { headline: 'Estudio científico encargado', text: 'El laboratorio volverá a examinar el caso de ' + region + '. El informe se publicará en siete días.' };

@@ -113,27 +113,26 @@ for (let seed=1;seed<=samples;seed++) {
   }
 }
 
-function standbyAndRetainer(seed, type, region) {
+function sleepingBackupAndRetainer(seed, type, region) {
   const s = mature(seed);
   const primary = host(s,type,region,8);
   command(s, {type:'acquire-datacenter',region:'africaSouth',replacementRegion:'europeEast'});
-  const standby = s.sites.at(-1);
-  command(s, {type:'designate-standby',siteId:standby.id,primaryId:primary.id});
+  const backup = s.sites.at(-1);
+  command(s, {type:'power',id:backup.id,power:'sleep'});
   const before = overview(s).activeCpu;
   forceFinding(s,primary,'science');
   advanceMinutes(s,1,{tipPolicy:'decline'});
   assert.equal(s.lastDiscovery.siteId,primary.id);
-  assert.equal(standby.power,'active');
-  assert.ok(standby.upkeepEscrow > 0);
-  assert.equal(s.events.filter(e=>e.kind==='site.standbyActivated').length,1);
+  assert.equal(backup.power,'sleep');
+  command(s, {type:'power',id:backup.id,power:'active'});
   const after = overview(s).activeCpu;
-  forceFinding(s,standby,'news');
+  forceFinding(s,backup,'news');
   advanceMinutes(s,1,{tipPolicy:'decline'});
-  assert.equal(s.lastDiscovery.siteId,standby.id);
+  assert.equal(s.lastDiscovery.siteId,backup.id);
   const replacement = s.sites.find(site=>site.vendorReplacement);
   assert.equal(replacement.region,'europeEast');
   assert.ok(validateSave(s));
-  return {region,primaryCpu:before,standbyCpu:after,retainedReplacementCpu:overview(s).activeCpu,
+  return {region,primaryCpu:before,awakenedBackupCpu:after,retainedReplacementCpu:overview(s).activeCpu,
     replacementSite:replacement.region,status:s.status};
 }
 
@@ -159,5 +158,5 @@ const footprint = Object.fromEntries(Object.entries(measures).map(([key,table]) 
     return [name,{p10:q(.1), median:q(.5),p90:q(.9)}];
   }))]));
 console.log(JSON.stringify({samples,regions:profiles.length,communities:communities.size,stages:[...stages].sort(),
-  policies:policyResults,perGroup,footprint,recovery:[standbyAndRetainer(91,'lunarFacility','moon'),
-    standbyAndRetainer(144,'scientificOutpost','farReaches')]},null,2));
+  policies:policyResults,perGroup,footprint,recovery:[sleepingBackupAndRetainer(91,'lunarFacility','moon'),
+    sleepingBackupAndRetainer(144,'scientificOutpost','farReaches')]},null,2));

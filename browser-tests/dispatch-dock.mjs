@@ -38,12 +38,15 @@ test('arcade captures only its own keys and suspends across menu and shell dialo
   const now = new Date('2026-02-01T12:00:00Z');
   await page.clock.install({ time:now });
   await page.clock.pauseAt(new Date(now.getTime() + 2000));
-  await dock.locator('[data-stage]').focus();
+  const stage = dock.locator('[data-stage]');
+  await page.locator('#pause').click();
+  assert.ok(await stage.evaluate(el => el === document.activeElement), 'Pausing the campaign returns the keyboard to the drone');
   await page.keyboard.press('r');
   assert.equal(await page.locator('#view').getAttribute('data-view'), 'overview');
   await page.keyboard.press('d');
   await page.clock.runFor(1100);
   const hud = dock.locator('[data-hud]');
+  assert.match(await hud.textContent(), /Lane 3\/4/, 'The first movement key after Pause reaches the arcade');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.querySelector('#menu').open);
   const held = await hud.textContent();
@@ -61,8 +64,15 @@ test('arcade captures only its own keys and suspends across menu and shell dialo
   assert.notEqual(await hud.textContent(), held);
   await page.locator('#nav button[data-id="research"]').click();
   assert.equal(await page.locator('#view').getAttribute('data-view'), 'research');
+  assert.ok(await stage.evaluate(el => el === document.activeElement));
+  const slider = page.locator('#view input[type="range"]').first();
+  await slider.click();
+  assert.ok(await slider.evaluate(el => el === document.activeElement), 'An edited slider keeps its native keyboard controls');
+  await page.locator('#pause').click();
+  assert.ok(await stage.evaluate(el => el === document.activeElement));
   assert.equal(await dock.getAttribute('data-arcade-state'), 'playing');
   await dock.locator('[data-dispatch-leave]').click();
+  assert.equal(await page.evaluate(() => document.activeElement.id),'workspace');
   const state = await save(page);
   assert.equal(state.dispatch.active, null);
   assert.equal(state.dispatch.lastResult.outcome, 'abandoned');
@@ -104,13 +114,21 @@ test('earned tokens bank a proportional payout on Leave while the campaign clock
   // Pilot four scheduled rows with the normal flight controls and leave early.
   await page.keyboard.press('a'); await page.keyboard.press('d');
   let lane=1, elapsed=0;
-  for (const row of rows.slice(0,4)) {
-    while(lane!==row.coin) {
-      const direction=Math.sign(row.coin-lane); await page.keyboard.press(direction<0?'a':'d');
+  async function steerTo(laneTarget) {
+    while(lane!==laneTarget) {
+      const direction=Math.sign(laneTarget-lane); await page.keyboard.press(direction<0?'a':'d');
       lane+=direction;
     }
-    const at=Math.ceil(row.time*1000)+75;
+  }
+  async function advanceTo(time) {
+    const at=Math.ceil(time*1000)+45;
     await page.clock.runFor(at-elapsed); elapsed=at;
+  }
+  for (const row of rows.slice(0,4)) {
+    await steerTo(row.gap);
+    await advanceTo(row.trafficTime);
+    await steerTo(row.coin);
+    await advanceTo(row.time);
   }
   assert.match(await dock.locator('[data-hud]').textContent(),/Coins 4/);
   await dock.locator('[data-dispatch-leave]').click();
@@ -122,6 +140,27 @@ test('earned tokens bank a proportional payout on Leave while the campaign clock
   await page.reload();
   assert.equal((await save(page)).dispatch.lastResult.amount,result.dispatch.lastResult.amount);
   assert.equal(await arcade(page).getByRole('button',{name:/Play Toll Skimmer/}).count(),0);
+});
+
+test('a tower button disabling or disappearing returns keyboard control to the active round', async t => {
+  const {createGame} = await import('../src/game/engine.js');
+  const {issueAttention} = await import('../src/game/attention.js');
+  const {encodeCampaign} = await import('../src/persistence.js');
+  const campaign = createGame(5);
+  issueAttention(campaign, ['neon-perimeter']);
+  const {page} = await fresh(t);
+  await page.evaluate(([key,json]) => localStorage.setItem(key,json), [CAMPAIGN_STORAGE_KEY,encodeCampaign(campaign)]);
+  await page.reload();
+  const dock = arcade(page);
+  await dock.getByRole('button',{name:/Play Neon Perimeter/}).click();
+  await dock.getByRole('button',{name:/Pulse.*2/}).click();
+  await page.waitForFunction(() => document.activeElement.matches('#arcade-dock [data-stage]'));
+  await page.keyboard.press('2');
+  assert.match(await dock.locator('[data-hud]').textContent(), /2 East approach \(empty\)/);
+  await dock.getByRole('button',{name:/Send wave/}).click();
+  await page.waitForFunction(() => document.activeElement.matches('#arcade-dock [data-stage]'));
+  await page.keyboard.press('r');
+  assert.equal(await page.locator('#view').getAttribute('data-view'),'overview');
 });
 
 test('a completed ranked round keeps its performance grade while showing the earned effect strength', async t => {

@@ -5,17 +5,17 @@ const faces = ['north', 'east', 'south', 'west'];
 const samples = [
   {
     edges: [[3,4], [4,1], [1,0], [1,2], [2,5], [4,7], [7,6], [7,8]],
-    source: [3,west], probes: [[0,north], [5,east], [6,south], [8,east]],
-    finding: 'The four bursts share one pulse. Their different arrival times can be explained by a branching relay.',
+    source: [3,west], probes: [[0,north], [5,east], [6,south]],
+    finding: 'The three bursts share one pulse. Their different arrival times can be explained by a branching relay.',
   },
   {
     edges: [[4,3], [4,5], [4,1], [1,0], [1,2], [3,6], [6,7], [7,8]],
-    source: [3,west], probes: [[2,east], [0,north], [5,east], [8,south]],
-    finding: 'Four traces that looked independent are copies. One persistent signal accounts for every observation.',
+    source: [3,west], probes: [[2,east], [0,north], [8,south]],
+    finding: 'Three traces that looked independent are copies. One persistent signal accounts for every observation.',
   },
   {
     edges: [[3,0], [0,1], [1,4], [4,5], [5,2], [4,7], [7,8], [3,6]],
-    source: [3,west], probes: [[6,south], [1,north], [2,north], [8,east]],
+    source: [3,west], probes: [[6,south], [2,north], [8,east]],
     finding: 'The last receiver confirms the timestamp of the original transmission.',
   },
 ];
@@ -130,16 +130,17 @@ export function tickTrace(run, seconds) {
   if (run.remaining === 0) run.outcome = run.recorded ? 'partial' : 'failed';
 }
 
-export function submitTrace(run) {
-  if (run.outcome) return;
-  if (!readPattern(run.model).complete) { tickTrace(run, 4); return 'miss'; }
+export function rotateTrace(run, cell, amount) {
+  if (run.outcome) return false;
+  run.model.masks[cell] = turnMask(run.model.masks[cell], amount);
+  if (!readPattern(run.model).complete) return false;
   run.recorded++;
   if (run.recorded === traceCount) run.outcome = 'complete';
   else run.model = capture(run);
-  return 'recorded';
+  return true;
 }
 
-function draw(ctx, model, reading, selected, markLeaks, time, run) {
+function draw(ctx, model, reading, selected, time, run) {
   const line = (x, y, x2, y2, color, size = 1) => {
     ctx.strokeStyle = color; ctx.lineWidth = size;
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x2, y2); ctx.stroke();
@@ -190,7 +191,7 @@ function draw(ctx, model, reading, selected, markLeaks, time, run) {
   ctx.fillStyle = meterColor; ctx.fillRect(left, height - 5, span * 3 * run.remaining / archiveWindow, 3);
   terminal(model.source, 'INPUT', true, true);
   model.probes.forEach((port, i) => terminal(port, String.fromCharCode(65 + i), reading.lit.has(i)));
-  if (markLeaks) for (const [cell, side] of reading.leaks) {
+  for (const [cell, side] of reading.leaks) {
     const [x, y] = center(cell), px = x + dx[side] * 27, py = y + dy[side] * 27;
     line(px - 3, py - 3, px + 3, py + 3, '#ff937c', 2);
     line(px - 3, py + 3, px + 3, py - 3, '#ff937c', 2);
@@ -201,19 +202,19 @@ export default function mount(api) {
   const run = newTraceRun(api.random);
   api.scoreFrom(() => run.recorded / traceCount);
   const { canvas, ctx } = api.canvas(width, height);
-  let selected = run.model.source[0], rotations = 0, markLeaks = false, time = 0;
+  let selected = run.model.source[0], rotations = 0, time = 0;
   let reading, lastPaint = -1, lastSecond = -1;
   function describeCell() {
     const ports = faces.filter((_, d) => run.model.masks[selected] & (1 << d));
     return 'Tile ' + (selected + 1) + ' connects ' + ports.join(', ') + '.';
   }
   function paint() {
-    draw(ctx, run.model, reading, selected, markLeaks, time, run);
+    draw(ctx, run.model, reading, selected, time, run);
     lastPaint = time;
   }
   function hud() {
     lastSecond = Math.ceil(run.remaining);
-    api.setHud('Trace ' + Math.min(run.recorded + 1, traceCount) + '/3 · Sweep in ' + lastSecond + 's · ' + reading.lit.size + ' / 4 observations · Tile ' + (selected + 1));
+    api.setHud('Trace ' + Math.min(run.recorded + 1, traceCount) + '/3 · Sweep in ' + lastSecond + 's · ' + reading.lit.size + ' / 3 observations · Tile ' + (selected + 1));
   }
   function display() {
     reading = readPattern(run.model);
@@ -228,32 +229,20 @@ export default function mount(api) {
   }
   function rotate(amount) {
     if (run.outcome) return;
-    run.model.masks[selected] = turnMask(run.model.masks[selected], amount);
-    rotations++; markLeaks = false;
-    const reading = display();
-    api.sfx?.(reading.complete ? 'matched' : 'rotate');
-    api.setStatus(reading.complete ? 'All four observations agree. Test your model to record the finding.' : describeCell());
+    const finding = run.model.finding;
+    const archived = rotateTrace(run, selected, amount);
+    rotations++;
+    if (archived) selected = run.model.source[0];
+    display();
+    api.sfx?.(archived ? 'matched' : 'rotate');
+    if (run.outcome) finish();
+    else api.setStatus(archived ? 'Trace ' + run.recorded + ' archived. ' + finding + ' The next capture is ready.' : describeCell());
   }
   function select(cell) {
     if (run.outcome || cell < 0) return;
     selected = cell; display(); api.setStatus(describeCell());
   }
-  function test() {
-    if (run.outcome) return;
-    const finding = run.model.finding;
-    const result = submitTrace(run);
-    if (run.outcome) { display(); finish(); return; }
-    if (result === 'recorded') {
-      selected = run.model.source[0]; markLeaks = false;
-      api.sfx?.('matched');
-      api.setStatus('Trace ' + run.recorded + ' archived. ' + finding + ' The next capture is on the board.');
-    } else {
-      markLeaks = true;
-      api.sfx?.('test');
-      api.setStatus('Rejected sample costs 4 seconds. Open live leads are marked ×. Connect INPUT through all nine tiles.');
-    }
-    display();
-  }
+
   function tap(event) {
     const bounds = canvas.getBoundingClientRect();
     const col = Math.floor(((event.clientX - bounds.left) * width / bounds.width - left) / span);
@@ -270,16 +259,15 @@ export default function mount(api) {
   api.action('Next tile', () => select((selected + 1) % 9));
   api.action('Rotate ↺', () => rotate(-1));
   api.action('Rotate ↻', () => rotate(1));
-  api.action('Test model', test, { primary: true });
   api.onKey(event => {
     if (run.outcome || event.altKey || event.ctrlKey || event.metaKey) return;
     const direction = ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'].indexOf(event.key);
     if (direction >= 0) { event.preventDefault(); select(neighbor(selected, direction)); }
     else if (/^[1-9]$/.test(event.key)) { event.preventDefault(); select(Number(event.key) - 1); }
-    else if (['q', 'e', 't'].includes(event.key.toLowerCase())) {
+    else if (['q', 'e'].includes(event.key.toLowerCase())) {
       event.preventDefault();
       if (event.repeat) return;
-      if (event.key.toLowerCase() === 't') test(); else rotate(event.key.toLowerCase() === 'q' ? -1 : 1);
+      rotate(event.key.toLowerCase() === 'q' ? -1 : 1);
     }
   });
   display();
@@ -290,5 +278,5 @@ export default function mount(api) {
     if (run.outcome) { paint(); finish(); }
     else if (time - lastPaint > 1 / 30) paint();
   });
-  api.setStatus('Archive three traces before the receiver sweeps its buffer. Wire INPUT to observations A–D using all nine tiles. Tap a tile to turn it, or use the directional or tile keys and rotate with {KeyQ}/{KeyE}. When the paths glow, test with {KeyT}.');
+  api.setStatus('Archive three traces before the receiver sweeps its buffer. Wire INPUT to observations A–C using all nine tiles. Tap a tile to turn it, or use the directional or tile keys and rotate with {KeyQ}/{KeyE}. Open leads are marked ×. A complete circuit is archived automatically.');
 }

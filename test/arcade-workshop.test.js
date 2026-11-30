@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { calibrate, crossingOpen, jump, machineryPose, startShift, stepShift } from '../src/arcade/prototypes/night-shift.js';
-import { makePattern, newTraceRun, readPattern, scramblePattern, submitTrace, tickTrace, turnMask } from '../src/arcade/prototypes/proof-of-pattern.js';
+import { makePattern, newTraceRun, readPattern, scramblePattern, rotateTrace, tickTrace, turnMask } from '../src/arcade/prototypes/proof-of-pattern.js';
 
 function randomSeed(seed) {
   return () => {
@@ -72,6 +72,7 @@ test('every transformed observation puzzle scrambles and retains a solution', ()
   for (let template = 0; template < 3; template++) for (let turns = 0; turns < 4; turns++) for (const mirror of [true, false]) {
     const model = makePattern(template, turns, mirror);
     const solution = [...model.masks];
+    assert.equal(model.probes.length, 3);
     assert.equal(readPattern(model).complete, true);
     for (const draw of [0, .2, .7, .999]) {
       model.masks = [...solution];
@@ -92,12 +93,12 @@ function solveCapture(run) {
     const solved = makePattern(sample, rotation, mirror);
     if (JSON.stringify([solved.source, solved.probes]) !== JSON.stringify([run.model.source, run.model.probes])) continue;
     for (let cell = 0; cell < 9; cell++) {
-      let mask = run.model.masks[cell];
-      for (let turns = 0; mask !== solved.masks[cell] && turns < 3; turns++) mask = turnMask(mask);
-      assert.equal(mask, solved.masks[cell]);
-      run.model.masks[cell] = mask;
+      for (let turns = 0; run.model.masks[cell] !== solved.masks[cell] && turns < 3; turns++) {
+        if (rotateTrace(run, cell, 1)) return;
+      }
+      assert.equal(run.model.masks[cell], solved.masks[cell]);
     }
-    return;
+    assert.fail('final rotation should automatically archive a complete circuit');
   }
   assert.fail('no matching capture');
 }
@@ -111,7 +112,6 @@ test('the receiver needs three different solved traces within one shared sweep w
       fingerprints.add(run.model.finding);
       tickTrace(run, 21);
       solveCapture(run);
-      assert.equal(submitTrace(run), 'recorded');
       assert.equal(run.recorded, capture + 1);
       assert.equal(run.outcome, capture === 2 ? 'complete' : null);
     }
@@ -122,17 +122,18 @@ test('the receiver needs three different solved traces within one shared sweep w
   }
 });
 
-test('rejected samples spend time and the sweep preserves only archived evidence', () => {
+test('incomplete edits have no time penalty and the sweep preserves archived evidence', () => {
   const missed = newTraceRun(() => .2);
   tickTrace(missed, 96);
-  assert.equal(submitTrace(missed), 'miss');
+  assert.equal(rotateTrace(missed,0,1), false);
+  assert.equal(missed.remaining, 4);
+  tickTrace(missed, 4);
   assert.equal(missed.remaining, 0);
   assert.equal(missed.outcome, 'failed');
   const partial = newTraceRun(() => .6);
   solveCapture(partial);
-  submitTrace(partial);
   tickTrace(partial, 100);
   assert.equal(partial.outcome, 'partial');
-  assert.equal(submitTrace(partial), undefined);
+  assert.equal(rotateTrace(partial,0,1), false);
   assert.equal(partial.recorded, 1);
 });

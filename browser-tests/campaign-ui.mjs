@@ -219,6 +219,7 @@ test('a touch player can inspect a locked circle, dismiss its hint and open an a
   t.after(() => context.close());
   const page = await context.newPage();
   await page.goto(url);
+  await page.getByRole('combobox', {name:'Campaign origin'}).selectOption('greenhouse');
   await startCampaign(page);
   const atlas = page.locator('#world-atlas');
   const trench = atlas.getByRole('button', {name:'Mariana Trench facilities'});
@@ -233,7 +234,14 @@ test('a touch player can inspect a locked circle, dismiss its hint and open an a
   const picker = atlas.getByRole('combobox', {name:'Open a region from the atlas'});
   assert.equal(await picker.locator('option[value="marianaTrench"]').count(), 0);
   await picker.selectOption('middleEast');
-  assert.equal(await page.locator('[data-ref=regionTable] [aria-pressed=true]').getAttribute('data-region'), 'middleEast');
+  // This origin has its first host in Muscat. The map opens occupied regions
+  // in Manage and unoccupied regions in Build.
+  assert.ok(await page.locator('[data-ref=managePanel]').isVisible());
+  assert.equal(await page.locator('[data-ref=region]').inputValue(), 'middleEast');
+  await page.getByRole('button', {name:'Overview',exact:true}).tap();
+  await picker.selectOption('europe');
+  assert.ok(await page.locator('[data-ref=buildPanel]').isVisible());
+  assert.equal(await page.locator('[data-ref=regionTable] [aria-pressed=true]').getAttribute('data-region'), 'europe');
 });
 
 test('the focused Build table keeps its buttons and selection during running construction', async (t) => {
@@ -634,6 +642,8 @@ test('atlas history, named construction, removal confirmation and CPU batches su
   const pin = id => page.locator('#world-atlas [data-id="' + id + '"]');
   assert.match(await pin('europe').getAttribute('aria-description'), /1 completed · 0 under construction/);
   assert.match(await pin('asia').getAttribute('aria-description'), /Latest discovery/);
+  assert.match(await page.locator('.atlas-investigation [data-trace-key="latest"]').innerText(), /East Asia.*20%/);
+  assert.match(await page.locator('.atlas-investigation [data-trace-key="previous"]').innerText(), /Southern Europe.*10%/);
   assert.match(await pin('europe').getAttribute('aria-description'), /Previous discovery/);
   await pin('europe').click();
   const host = page.locator('.facility-host-toggle').filter({ hasText: 'Foundry' });

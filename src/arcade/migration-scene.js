@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { candidates, layers, links, listenersAt, packetAt, packetRadius, sensorRadius } from '../migration.js';
+import { candidates, patrolAt, packetAt, packetRadius } from '../migration.js';
 
 const mint = 0x84f4c9, gold = 0xffa56e, blue = 0x78b4dc, deep = 0x0d1d2a;
 const viewWidth = 680, viewHeight = 278;
@@ -11,17 +11,9 @@ export function createMigrationView(parent, getState, onSelect, onPulse) {
     for (let x = 12; x < viewWidth; x += 16) for (let y = 16; y < viewHeight; y += 16) {
       backdrop.fillStyle(0x5e9aae, x % 48 === 12 ? .42 : .19).fillRect(x, y, 1, 1);
     }
-    const caption = { fontFamily: 'monospace', fontSize: '11px', color: '#92b7c4' };
-    this.add.text(15, 10, 'RELAY MESH  /  04 LINKS', caption);
-    this.add.text(viewWidth - 15, 10, '●  LIVE SWEEPS', { ...caption, color: '#ffb486' }).setOrigin(1, 0);
-    for (let i = 0; i < links.length; i++) {
-      layers[i].forEach((node, j) => links[i][j].forEach(k => {
-        const dest = layers[i + 1][k];
-        backdrop.lineStyle(2, 0x2c515e).lineBetween(node.x, node.y, dest.x, dest.y);
-      }));
-    }
+    this.routes = this.add.graphics();
+    this.labels = this.add.container();
     this.mesh = this.add.graphics();
-    layers.forEach(layer => layer.forEach(node => this.add.text(node.x, node.y + 15, node.name.toUpperCase(), caption).setOrigin(.5, 0)));
     const click = event => {
       const rect = this.game.canvas.getBoundingClientRect();
       const x = (event.clientX - rect.left) * viewWidth / rect.width, y = (event.clientY - rect.top) * viewHeight / rect.height;
@@ -29,7 +21,7 @@ export function createMigrationView(parent, getState, onSelect, onPulse) {
       if (state.outcome !== 'active') return;
       if (state.phase === 'docked') {
         const relay = options.find(i => {
-          const node = layers[state.hop + 1][i];
+          const node = state.mesh.layers[state.hop + 1][i];
           return Math.hypot(node.x - x, node.y - y) < 24;
         });
         if (relay !== undefined) { onSelect(relay); return; }
@@ -41,8 +33,39 @@ export function createMigrationView(parent, getState, onSelect, onPulse) {
     this.events.once('shutdown', remove);
     this.events.once('destroy', remove);
   }
+  const patrolInk = {listener:gold, skater:0xff8ba8, orbiter:0x82c4ff};
+  function drawMap(scene, mesh) {
+    scene.drawnMesh = mesh;
+    const {layers, links} = mesh;
+    const g = scene.routes.clear();
+    const labels = scene.labels;
+    labels.removeAll(true);
+    const caption = {fontFamily:'monospace', fontSize:'11px', color:'#92b7c4'};
+    labels.add(scene.add.text(15,10,'RELAY MESH  /  '+links.length+' LINKS',caption));
+    labels.add(scene.add.text(viewWidth-15,10,'●  LIVE SWEEPS',{...caption,color:'#ffb486'}).setOrigin(1,0));
+    for (const [i, row] of links.entries()) {
+      for (const [j, options] of row.entries()) {
+        const node = layers[i][j];
+        for (const k of options) {
+          const dest = layers[i+1][k];
+          g.lineStyle(2,0x2c515e).lineBetween(node.x,node.y,dest.x,dest.y);
+        }
+      }
+      // Dotted motion tracks are sampled from the same trajectory as the live enemy.
+      const spec = mesh.patrols[i];
+      const period = 2*Math.PI/(spec.speed*(spec.kind === 'skater' ? 1.6 : 1));
+      for (let sample=0; sample<45; sample++) {
+        const pos = patrolAt(mesh,i,sample*period/45);
+        g.fillStyle(patrolInk[pos.kind],.43).fillCircle(pos.x,pos.y,1);
+      }
+    }
+    layers.forEach(layer => layer.forEach(node =>
+      labels.add(scene.add.text(node.x,node.y+15,node.name.toUpperCase(),caption).setOrigin(.5,0))));
+  }
   function update() {
     const state = getState(), g = this.mesh;
+    const {layers, patrols} = state.mesh;
+    if (this.drawnMesh !== state.mesh) drawMap(this,state.mesh);
     g.clear();
     const source = layers[state.hop][state.relay];
     const options = candidates(state), dest = layers[state.hop + 1]?.[state.choice];
@@ -64,19 +87,22 @@ export function createMigrationView(parent, getState, onSelect, onPulse) {
       for (const dx of [-5, 0, 5]) g.fillStyle(ink).fillRect(p.x + dx - 1, p.y - 3, 2, 6);
       if (p === source && state.energy > 0) g.lineStyle(3, mint).beginPath().arc(p.x, p.y, 13, -.5 * Math.PI, (-.5 + state.energy / 50) * Math.PI).strokePath();
     }));
-    for (const [i, eye] of listenersAt(state.time).entries()) {
-      const track = i < 2 ? 0x805e5e : 0x694d5a;
-      for (let y = 42; y <= 231; y += 9) {
-        const x = (layers[i][0].x + layers[i + 1][0].x) / 2;
-        g.fillStyle(track, .55).fillRect(x, y, 1, 3);
+    for (let i=0; i<patrols.length; i++) {
+      const {x,y,kind,radius} = patrolAt(state.mesh,i,state.time);
+      const color = patrolInk[kind];
+      g.fillStyle(color,.15).fillCircle(x,y,radius);
+      g.lineStyle(1.5,color).strokeCircle(x,y,radius);
+      if (kind === 'skater') {
+        g.fillStyle(color).fillTriangle(x-6,y+3,x,y-5,x+6,y+3);
+        g.lineStyle(1,color).lineBetween(x-4,y+5,x+4,y+5);
+      } else if (kind === 'orbiter') {
+        g.lineStyle(2,color).strokeEllipse(x,y,14,6);
+        g.fillStyle(color).fillCircle(x,y,3);
+      } else {
+        g.fillStyle(0x6e4757).fillTriangle(x-7,y-4,x-11,y-1,x-6,y+4).fillTriangle(x+7,y-4,x+11,y-1,x+6,y+4);
+        g.fillStyle(color).fillEllipse(x,y,13,8);
+        g.fillStyle(0x462738).fillCircle(x,y,2.6);
       }
-      const {x, y} = eye;
-      g.fillStyle(gold, .15).fillCircle(x, y, sensorRadius);
-      g.lineStyle(1.5, gold).strokeCircle(x, y, sensorRadius);
-      g.fillStyle(0x6e4757).fillTriangle(x - 7, y - 4, x - 11, y - 1, x - 6, y + 4)
-        .fillTriangle(x + 7, y - 4, x + 11, y - 1, x + 6, y + 4);
-      g.fillStyle(gold).fillEllipse(x, y, 13, 8);
-      g.fillStyle(0x462738).fillCircle(x, y, 2.6);
     }
     const p = packetAt(state);
     if (state.phase === 'flying') {

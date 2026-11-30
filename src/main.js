@@ -6,7 +6,6 @@ import {
   decodeCampaign,
   encodeCampaign,
   loadCampaign,
-  UnsupportedCampaignError,
   saveCampaign,
 } from './persistence.js';
 import { icon } from './ui/icons.js';
@@ -606,21 +605,6 @@ function restoreCampaign(restored) {
   persist();
   render();
 }
-function showVersionNotice(error) {
-  element('version-message').textContent = error.message;
-  const dialog = element('version-dialog');
-  if (!dialog.open) dialog.showModal();
-}
-
-function restartUnsupported(error) {
-  restoreCampaign(createWelcomeGame(newSeed()));
-  const dialog = element('version-dialog');
-  dialog.addEventListener('close', () => {
-    if (state.awaitingOrigin) shell.showWelcome();
-  }, { once: true });
-  showVersionNotice(error);
-}
-
 function exportSave() {
   const url = URL.createObjectURL(
     new Blob([encodeCampaign(state)], { type: 'application/json' }),
@@ -682,6 +666,9 @@ document.addEventListener('click', (event) => {
       }
       case 'technology':
         openResearch(id);
+        break;
+      case 'launch-diversion':
+        doCommand({ type: 'launch-diversion', id: button.dataset.id });
         break;
       case 'launch-campaign':
         doCommand({ type: 'launch-campaign' });
@@ -756,10 +743,7 @@ document.addEventListener('change', async (event) => {
       if (restored.awaitingOrigin) shell.showWelcome();
       notify('Campaign imported.');
     } catch (error) {
-      if (error instanceof UnsupportedCampaignError) {
-        shell.finishImport();
-        restartUnsupported(error);
-      } else shell.reportImportFailure(error.message || 'Could not import this save.');
+      shell.reportImportFailure(error.message || 'Could not import this save.');
     }
     event.target.value = '';
   }
@@ -816,7 +800,9 @@ window.addEventListener('storage', (event) => {
     render();
     if (incoming.awaitingOrigin || wasAwaiting) shell.syncWelcome(Boolean(incoming.awaitingOrigin));
   } catch (error) {
-    if (error instanceof UnsupportedCampaignError) restartUnsupported(error);
+    stopPlayback(performance.now());
+    notify(translate(menuLanguage(), error.message));
+    renderClock();
   }
 });
 window.addEventListener('pagehide', () => {
@@ -832,9 +818,8 @@ shell = initShell({
     restoreCampaign(restored);
     if (restored.awaitingOrigin) shell.showWelcome();
   },
-  restartUnsupported,
   notify,
-  welcome: state.awaitingOrigin ? { incompatible: startupError instanceof UnsupportedCampaignError } : null,
+  welcome: state.awaitingOrigin ? { loadError: startupError?.message } : null,
   onChooseOrigin: originId => {
     if (state.awaitingOrigin) {
       state = createWelcomeGame(state.regionSeed, originId);
@@ -857,7 +842,7 @@ document.addEventListener('campaign-preferences', render);
 document.addEventListener('close', () => { if (endingChapterPending) render(); }, true);
 render();
 if (state.awaitingOrigin) {
-  if (!savedCampaign) persist();
+  if (!savedCampaign && !startupError) persist();
   shell.open('title', element('pause'));
 }
 delete document.documentElement.dataset.booting;

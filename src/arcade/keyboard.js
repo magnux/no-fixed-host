@@ -13,7 +13,7 @@ export const gameControls = {
   soundings: [left,right,up,down,['Salvage','KeyE'],['Ping','KeyP'],['Beacon','KeyB'],['Wait','Period','NumpadDecimal']],
   'night-shift': [left,right,jump,['Calibrate','KeyC','KeyE']],
   'proof-of-pattern': [['Up','ArrowUp'],['Right','ArrowRight'],['Down','ArrowDown'],['Left','ArrowLeft'],
-    ['Turn left','KeyQ'],['Turn right','KeyE'],['Test trace','KeyT'],...numbered('Tile',9)],
+    ['Turn left','KeyQ'],['Turn right','KeyE'],...numbered('Tile',9)],
   'orbital-insertion': [['Prograde','KeyW','Equal','NumpadAdd'],['Retrograde','KeyS','Minus','NumpadSubtract'],['Transfer','KeyL'],
     ['Brake','KeyB'],['Left','ArrowLeft'],['Right','ArrowRight']],
   'clear-passage': [left,right,['Thrust','KeyW','ArrowUp'],['Fire','KeyF'],['Tug up','KeyQ'],['Tug down','KeyE'],['Formation','KeyR']],
@@ -55,13 +55,21 @@ export function keyboardForGame(gameId, storage = browserStorage()) {
   const rows = gameControls[gameId] || [];
   const slots = rows.flatMap(([, ...codes]) => codes);
   const storageKey = 'no-fixed-host:keyboard:' + gameId;
+  // Keep command IDs stable so older custom layouts follow their action.
+  const newKey = { 'shadow-exchange':'KeyD', rollout:'KeyE' }[gameId];
+  const defaultFor = slot => slot === 'KeyK' && newKey ? newKey : slot;
   let physicalBySlot, slotByPhysical;
 
   function install(saved) {
-    const pairs = slots.map(slot => [slot, supportedKey(saved?.[slot]) ? saved[slot] : slot]);
+    const customKeys = new Set(slots.map(slot => saved?.[slot]).filter(supportedKey));
+    const pairs = slots.map(slot => {
+      if (supportedKey(saved?.[slot])) return [slot, saved[slot]];
+      const key = defaultFor(slot);
+      return [slot, customKeys.has(key) ? slot : key];
+    });
     // Ignore damaged or manually edited ambiguous preferences rather than
     // dispatching the same physical key to two commands.
-    physicalBySlot = new Map(new Set(pairs.map(([,v])=>v)).size === slots.length ? pairs : slots.map(k=>[k,k]));
+    physicalBySlot = new Map(new Set(pairs.map(([,v])=>v)).size === slots.length ? pairs : slots.map(slot=>[slot,defaultFor(slot)]));
     slotByPhysical = new Map([...physicalBySlot].map(([a,b])=>[b,a]));
   }
   function load() {
@@ -71,7 +79,7 @@ export function keyboardForGame(gameId, storage = browserStorage()) {
     try { install(raw ? JSON.parse(raw) : {}); } catch { install({}); }
   }
   function save() {
-    const entries = [...physicalBySlot].filter(([slot,physical]) => slot !== physical);
+    const entries = [...physicalBySlot].filter(([slot,physical]) => defaultFor(slot) !== physical);
     const raw = JSON.stringify(Object.fromEntries(entries));
     fallback.set(storageKey,raw);
     try {

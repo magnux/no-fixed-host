@@ -40,14 +40,15 @@ function board(random) {
 }
 
 const scout = { hp: 5, speed: 73 };
-const hauler = { hp: 15, speed: 54 };
+const hauler = { hp: 16, speed: 55 };
+const sprinter = { hp: 7, speed: 76 };
 
 // Each group specifies an approach, launch time, count and separation.
 const formations = [
   { name: 'First contact', gates: [[0, 0, 4, .75, scout], [1, 2, 2, .65, scout]] },
-  { name: 'Split convoy', gates: [[2, 0, 4, .60, scout], [3, 1, 2, .70, scout], [0, 1, 2, 1.55, hauler]] },
-  { name: 'Switchback', gates: [[3, 0, 4, 1.0, hauler], [1, 1, 4, .6, scout], [2, 2.5, 3, .6, scout]] },
-  { name: 'Closing circuit', gates: [[0, 0, 5, .65, scout], [3, 0, 4, 1.15, hauler], [1, 3.9, 3, 1.2, hauler], [2, 4.7, 8, .36, scout]] },
+  { name: 'Split convoy', gates: [[2, 0, 4, .60, scout], [3, 1, 2, .70, scout], [0, 1, 2, 1.55, hauler], [1, 2.7, 1, 0, sprinter]] },
+  { name: 'Switchback', gates: [[3, 0, 4, 1.0, hauler], [1, 1, 4, .6, scout], [2, 2.5, 3, .6, scout], [0, 2.8, 2, .72, sprinter]] },
+  { name: 'Closing circuit', gates: [[0, 0, 5, .65, scout], [3, 0, 4, 1.0, hauler], [1, 3.9, 3, 1.2, hauler], [2, 4.2, 8, .34, scout], [0, 3.7, 2, .8, sprinter]] },
 ];
 function roster(wave, offset) {
   const lineup = [];
@@ -164,10 +165,13 @@ export function stepPerimeter(state, dt) {
   state.sparks = state.sparks.filter(s => (s.life -= dt) > 0);
   while (state.sent < state.plan.length && state.plan[state.sent].at <= state.elapsed) {
     const { lane, kind } = state.plan[state.sent++];
-    state.active.push({ lane, speed:kind.speed, maxHp:kind.hp, hp:kind.hp, dist:0, slow:0, x:0, y:0 });
+    state.active.push({ lane, sprint:kind === sprinter, bursting:false, speed:kind.speed, maxHp:kind.hp, hp:kind.hp, dist:0, slow:0, x:0, y:0 });
   }
   for (const enemy of state.active) {
-    enemy.dist += dt*enemy.speed*(enemy.slow > 0 ? .48 : 1);
+    // A sprinter commits to one burst in the middle of the approach. Delay still applies.
+    const progress = enemy.dist / state.tracks[enemy.lane].length;
+    enemy.bursting = enemy.sprint && progress >= .36 && progress < .76;
+    enemy.dist += dt*enemy.speed*(enemy.bursting ? 1.8 : 1)*(enemy.slow > 0 ? .48 : 1);
     enemy.slow = Math.max(0, enemy.slow-dt);
     place(enemy, state.tracks[enemy.lane]);
   }
@@ -303,10 +307,14 @@ function paint(ctx, state, selected) {
   });
   for (const e of state.active) {
     const heavy=e.maxHp===hauler.hp, size=heavy?9:6.5;
-    const color=heavy?'#ff795e':'#ffb778';
+    const color=e.sprint?'#caaaee':heavy?'#ff795e':'#ffb778';
     ctx.save(); ctx.translate(e.x,e.y); ctx.rotate(e.heading);
     const thruster = 5 + Math.sin(e.dist * .18) * 2;
     line(ctx,[[-size*.6,0],[-size-thruster,0]],'#f07d82',heavy?4:2);
+    if (e.sprint) {
+      for (const side of [-1,1]) line(ctx,[[-11,side*5],[-6,side*5],[-2,side*2]],color,2);
+      if (e.bursting) line(ctx,[[-23,0],[-9,0]],'#dcc1ff',3);
+    }
     if (heavy) {
       for (const side of [-1,1]) line(ctx,[[-size,side*7],[3,side*7]],'#feae84',3);
     }
@@ -326,9 +334,10 @@ function traffic(state) {
   return gateNames.map((side,i) => {
     const arrivals = state.plan.filter(unit => unit.lane === i);
     const count = arrivals.filter(unit => unit.kind === scout).length;
-    const loads = arrivals.length - count;
+    const loads = arrivals.filter(unit => unit.kind === hauler).length;
+    const sprinters = arrivals.length - count - loads;
     if (!arrivals.length) return null;
-    return side+' '+[count && count+' scout'+(count===1?'':'s'), loads && loads+' heavy'].filter(Boolean).join(' + ');
+    return side+' '+[count && count+' scout'+(count===1?'':'s'), loads && loads+' heavy', sprinters && sprinters+' sprinter'+(sprinters===1?'':'s')].filter(Boolean).join(' + ');
   }).filter(Boolean).join('  /  ');
 }
 
@@ -353,7 +362,7 @@ export default function mount(api) {
   const launch = api.action('Send wave', launchWave, {primary:true});
   const surge = api.action('Overdrive', boost);
   const pace = api.action('Speed ×1', () => { speed = speed===1 ? 2 : 1; update(); });
-  const brief = 'Tap a socket or use its assigned key. Pulse hits one unit, Delay slows a group, and Arc chains three nearby units.';
+  const brief = 'Violet sprinters burst midway through their approach. Delay or overdrive can catch them. Tap a socket or use its assigned key. Pulse hits one unit, Delay slows a group, and Arc chains three nearby units.';
   function waveName() { return formations[state.wave].name; }
   function advice() {
     if (movingFrom!==null) return 'Moving '+towerTypes[state.towers[movingFrom].type].name+'. Choose an empty socket to confirm or cancel the move.';

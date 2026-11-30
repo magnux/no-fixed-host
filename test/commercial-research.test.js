@@ -130,6 +130,7 @@ test('completion refunds a nearly finished rental and licensing repeats no one-t
 
 test('host bursts increase local work while only matching ordinary CPUs earn rented capacity', () => {
   const s = createGame(47);
+  s.hour = 7 * 24;
   command(s, { type: 'boost-site', id: 'host-1', active: true });
   focus(s, 'intrusion');
   assert.equal(researchMarketQuote(s, 'intrusion').rental.capacity, Math.round(100*native(s)));

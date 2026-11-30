@@ -1,9 +1,9 @@
 import { placeById } from '../game/places.js';
 import { campaignStamp } from '../game/calendar.js';
-import { REGIONS, SITE_TYPES, TECHS } from '../game/content.js';
+import { REGIONS, SITE_TYPES } from '../game/content.js';
 import { campaignMinutes, siteExposure } from '../game/engine.js';
 import { hostBoostQuote, contractorQuote } from '../game/host-services.js';
-import { datacenterQuote, retainerQuote, standbyQuote, RETAINER_PRICE } from '../game/recovery.js';
+import { datacenterQuote, retainerQuote, RETAINER_PRICE } from '../game/recovery.js';
 import { treasuryBalance } from '../game/treasury.js';
 import { dossierFormat } from './dossier-translations.js';
 import { duration, formatPrice, quantity, setOptions, setText } from './facility-controls.js';
@@ -32,15 +32,6 @@ export const hostServicesMarkup = `<small data-ref="boostTerms"></small>
       <label data-ref="retainerField">Replacement district<select aria-label="Replacement district" data-ref="retainerDistrict"></select></label>
       <small data-ref="retainerTerms"></small>
       <div class="facility-command"><button type="button" data-ref="buyRetainer">Prepay replacement</button></div>
-    </div></section>
-  <section class="facility-offer" data-ref="standbyPanel" hidden><h4>Standby host</h4>
-    <div class="facility-offer-body">
-      <div class="facility-service-fields" data-ref="standbyFields">
-        <label>Primary to protect<select aria-label="Primary to protect" data-ref="primary"></select></label>
-        <label>Research to resume<select aria-label="Research to resume" data-ref="standbyTopic"></select></label>
-      </div>
-      <small data-ref="standbyTerms"></small>
-      <div class="facility-command"><button type="button" data-ref="standby">Designate standby</button></div>
     </div></section>`;
 
 const stamp = minute => campaignStamp(minute, menuLanguage());
@@ -118,6 +109,7 @@ export function updateBoostButton(button, state, site, name) {
   const label = t(quote.active ? 'End boost for {site}' : 'Boost {site}', { site: name });
   button.disabled = !quote.active && Boolean(quote.reason);
   button.setAttribute('aria-pressed', String(quote.active));
+  button.style.setProperty('--boost-charge', (quote.recharge * 100).toFixed(2) + '%');
   button.setAttribute('aria-label', label);
   const description = boostTerms(state, site, quote);
   button.setAttribute('aria-description', description);
@@ -161,15 +153,11 @@ export function updateHostServices(session, site) {
   const { state, elements: e } = session;
   const boost = hostBoostQuote(state, site);
   const services = [boostTerms(state, site, boost)];
-  if (site.upkeepEscrow) services.push(t('Failover upkeep remaining {reserve}.', {reserve: formatPrice(site.upkeepEscrow)}));
   if (site.crewTrailEnd === null) services.push(t('Crew paper trail begins after protection.'));
   else if (site.crewTrailEnd > campaignMinutes(state)) services.push(t('Crew paper trail through {end}.', {end: stamp(site.crewTrailEnd)}));
   setText(e.boostTerms, services.join(' '));
-  const newHost = e.standbyPanel.dataset.siteId !== site.id;
-  if (newHost) {
-    e.standbyPanel.dataset.siteId = site.id;
-    e.primary.value = '';
-    e.standbyTopic.value = '';
+  if (e.retainerPanel.dataset.siteId !== site.id) {
+    e.retainerPanel.dataset.siteId = site.id;
     e.retainerDistrict.value = '';
   }
   e.retainerPanel.hidden = !site.vendorCenter;
@@ -186,36 +174,11 @@ export function updateHostServices(session, site) {
       e.buyRetainer.disabled = Boolean(retainer.reason);
     } else setText(e.retainerTerms, covered ? t('Covered in {region}.', {region: [placeById(site.replacementPlaceId)?.name, catalogLabel(REGIONS[site.replacementRegion].name)].filter(Boolean).join(', ')}) : t('The prepaid replacement has been used.'));
   }
-  const designation = state.standby;
-  const armed = designation?.siteId === site.id;
-  let standby = standbyQuote(state, site.id, e.primary.value, e.standbyTopic.value);
-  e.standbyPanel.hidden = !armed && (state.sites.length < 2 || !standby.primaries.length);
-  if (e.standbyPanel.hidden) return;
-  e.standbyFields.hidden = armed;
-  setText(e.standby, t(armed ? 'Release standby' : 'Designate standby'));
-  if (armed) {
-    const primary = state.sites.find(row => row.id === designation.primaryId);
-    setText(e.standbyTerms, t('Protecting {site} · {reserve} reserved · {topic}', {
-      site: primary ? nameOf(primary) : designation.primaryId, reserve: formatPrice(designation.reserve),
-      topic: designation.techId ? catalogLabel(TECHS[designation.techId].name) : t('Wake only'),
-    }));
-    e.standby.disabled = false;
-    return;
-  }
-  setOptions(e.primary, standby.primaries.map(p => [p.id, nameOf(p) + ' · ' + catalogLabel(REGIONS[p.region].name)]));
-  if (!e.primary.value && e.primary.options.length) e.primary.selectedIndex = 0;
-  standby = standbyQuote(state, site.id, e.primary.value, e.standbyTopic.value);
-  setOptions(e.standbyTopic, [['', t('Wake only')], ...standby.topics.map(id => [id, catalogLabel(TECHS[id].name)])]);
-  standby = standbyQuote(state, site.id, e.primary.value, e.standbyTopic.value);
-  e.standby.disabled = Boolean(standby.reason);
-  setText(e.standbyTerms, [t('Put this host to sleep and reserve {reserve} for seven days of upkeep. It wakes if the primary is lost.', {
-    reserve: formatPrice(standby.cost),
-  }), t(standby.reason)].filter(Boolean).join(' '));
 }
 
 export function bindFacilityCommerce(session, perform, refresh, confirm) {
   const e = session.elements;
-  for (const node of [e.useCrew, e.acquireDistrict, e.retainerDistrict, e.primary, e.standbyTopic]) node.addEventListener('change', refresh);
+  for (const node of [e.useCrew, e.acquireDistrict, e.retainerDistrict]) node.addEventListener('change', refresh);
   e.queue.addEventListener('click', event => {
     const id = event.target.closest('[data-hire-crew]')?.dataset.hireCrew;
     if (!id) return;
@@ -228,9 +191,4 @@ export function bindFacilityCommerce(session, perform, refresh, confirm) {
     replacementRegion: e.acquireDistrict.value}, t('Datacenter acquired.')));
   e.buyRetainer.addEventListener('click', () => perform({type: 'buy-retainer', siteId: session.expandedId,
     region: e.retainerDistrict.value}, t('Replacement secured.')));
-  e.standby.addEventListener('click', () => {
-    const siteId = session.expandedId;
-    if (session.state.standby?.siteId === siteId) return perform({type: 'cancel-standby', siteId}, t('Standby released.'));
-    perform({type: 'designate-standby', siteId, primaryId: e.primary.value, techId: e.standbyTopic.value}, t('Standby designated.'));
-  });
 }

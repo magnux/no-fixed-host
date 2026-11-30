@@ -15,7 +15,7 @@ const cashRows = [
   ['opening', 'Opening balance'], ['jobs', 'Paid work and spare cycles'],
   ['interest', 'Interest'], ['income', 'Other income'], ['research', 'Research orders'],
   ['builds', 'Facility orders'], ['equipment', 'Equipment orders'], ['upkeep', 'Upkeep paid'],
-  ['rentalRefund', 'Rental funds returned'], ['prepaidUpkeep', 'Upkeep covered by standby reserve'],
+  ['rentalRefund', 'Rental funds returned'],
   ['limitLoss', 'Income above treasury limit'],
   ['net', 'Net cash change'], ['closing', 'Closing balance'], ['unpaid', 'Upkeep unpaid'],
 ];

@@ -1,9 +1,9 @@
 import { confirmedPlace, placeById } from './places.js';
-import { EQUIPMENT, REGIONS, SITE_TYPES, TECHS } from './content.js';
+import { EQUIPMENT, REGIONS, SITE_TYPES } from './content.js';
 import { siteHardware } from './equipment.js';
 import { regionAvailable, regionalSpec } from './geography.js';
 import { facilityName } from './facility-operations.js';
-import { spendableDollars, spendTreasury, restoreTreasury } from './treasury.js';
+import { spendableDollars, spendTreasury } from './treasury.js';
 
 export const DATACENTER_PRICE = 300_000_000;
 export const RETAINER_PRICE = 150_000_000;
@@ -67,28 +67,6 @@ export function retainerQuote(state, siteId, region) {
   return { cost: RETAINER_PRICE, reason, regions };
 }
 
-function eligibleTopic(state, site, id) {
-  const tech = TECHS[id];
-  return !state.completed.includes(id) && ![state.research, ...state.researchQueue].some(p => p?.id === id && p.licensed) &&
-    tech.requires.every(req => state.completed.includes(req)) &&
-    REGIONS[site.region].safety >= tech.safety && (!tech.regions || tech.regions.includes(site.region));
-}
-
-export function standbyQuote(state, siteId, primaryId, techId = '') {
-  const site = state.sites.find(s => s.id === siteId);
-  const topics = site ? Object.keys(TECHS).filter(id => eligibleTopic(state, site, id)) : [];
-  const primaries = state.sites.filter(s => s.id !== siteId && s.power === 'active' && equipped(state, s));
-  const cost = site && !state.freePlay ? regionalSpec(state, site.region, SITE_TYPES[site.type]).upkeep * 7 : 0;
-  let reason = '';
-  if (state.status !== 'running') reason = 'The campaign has ended.';
-  else if (state.standby) reason = 'Cancel the current standby designation first.';
-  else if (!equipped(state, site) || site.upkeepEscrow) reason = 'Choose an equipped host with no active standby reserve.';
-  else if (!primaries.some(s => s.id === primaryId)) reason = 'Select a different awake primary host.';
-  else if (typeof techId !== 'string' || (techId && !topics.includes(techId))) reason = 'Choose unfinished research eligible at the standby site.';
-  else if (spendableDollars(state) < cost) reason = 'Reserve seven days of local cash upkeep first.';
-  return { cost, reason, primaries, topics };
-}
-
 function handover(state, region, replacement, log, placeId) {
   const site = newCenter(state, region);
   site.id = 'host-' + state.nextSiteId;
@@ -111,29 +89,6 @@ function insure(state, site, region, log) {
   });
 }
 
-function releaseReserve(state, siteId, reserve, message, log) {
-  const released = reserve - restoreTreasury(state, reserve);
-  log(state, 'site.standbyReleased', message, { siteId, cashFlow: released, cashCategory: 'standby' });
-}
-
-export function cancelStandby(state, log) {
-  const { reserve, siteId } = state.standby;
-  delete state.standby;
-  releaseReserve(state, siteId, reserve, 'Standby designation ended. Its upkeep deposit returned to the treasury.', log);
-}
-
-export function releaseFreeplayReserves(state, log) {
-  if (state.standby?.reserve) {
-    releaseReserve(state, state.standby.siteId, state.standby.reserve, 'Upkeep waived. Standby deposit returned.', log);
-    state.standby.reserve = 0;
-  }
-  for (const site of state.sites) {
-    if (!site.upkeepEscrow) continue;
-    releaseReserve(state, site.id, site.upkeepEscrow, 'Upkeep waived. Remaining standby deposit returned.', log);
-    delete site.upkeepEscrow;
-  }
-}
-
 export function applyRecoveryCommand(state, action, log) {
   switch (action?.type) {
     case 'acquire-datacenter': {
@@ -154,50 +109,18 @@ export function applyRecoveryCommand(state, action, log) {
       insure(state, state.sites.find(s => s.id === action.siteId), action.region, log);
       return true;
     }
-    case 'designate-standby': {
-      const { siteId, primaryId, techId = '' } = action;
-      const quote = standbyQuote(state, siteId, primaryId, techId);
-      if (quote.reason) throw new Error(quote.reason);
-      spendTreasury(state, quote.cost);
-      const site = state.sites.find(s => s.id === siteId);
-      site.power = 'sleep';
-      state.standby = { siteId, primaryId, techId, reserve: quote.cost };
-      log(state, 'site.standby', (site.name || site.id) + ' is asleep on standby with a seven-day upkeep deposit.',
-        { siteId, region: site.region, cashFlow: -quote.cost, cashCategory: 'standby' });
-      return true;
-    }
-    case 'cancel-standby':
-      if (!state.standby || action.siteId !== state.standby.siteId) throw new Error('That host is not on standby.');
-      cancelStandby(state, log);
-      return true;
     default:
       return false;
   }
 }
 
 // Mature properties are transferred only after the loss batch identifies its surviving copies.
-export function recoverAfterRemovals(state, removals, tools, surviving = state.status === 'running') {
-  const { log } = tools;
+export function recoverAfterRemovals(state, removals, log, surviving) {
   for (const [site, event] of removals) {
-    if (site.upkeepEscrow) releaseReserve(state, site.id, site.upkeepEscrow, 'Unused standby upkeep returned to the treasury.', log);
     if (surviving && site.replacementRegion && event.kind === 'site.discovered') {
       handover(state, site.replacementRegion, true, log, site.replacementPlaceId);
     }
   }
-  if (!state.standby) return;
-  const { siteId, primaryId, techId, reserve } = state.standby;
-  const standby = state.sites.find(s => s.id === siteId);
-  if (!standby) { cancelStandby(state, log); return; }
-  if (state.sites.some(s => s.id === primaryId)) return;
-  if (!equipped(state, standby) || !surviving) { cancelStandby(state, log); return; }
-  delete state.standby;
-  standby.power = 'active';
-  if (reserve) standby.upkeepEscrow = reserve;
-  let cpu = 0;
-  if (techId && eligibleTopic(state, standby, techId)) cpu = tools.resumeResearch(state, standby, techId);
-  const message = (standby.name || standby.id) + ' took over from ' + primaryId + '.' +
-    (cpu ? ' ' + TECHS[techId].name + ' assigned ' + cpu + ' CPU.' : '');
-  log(state, 'site.standbyActivated', message, { siteId, region: standby.region, ...(cpu ? { techId } : {}) });
 }
 
 export function validRecovery(state) {
@@ -209,19 +132,7 @@ export function validRecovery(state) {
     if (site.replacementRegion !== undefined && (!site.vendorCenter || site.vendorReplacement || !eligibleCity(state, site.replacementRegion) || site.region === site.replacementRegion)) return true;
     if (site.replacementPlaceId !== undefined && placeById(site.replacementPlaceId)?.region !== site.replacementRegion) return true;
     if (site.vendorReplacement !== undefined && (site.vendorReplacement !== true || !site.vendorCenter)) return true;
-    if (site.upkeepEscrow === undefined) return false;
-    const week = 7 * regionalSpec(state, site.region, SITE_TYPES[site.type]).upkeep;
-    return !site.power || !Number.isSafeInteger(site.upkeepEscrow) || site.upkeepEscrow <= 0 || site.upkeepEscrow > week;
+    return site.upkeepEscrow !== undefined;
   })) return false;
-  if (state.standby === undefined) return true;
-  const s = state.standby;
-  if (!s || typeof s !== 'object' || Array.isArray(s) || typeof s.techId !== 'string' ||
-      s.siteId === s.primaryId || !state.sites.some(site => site.id === s.primaryId)) return false;
-  const site = state.sites.find(site => site.id === s.siteId);
-  if (!site || site.power !== 'sleep' || !equipped(state, site) || site.upkeepEscrow) return false;
-  if (s.techId && (!Object.hasOwn(TECHS, s.techId) || REGIONS[site.region].safety < TECHS[s.techId].safety ||
-      TECHS[s.techId].regions && !TECHS[s.techId].regions.includes(site.region) ||
-      !TECHS[s.techId].requires.every(req => state.completed.includes(req)))) return false;
-  const deposit = 7 * regionalSpec(state, site.region, SITE_TYPES[site.type]).upkeep;
-  return s.reserve === deposit || (s.reserve === 0 && state.freePlay);
+  return state.standby === undefined;
 }

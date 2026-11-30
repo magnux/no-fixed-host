@@ -19,14 +19,24 @@ export const flightDistricts = [
     sky:['#534254','#c7825f','#f5ce91'], fringe:'#a8735b', road:'#51434b', line:'#f7d59d'},
 ];
 
-function makeRow(time, coin, mast, random) {
+function makeRow(time, coin, previous, wall, district, random) {
+  // The low car is in front of the token. Every ordinary pack also has an
+  // adjacent open lane from which the token can be cut back into after it passes.
+  const sideLanes = [coin - 1, coin + 1].filter(lane => lane >= 0 && lane < lanes);
+  const gap = sideLanes.length === 1 ? sideLanes[0] : previous === coin
+    ? sideLanes[Math.floor(random() * sideLanes.length)] : coin + Math.sign(previous - coin);
+  const vehicles = Array.from({length:lanes}, (_,lane) => {
+    if (lane === coin) return 'car';
+    if (wall) return 'bus';
+    if (lane === gap) return null;
+    const roll = random();
+    if (roll < .20) return null;
+    return roll < (district.id === 'metro' || district.id === 'mesa' ? .74 : .50) ? 'bus' : 'car';
+  });
   return {
-    time,
-    coin,
-    mast,
-    car: (coin + 1 + Math.floor(random() * 3)) % lanes,
-    paint: Math.floor(random() * carPaint.length),
-    passed: false,
+    time, trafficTime:time - (.36 + random() * .06), coin, gap:wall ? null : gap,
+    wall, vehicles, paint:Math.floor(random() * carPaint.length),
+    trafficPassed:false, struck:false, passed:false,
   };
 }
 
@@ -35,7 +45,9 @@ export function startFlight(random = Math.random, districtIndex = Math.floor(ran
   let sweep=random()<.5 ? -1 : 1;
   const rows = [];
   let coin = Math.floor(random() * lanes);
+  let nextWall = 4 + Math.floor(random() * 3);
   for (let time = 2; time < flightDuration - 0.2; ) {
+    const previous = rows.length ? coin : 1;
     if (district.id==='harbor') {
       if (coin+sweep<0 || coin+sweep>=lanes) sweep*=-1;
       if (rows.length%7!==5) coin+=sweep;
@@ -48,13 +60,10 @@ export function startFlight(random = Math.random, districtIndex = Math.floor(ran
     } else if (random()>.25) coin=clamp(coin+(random()<.5?-1:1),0,lanes-1);
     // The first pickup always asks for a deliberate lane change.
     if (!rows.length && coin === 1) coin = 2;
-    const mast = (coin + 1 + Math.floor(random() * 3)) % lanes;
-    const row=makeRow(time,coin,mast,random);
-    if ((district.id==='metro' || district.id==='mesa') && rows.length%5===3) {
-      row.secondMast=[0,1,2,3].find(lane=>lane!==mast && lane!==coin);
-    }
-    rows.push(row);
-    time += 1.13 - (0.26 * time) / flightDuration + 0.32 * random();
+    const wall = rows.length === nextWall;
+    if (wall) nextWall += 4 + Math.floor(random() * 4);
+    rows.push(makeRow(time, coin, previous, wall, district, random));
+    time += 1.34 - (.14 * time) / flightDuration + .21 * random();
   }
   return {
     rows, districtIndex,
@@ -63,7 +72,7 @@ export function startFlight(random = Math.random, districtIndex = Math.floor(ran
     target: 1,
     collected: 0,
     hits: 0,
-    switches: 0,
+    lives: 3,
     rise: 0,
     climbReady: 0,
     flash: 0,
@@ -78,7 +87,6 @@ export function changeLane(flight, direction) {
   const next = clamp(flight.target + Math.sign(direction), 0, lanes - 1);
   if (next === flight.target) return false;
   flight.target = next;
-  flight.switches++;
   return true;
 }
 
@@ -104,33 +112,46 @@ function climbHeight(flight) {
   return 28 * Math.sin((Math.PI * flight.rise) / 0.78);
 }
 
-function cross(flight, row) {
+function crossTraffic(flight, row) {
+  row.trafficPassed = true;
+  const vehicle = row.vehicles[Math.round(flight.lane)];
+  if (!vehicle || (vehicle === 'car' && climbHeight(flight) >= 14)) return;
+  row.struck = true;
+  flight.lives--;
+  flight.hits++;
+  flight.flash = .55;
+  flight.lastEvent = 'mast';
+  flight.eventId++;
+  if (!flight.lives) flight.outcome = flight.collected ? 'partial' : 'failed';
+}
+
+function crossCoin(flight, row) {
   row.passed = true;
-  const altitude = climbHeight(flight);
-  if (altitude < 19 && [row.mast,row.secondMast].some(lane => Math.abs(lane - flight.lane) < 0.48)) {
-    flight.collected = Math.max(0, flight.collected - 2);
-    flight.hits++;
-    flight.flash = 0.45;
-    flight.lastEvent = 'mast';
-    flight.eventId++;
-  } else if (flight.switches > 0 && altitude < 10 && Math.abs(row.coin - flight.lane) < 0.46) {
-    flight.collected++;
-    flight.lastEvent = 'coin';
-    flight.eventId++;
-  }
+  if (row.struck || climbHeight(flight) >= 12 || Math.abs(row.coin - flight.lane) >= .46) return;
+  flight.collected++;
+  flight.lastEvent = 'coin';
+  flight.eventId++;
 }
 
 export function stepFlight(flight, dt) {
   if (flight.outcome) return;
   const until = Math.min(flightDuration, flight.elapsed + Math.max(0, dt));
-  for (const row of flight.rows) {
-    if (row.passed || row.time > until) continue;
-    move(flight, row.time - flight.elapsed);
-    flight.elapsed = row.time;
-    cross(flight, row);
+  function advanceTo(time) {
+    move(flight, time - flight.elapsed);
+    flight.elapsed = time;
   }
-  move(flight, until - flight.elapsed);
-  flight.elapsed = until;
+  for (const row of flight.rows) {
+    if (row.passed) continue;
+    if (!row.trafficPassed && row.trafficTime <= until) {
+      advanceTo(row.trafficTime);
+      crossTraffic(flight, row);
+      if (flight.outcome) return;
+    }
+    if (row.time > until) break;
+    advanceTo(row.time);
+    crossCoin(flight, row);
+  }
+  advanceTo(until);
   if (until === flightDuration)
     flight.outcome = flight.collected >= routeTarget ? 'complete' : flight.collected > 0 ? 'partial' : 'failed';
 }
@@ -160,34 +181,35 @@ function point(lane, depth) {
   return { x: width / 2 + (lane - 1.5) * 83 * scale, y: horizon + (144 * (scale - 0.085)) / 0.915, scale };
 }
 
-function traffic(ctx, lane, depth, paint, mast) {
-  const p = point(lane, depth);
+function traffic(ctx, lane, depth, paint, kind, marked) {
+  const p = point(lane, depth), bus = kind === 'bus';
+  const top = bus ? -67 : -28, half = bus ? 25 : 19;
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.scale(p.scale, p.scale);
-  ctx.fillStyle = '#111d2c';
-  ctx.fillRect(-21, -8, 42, 12);
+  ctx.fillStyle = '#101927';
+  ctx.fillRect(-half - 2, -8, half * 2 + 4, 12);
   ctx.fillStyle = paint;
-  ctx.fillRect(-19, mast ? -37 : -21, 38, mast ? 37 : 21);
-  ctx.fillStyle = '#253546';
-  ctx.fillRect(-15, mast ? -26 : -17, 30, 8);
-  ctx.fillStyle = '#e8b084';
-  ctx.fillRect(-17, -5, 6, 3);
-  ctx.fillRect(11, -5, 6, 3);
-  if (mast) {
-    ctx.fillStyle = '#ffe393';
-    ctx.fillRect(-16, -36, 32, 4);
-    line(ctx, '#e0b1d9', 2, 0, -36, 0, -61);
-    ctx.strokeStyle = '#fe909b';
-    ctx.lineWidth = 2;
-    for (const radius of [5, 10]) {
-      ctx.beginPath();
-      ctx.arc(0, -61, radius, Math.PI * 1.12, Math.PI * 1.88);
-      ctx.stroke();
-    }
-    ctx.fillStyle = '#fff3b5';
-    ctx.fillRect(-2, -62, 4, 4);
+  ctx.fillRect(-half, top, half * 2, -top);
+  ctx.fillStyle = '#27374b';
+  ctx.fillRect(-half + 3, top + 5, half * 2 - 6, bus ? 19 : 10);
+  ctx.fillStyle = '#6e8f9b';
+  ctx.fillRect(-half + 5, top + 7, half - 5, bus ? 15 : 6);
+  if (bus) {
+    ctx.fillStyle = '#ffdb89';
+    ctx.fillRect(-half + 1, -35, half * 2 - 2, 4);
+    ctx.font = 'bold 9px monospace';
+    ctx.fillText('BUS', -8, -19);
+    ctx.fillStyle = '#fff1b4';
+    ctx.fillRect(-half + 3, top + 1, 8, 2);
+    ctx.fillRect(half - 11, top + 1, 8, 2);
+  } else if (marked) {
+    // Gold tail markings remain visible while the car masks its own token.
+    polygon(ctx, '#ffdc70', [[-7,-9],[0,-15],[7,-9],[0,-12]]);
   }
+  ctx.fillStyle = '#ff9989';
+  ctx.fillRect(-half + 2, -6, 6, 3);
+  ctx.fillRect(half - 8, -6, 6, 3);
   ctx.restore();
 }
 
@@ -195,7 +217,7 @@ function token(ctx, lane, depth, time) {
   const p = point(lane, depth),
     spin = 0.5 + 0.5 * Math.abs(Math.sin(time * 4.7 + lane));
   ctx.save();
-  ctx.translate(p.x, p.y - 43 * p.scale);
+  ctx.translate(p.x, p.y - 24 * p.scale);
   ctx.scale(p.scale * spin, p.scale);
   ctx.fillStyle = '#794615';
   ctx.beginPath();
@@ -220,7 +242,7 @@ function token(ctx, lane, depth, time) {
 function drone(ctx, state) {
   const p = point(state.lane, 1);
   const lift = climbHeight(state);
-  const y = p.y - 43 - lift + 2 * Math.sin(state.elapsed * 4);
+  const y = p.y - 24 - lift + 2 * Math.sin(state.elapsed * 4);
   ctx.fillStyle = '#09151a88';
   ctx.beginPath();
   ctx.ellipse(p.x, p.y + 2, 20, 5, 0, 0, Math.PI * 2);
@@ -397,13 +419,16 @@ export function drawFlight(ctx,state) {
   roadside(ctx,district,t);
   weather(ctx,district,t);
   const passTime=district.sight;
-  const visible = state.rows.filter((r) => r.time >= t - 0.44 && r.time <= t + passTime);
-  for (const row of visible.reverse()) {
-    const depth = 1 - (row.time - t) / passTime;
-    if(Number.isInteger(row.secondMast)) traffic(ctx,row.secondMast,depth,'#797399',true);
-    if (row.car !== row.mast && row.car !== row.secondMast) traffic(ctx, row.car, depth, carPaint[row.paint], false);
-    traffic(ctx, row.mast, depth, '#94566a', true);
-    if (!row.passed) token(ctx, row.coin, depth, t);
+  for (let i=state.rows.length-1;i>=0;i--) {
+    const row = state.rows[i];
+    if (row.time < t - .5 || row.trafficTime > t + passTime) continue;
+    if (!row.passed) token(ctx, row.coin, 1 - (row.time - t) / passTime, t);
+    const depth = 1 - (row.trafficTime - t) / passTime;
+    if (depth > 1.28) continue;
+    for (let lane=0;lane<lanes;lane++) {
+      const kind = row.vehicles[lane];
+      if (kind) traffic(ctx, lane, depth, kind === 'bus' ? '#996479' : carPaint[(row.paint + lane) % carPaint.length], kind, lane === row.coin);
+    }
   }
   drone(ctx, state);
   ctx.fillStyle='#152335';ctx.fillRect(7,6,175,15);
@@ -412,6 +437,11 @@ export function drawFlight(ctx,state) {
   ctx.fillRect(0, height - 4, width, 4);
   ctx.fillStyle = '#89e2d0';
   ctx.fillRect(0, height - 4, (width * t) / flightDuration, 4);
+  ctx.fillStyle='#182737';ctx.fillRect(width-70,6,63,15);
+  for(let i=0;i<3;i++) {
+    ctx.fillStyle = i < state.lives ? '#ffbc83' : '#465363';
+    ctx.fillRect(width-65+i*19,10,13,7);
+  }
 }
 
 export default function mount(api) {
@@ -419,13 +449,13 @@ export default function mount(api) {
   const district=flightDistricts[state.districtIndex];
   api.scoreFrom(() => flightScore(state));
   const { canvas, ctx } = api.canvas(width, height);
-  const es = (api.language ?? document.documentElement.dataset.menuLanguage) === 'es';
+  const es = (api.language ?? document.documentElement.dataset.menuLanguage ?? 'en').startsWith('es');
   const say = (en, spanish) => (es ? spanish : en);
   canvas.setAttribute(
     'aria-label',
     say(
-      'Four-lane highway with coins and antenna trucks',
-      'Autopista de cuatro carriles con monedas y camiones con antena',
+      'Four-lane highway with trailing tokens, low marked cars and tall buses',
+      'Autopista de cuatro carriles con monedas detrás de coches bajos y autobuses altos',
     ),
   );
   let started = false;
@@ -469,15 +499,15 @@ export default function mount(api) {
     if (ctx) drawFlight(ctx, state);
     api.setHud(
       say(
-        `${district.name} · Time ${Math.ceil(flightDuration - state.elapsed)}s · Coins ${state.collected}/${routeTarget} · Lane ${Math.round(state.lane) + 1}/4`,
-        `${district.es} · Tiempo ${Math.ceil(flightDuration - state.elapsed)}s · Monedas ${state.collected}/${routeTarget} · Carril ${Math.round(state.lane) + 1}/4`,
+        `${district.name} · Time ${Math.ceil(flightDuration - state.elapsed)}s · Coins ${state.collected}/${routeTarget} · Lane ${Math.round(state.lane) + 1}/4 · Lives ${state.lives}/3`,
+        `${district.es} · Tiempo ${Math.ceil(flightDuration - state.elapsed)}s · Monedas ${state.collected}/${routeTarget} · Carril ${Math.round(state.lane) + 1}/4 · Vidas ${state.lives}/3`,
       ),
     );
   }
   api.setStatus(
     say(
-      'Use {KeyA}/{KeyD} to enter the coin route. Each coin pays toward the 35-coin target. {KeyW} climbs above antenna trucks and coins.',
-      'Entra en la ruta con {KeyA}/{KeyD}. Cada moneda cuenta para el objetivo de 35. {KeyW} te eleva sobre los camiones y las monedas.',
+      'Follow the gold-marked car. Cut in behind it with {KeyA}/{KeyD}, or climb early with {KeyW} and land on the coin. Buses are too tall to clear. Three hits end the flight.',
+      'Sigue el coche con la marca dorada. Entra detrás con {KeyA}/{KeyD}, o sube pronto con {KeyW} y aterriza sobre la moneda. Los autobuses son demasiado altos. Tres choques terminan el vuelo.',
     ),
   );
   draw();
@@ -491,8 +521,8 @@ export default function mount(api) {
       api.finish(
         state.outcome,
         say(
-          `Landed with ${state.collected} coins. Antenna strikes: ${state.hits}.`,
-          `Aterrizaje con ${state.collected} monedas. Choques con antenas: ${state.hits}.`,
+          `${state.lives ? 'Landed' : 'Drone grounded'} with ${state.collected} coins. Traffic strikes: ${state.hits}.`,
+          `${state.lives ? 'Aterrizaje' : 'Vuelo interrumpido'} con ${state.collected} monedas. Choques: ${state.hits}.`,
         ),
         { score: flightScore(state) },
       );

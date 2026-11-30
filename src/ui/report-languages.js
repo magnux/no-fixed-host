@@ -2,6 +2,7 @@ import { menuLanguage, translate } from './localization.js';
 
 const languages = ['de', 'es', 'fr', 'gd', 'it', 'pt-BR', 'ru', 'sv'];
 const rows = [
+  ["Investigation diversions", "Ablenkungsmanöver", "Maniobras de distracción", "Opérations de diversion", "Tarraing aire an luchd-sgrùdaidh", "Operazioni diversive", "Manobras de distração", "Отвлекающие операции", "Avledningsmanövrer"],
   ["Already funded.", "Bereits finanziert.", "Ya tiene financiación.", "Déjà financé.", "Air a mhaoineachadh mu thràth.", "Già finanziato.", "Já financiado.", "Уже профинансировано.", "Redan finansierat."],
   ["Unknown research.", "Unbekanntes Forschungsprojekt.", "Proyecto de investigación desconocido.", "Projet de recherche inconnu.", "Pròiseact rannsachaidh neo-aithnichte.", "Progetto di ricerca sconosciuto.", "Projeto de pesquisa desconhecido.", "Неизвестное исследование.", "Okänt forskningsprojekt."],
   ["Report type", "Berichtsart", "Tipo de informe", "Type de rapport", "Seòrsa aithisg", "Tipo di rapporto", "Tipo de relatório", "Тип отчёта", "Rapporttyp"],

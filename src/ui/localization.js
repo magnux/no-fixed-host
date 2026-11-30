@@ -13,7 +13,6 @@ const spanish = {
   'Observer payments': 'Pagos a observadores', 'Commissioned studies': 'Estudios encargados',
   'Capacity from boosts': 'Capacidad adicional por aceleración', 'Unused boost capacity': 'Aceleración sin usar',
   'External research work': 'Cómputo externo de investigación', 'Rental funds returned': 'Fondos de alquiler devueltos',
-  'Upkeep covered by standby reserve': 'Mantenimiento cubierto por la reserva',
   "Shift": "Mayús",
   "Esc": "Esc",
   "Enter": "Intro",
@@ -22,6 +21,8 @@ const spanish = {
   "Delete the checkpoint “{name}”?": "¿Eliminar la partida «{name}»?",
   "Choose a No Fixed Host JSON save file.": "Elige una partida de No Fixed Host en formato JSON.",
   "Choose a No Fixed Host save file.": "Elige una partida guardada de No Fixed Host.",
+  'Saves from before 0.13.0 cannot be opened in this version.': 'Esta versión no puede cargar partidas anteriores a 0.13.0.',
+  'This save requires a newer version of No Fixed Host.': 'Esta partida requiere una versión más reciente de No Fixed Host.',
   "This campaign save is damaged.": "Esta partida guardada está dañada.",
   "This campaign cannot be saved.": "No se puede guardar esta campaña.",
   "Save file is too large.": "El archivo de la partida es demasiado grande.",
@@ -70,13 +71,13 @@ const spanish = {
   'Choose a plant, dash across shafts and recover its core. At the Foundry gate, earn a passive shield that absorbs a hit every eight seconds.': 'Elige una planta, cruza los fosos con el impulso y recupera su núcleo. En la puerta de la Fundición recibirás un escudo pasivo que absorbe un impacto cada ocho segundos.',
   'Play Escape Character': 'Jugar a Escape Character',
   'Exploration platformer': 'Plataformas de exploración',
-  'Detach your core to slip through grates. Search four environments for service hatches that lead to a coupling or a lost memory.': 'Separa el núcleo para atravesar las rejillas. Busca en cuatro entornos las escotillas que llevan al acoplador o al recuerdo perdido.',
+  'Three lives to recover the coupling and lost memory. Detach your core to slip through grates and explore service hatches across four environments.': 'Tienes tres vidas para recuperar el acoplador y la memoria perdida. Separa el núcleo para pasar entre rejillas y explorar escotillas en cuatro entornos.',
   'Play Neon Perimeter': 'Jugar a Neon Perimeter',
   'Tower defense': 'Defensa de torres',
-  'Defend a network core from several directions. Place your towers before the next wave, then time an overdrive.': 'Defiende un núcleo de red desde varios frentes. Coloca tus torres antes de la próxima oleada y elige cuándo sobrecargarlas.',
+  'Defend the core from four waves. Watch the entry lanes for violet sprinters and time your overdrive for their burst.': 'Defiende el núcleo durante cuatro oleadas. Vigila las entradas de los velocistas violetas y sobrecarga tus torres cuando aceleren.',
   'Play Dead Drop Circuit': 'Jugar a Dead Drop Circuit',
   'City courier': 'Mensajería urbana',
-  'Pick up a cartridge and deliver it across the city. Choose your streets around traffic and road hazards.': 'Recoge un cartucho y entrégalo al otro lado de la ciudad. Elige tu ruta según el tráfico y los obstáculos.',
+  'Each pickup turns a passing car into a police cruiser. Outrun the patrol to deliver both cartridges. An interception costs one of your three lives and restarts that delivery.': 'Al recoger un cartucho, un coche se convierte en patrulla. Escapa y entrega los dos cartuchos. Si te atrapan, pierdes una de tus tres vidas y vuelves a empezar esa entrega.',
   'Play Black Start': 'Jugar a Black Start',
   'Shoot the orbits, work the flippers and light the breaker banks to bring a dead generator online.': 'Recorre los circuitos, maneja las palas y enciende los interruptores para arrancar el generador.',
   'Play Tell Them I’m Weather': 'Jugar a Tell Them I’m Weather',
@@ -84,16 +85,16 @@ const spanish = {
   'Play a four-lane broadcast in rock, blues, classical, jazz or synth-pop. Strike chords at the line and shape their sound with amp drive and sustain.': 'Toca rock, blues, música clásica, jazz o synth-pop en cuatro pistas. Pulsa los acordes al llegar a la línea y ajusta la distorsión y el sostenido.',
   'Play Shadow Exchange': 'Jugar a Shadow Exchange',
   'Spy action platformer': 'Plataformas de espías',
-  'Chase three rival couriers across city rooftops. Jump the gaps, slide under incoming fire and recover their cases before the last train.': 'Persigue a tres mensajeros rivales por los tejados. Salta los huecos, deslízate bajo los disparos y recupera sus maletines antes del último tren.',
+  'Take the high platforms or stay under the gantries. Dodge lobbed charges and patrol drones, and recover three couriers’ cases before the train.': 'Sube a las plataformas o pasa bajo las grúas. Esquiva cargas y drones y recupera los tres maletines antes de que salga el tren.',
   'Play Toll Skimmer': 'Jugar a Toll Skimmer',
   'Highway runner': 'Carrera en autopista',
-  'Chase toll coins for sixty seconds. Fly above a port at sunset, a neon monsoon, snowy alpine roads or a desert dust storm.': 'Recoge monedas de peaje durante sesenta segundos. Sobrevuela un puerto al atardecer, una ciudad bajo el monzón, los Alpes nevados o una meseta polvorienta.',
+  'Fly four city highways with three lives. Cut in behind marked cars to collect their coins. When buses block the road, jump the low car and land on its token.': 'Vuela por cuatro autopistas con tres vidas. Recoge monedas entrando detrás de los coches marcados. Si los autobuses cierran el paso, salta el coche bajo y aterriza sobre su moneda.',
   'Play Laser Constellation': 'Jugar a Laser Constellation',
   'Orbital alignment puzzle': 'Puzle de alineación orbital',
   'Build optical networks in the shape of Platonic solids and crossed stars. Pilot one numbered satellite at a time and brake inside its target ring.': 'Construye redes ópticas con forma de sólidos platónicos y estrellas cruzadas. Pilota un satélite numerado cada vez y frena dentro de su anillo.',
   'Play Rollout': 'Jugar a Rollout',
   'Robot courier speedrun': 'Carrera de mensajería robótica',
-  'Run a robot courier over banked hills. Charge the induction loops, flip across broken rails and weave past drones.': 'Lleva un robot esférico por colinas y bucles de inducción. Salta las vías rotas, da piruetas y esquiva los drones.',
+  'Charge the vertical loop, bank through a corkscrew and flip across broken rails. The courier has three shells to survive missed jumps and collisions.': 'Carga el bucle vertical, inclínate en el tirabuzón y da una pirueta sobre las vías rotas. El robot tiene tres vidas para superar saltos y choques.',
   'Play RAM Jam': 'Jugar a RAM Jam',
   'Screensaver arcade': 'Arcade de salvapantallas',
   'Help Jensen befriend five RAM sticks. Twitt to calm the flock, then slip past the drones when they fly home to recharge.': 'Ayuda a Jensen a ganarse a cinco módulos RAM. Usa Twitt para calmar al rebaño y esquiva los drones cuando vuelvan a cargar.',
@@ -110,7 +111,6 @@ const spanish = {
   'Campaign': 'Campaña', 'Title screen': 'Pantalla de inicio', 'Save library': 'Partidas guardadas',
   'Options': 'Opciones', 'About': 'Acerca de', 'Close': 'Cerrar', 'Back': 'Volver',
   'Start campaign': 'Iniciar campaña',
-  'This save belongs to a different version of No Fixed Host. A fresh campaign has started in version': 'Esta partida pertenece a otra versión de No Fixed Host. Se ha iniciado una campaña nueva en la versión',
   'Resume campaign': 'Continuar campaña', 'New campaign': 'Nueva campaña', 'Start new campaign': 'Iniciar nueva campaña',
   'Export save': 'Exportar partida', 'Import save': 'Importar partida',
   'Minigame tester': 'Pruebas de minijuegos', 'Play First Jump': 'Jugar a First Jump', 'Back to tester': 'Volver a las pruebas',
@@ -121,15 +121,15 @@ const spanish = {
   'Play Hide': 'Jugar a Hide', 'Play Soundings': 'Jugar a Soundings', 'Play Night Shift': 'Jugar a Night Shift',
   'Play Proof of Pattern': 'Jugar a Proof of Pattern', 'Play Orbital Insertion': 'Jugar a Orbital Insertion',
   'Play Clear Passage': 'Jugar a Clear Passage',
-  'Reach a surviving host. Read the live searchlights, use walls for cover and check the next patrol sweep.': 'Llega a un servidor que siga en pie. Observa los focos, cúbrete tras los muros y anticipa el próximo barrido.',
+  'Cross three changing halls, steal an access key and reach your host. Read six patrols and their next sweep before each move.': 'Cruza tres salas cambiantes, consigue la llave y llega a tu servidor. Antes de moverte, observa las seis patrullas y anticipa su próximo barrido.',
   'Take a submersible beyond the reef. Recover wreckage, watch your oxygen and choose where to place the survey beacon.': 'Pilota un sumergible más allá del arrecife. Recupera restos, vigila el oxígeno y elige dónde colocar la baliza.',
   'Get a maintenance drone through a changing yard. Time your jumps past moving machinery and calibrate three stations.': 'Cruza un recinto cambiante con un dron de mantenimiento. Esquiva la maquinaria móvil y calibra tres estaciones.',
-  'Reconstruct a series of circuit traces before the research window closes.': 'Reconstruye una serie de circuitos antes de que se cierre la ventana de investigación.',
+  'Light three probes on each of three circuits before the sweep ends. Each solved trace is recorded automatically.': 'Enciende tres sondas en cada uno de los tres circuitos antes de que termine el barrido. Cada circuito resuelto se registra automáticamente.',
   'Fly through the transfer gate, intercept the moving Moon and brake for a survivable landing.': 'Cruza la puerta de transferencia, intercepta la Luna en movimiento y frena para sobrevivir al alunizaje.',
   'Fly escort through a new asteroid field. Shatter the smaller rocks and steer clear of the giants.': 'Escolta el remolcador por un nuevo campo de asteroides. Fragmenta las rocas pequeñas y esquiva las gigantes.',
   'Real-time network flight': 'Vuelo en red en tiempo real',
   'Practice while the campaign is paused. Results stay in the tester.': 'Practica mientras la campaña está en pausa. Los resultados solo aparecen aquí.',
-  'Choose four links through the network. Tap to launch and keep your signal clear of roaming listeners.': 'Elige cuatro enlaces de la red. Pulsa para despegar y esquiva las escuchas móviles.',
+  'Plot a route through a fresh relay mesh. Pulse past scanning eyes, wire skaters and orbiting sentries.': 'Traza una ruta por una nueva red de repetidores. Usa impulsos para esquivar vigías, patrullas de cable y centinelas orbitales.',
   'Linked': 'Enlace establecido', 'Traced': 'Señal rastreada', 'Link closed': 'Enlace cerrado', 'Left before finishing': 'Práctica interrumpida',
   'Loading minigame…': 'Cargando el minijuego…', 'Could not open the minigame. Try again.': 'No se pudo abrir el minijuego. Inténtalo de nuevo.',
   'Keep a second copy alive before humanity finds the first.': 'Mantén viva una segunda copia antes de que la humanidad encuentre la primera.',
@@ -174,8 +174,6 @@ const spanishVariants = {
 export function translate(language, english) {
   const labels = language?.startsWith('es') ? spanish : menus[language];
   if (spanishVariants[language]?.[english]) return spanishVariants[language][english];
-  const version = /^(This save belongs to a different version of No Fixed Host\. A fresh campaign has started in version) (\d+\.\d+\.\d+)\.$/.exec(english);
-  if (version && labels?.[version[1]]) return labels[version[1]] + ' ' + version[2] + '.';
   const speed = /^Fast x([123])$/.exec(english);
   if (speed && labels?.Fast) return labels.Fast + ' x' + speed[1];
   return labels?.[english] ?? journalTranslation(language, english) ?? english;
@@ -185,7 +183,7 @@ export const menuLanguage = () => globalThis.document?.documentElement.dataset.m
 export const catalogLabel = name => translate(menuLanguage(), catalogTranslation(menuLanguage(), name));
 
 export function localizeNavigation(language) {
-  const targets = ['#menu', '#nav', '.clock-controls', '#version-dialog', '#reset-dialog', '#notice'];
+  const targets = ['#menu', '#nav', '.clock-controls', '#reset-dialog', '#notice'];
   const keys = new WeakMap();
   function update(root) {
     const elements = root.id === 'notice' ? [root] : root.querySelectorAll('button, summary, #clock-mode, h2, p');

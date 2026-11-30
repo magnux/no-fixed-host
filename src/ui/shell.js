@@ -2,8 +2,8 @@ import { mountOriginPicker } from './origin-picker.js';
 import { categoryIcon, rankLabel } from './arcade-badges.js';
 import { arcadeRole } from '../game/arcade-roles.js';
 import { campaignDay, campaignStamp, dateLabel } from '../game/calendar.js';
-import { UnsupportedCampaignError } from '../persistence.js';
-import { DEFAULT_PREFS, PREF_KEY, QUICK_SLOT, RECOVERY_SLOT, SLOT_PREFIX, listSlots, loadSlot, matchesSlotName, preferences, removeSlot, slotInfo, slotKey, writeSlot } from '../shell-storage.js';
+import { TOO_NEW, TOO_OLD, UnsupportedCampaignError } from '../persistence.js';
+import { DEFAULT_PREFS, PREF_KEY, QUICK_SLOT, RECOVERY_SLOT, SLOT_PREFIX, isQuickSlot, listSlots, loadSlot, quickloadSlot, matchesSlotName, preferences, removeSlot, slotInfo, slotKey, writeSlot } from '../shell-storage.js';
 import { translate, localizeNavigation } from './localization.js';
 import { MENU_LANGUAGES } from './menu-languages.js';
 import { bindSoundtrackControls, soundtrackControls } from './campaign-music.js';
@@ -28,7 +28,7 @@ const escape = value => String(value).replace(/[&<>"']/g, ch => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[ch]);
 
-export function initShell({ getState, pause, setRate, restore, restartUnsupported, notify, onNew, onSandbox, onImport, onExport, onStart, onChooseOrigin, welcome, canOpen = () => true }) {
+export function initShell({ getState, pause, setRate, restore, notify, onNew, onSandbox, onImport, onExport, onStart, onChooseOrigin, welcome, canOpen = () => true }) {
   let storage;
   try { storage = window.localStorage; } catch { /* Private or restricted contexts can still play. */ }
   let prefs = preferences(storage);
@@ -93,6 +93,7 @@ export function initShell({ getState, pause, setRate, restore, restartUnsupporte
     else notify?.(text);
   }
   function report(error) {
+    if (error instanceof UnsupportedCampaignError) { say(t(error.message)); return; }
     const message = errors[error?.message] || (error instanceof Error && error.message.includes('save is damaged')
       ? errors.invalidSlot : 'Storage is unavailable or full. Export a save to keep a copy.');
     say(t(message));
@@ -161,7 +162,7 @@ export function initShell({ getState, pause, setRate, restore, restartUnsupporte
       <h3><span>No Fixed</span> Host</h3>
     </div>`;
     const campaignInfo = welcome ? '' : `<p class="shell-current">${t('Current campaign')} · ${prettyTime(elapsed)} · ${t({running:'Running',won:'Won',lost:'Lost'}[state.status])}</p>`;
-    const warning = welcome?.incompatible ? `<p role="note" class="shell-version-warning">${t('This save belongs to a different version of No Fixed Host. A fresh campaign has started in version')} ${escape(version)}.</p>` : '';
+    const warning = welcome?.loadError ? `<p role="note" class="shell-version-warning">${escape(t(welcome.loadError))}</p>` : '';
     const enter = welcome ? button('start','Start campaign','primary-button') :
       button('close','Resume campaign','primary-button') + button('new','New campaign');
     return hero + `<div class="shell-title-menu"><p class="shell-lead">${t('Keep a second copy alive before humanity finds the first.')}</p>
@@ -245,8 +246,8 @@ export function initShell({ getState, pause, setRate, restore, restartUnsupporte
       <ul class="shell-slots"></ul><div class="shell-confirm" role="group" hidden></div>`;
   }
   function labelForSlot(slot) {
-    if (slot.key === QUICK_SLOT) return t('Quicksave');
-    if (slot.key === RECOVERY_SLOT) return t('Automatic checkpoint');
+    if (isQuickSlot(slot.key)) return t('Quicksave');
+    if (slot.key.startsWith(SLOT_PREFIX + 'recovery.')) return t('Automatic checkpoint');
     return slot.name;
   }
   function selectRow(row, focus) {
@@ -417,23 +418,17 @@ export function initShell({ getState, pause, setRate, restore, restartUnsupporte
   }
   async function quickLoad(trigger) {
     if (!dialog.open && !open('saves')) return;
-    const slot = await withLock(QUICK_SLOT, () => slotInfo(storage, QUICK_SLOT));
-    if (dialog.open && page === 'saves') setPending('load',slot,QUICK_SLOT,t('Quicksave'),trigger);
+    const slot = await withLock(QUICK_SLOT, () => quickloadSlot(storage));
+    if (dialog.open && page === 'saves') setPending('load',slot,slot?.key ?? QUICK_SLOT,t('Quicksave'),trigger);
   }
   async function confirm() {
     const op = pending;
     if (!op) return;
     if (op.operation === 'load') {
-      try {
-        const saved = loadSlot(storage,op.key,op.revision);
-        lastSaveName = op.key === QUICK_SLOT || op.key === RECOVERY_SLOT ? '' : op.name;
-        lastSaveSeed = saved.regionSeed;
-        close(); restore(saved); say(t('Campaign restored.'));
-      } catch (error) {
-        if (!(error instanceof UnsupportedCampaignError)) throw error;
-        await withLock(op.key, () => removeSlot(storage,op.key,op.revision));
-        close(); restartUnsupported(error);
-      }
+      const saved = loadSlot(storage,op.key,op.revision);
+      lastSaveName = op.key.startsWith(SLOT_PREFIX + 'named.') ? op.name : '';
+      lastSaveSeed = saved.regionSeed;
+      close(); restore(saved); say(t('Campaign restored.'));
     } else if (op.operation === 'delete') {
       await withLock(op.key, () => removeSlot(storage,op.key,op.revision,op.unreadableData));
       if (lastSaveName === op.name) { lastSaveName = ''; nameInput = ''; body.querySelector('#shell-slot-name').value = ''; }
@@ -633,7 +628,7 @@ export function initShell({ getState, pause, setRate, restore, restartUnsupporte
     },
     open, finishImport: () => { if (dialog.open && page === 'saves') close(); },
     reportImportFailure(message) {
-      const known = ['Save file is too large.', 'Choose a No Fixed Host JSON save file.', 'Choose a No Fixed Host save file.', 'This campaign save is damaged.'];
+      const known = [TOO_NEW, TOO_OLD, 'Save file is too large.', 'Choose a No Fixed Host JSON save file.', 'Choose a No Fixed Host save file.', 'This campaign save is damaged.'];
       say(t(known.includes(message) ? message : 'Could not import this save.'));
     },
     saveRecoveryCheckpoint(campaign) {

@@ -151,6 +151,8 @@ export function createRace(seed = seedValue()) {
     gate: 0,
     stops,
     traffic,
+    police: null,
+    lives: 3,
     closed: -1,
     eventIndex: 0,
     eventStart: 0,
@@ -175,8 +177,9 @@ function positionCar(city, car) {
     length = city.edges[car.edge].length;
   const dx = (b.x - a.x) / length,
     dy = (b.y - a.y) / length;
-  car.x = a.x + dx * car.progress - dy * 9;
-  car.y = a.y + dy * car.progress + dx * 9;
+  const offset = car.offset ?? 9;
+  car.x = a.x + dx * car.progress - dy * offset;
+  car.y = a.y + dy * car.progress + dx * offset;
   car.angle = Math.atan2(dy, dx);
 }
 
@@ -187,26 +190,72 @@ function eastWestGreen(node, time) {
   return (time + node.id * 0.8) % 7 < 3.5;
 }
 
+function startPursuit(race) {
+  // Switch an existing moving car in view or on a nearby block. Prefer a
+  // block away so the player has time to read the lights before pulling out.
+  const pickup = race.city.nodes[race.stops[race.gate - 1]];
+  const exit = race.city.nodes[route(race.city, pickup.id, race.stops[race.gate], race.closed)[1]];
+  const distanceFromPickup = car => {
+    const distance = dist(car, race);
+    const ahead = ((car.x-pickup.x)*(exit.x-pickup.x) + (car.y-pickup.y)*(exit.y-pickup.y)) / dist(exit, pickup);
+    // A tail arriving from a side street gives a stopped player time to accelerate.
+    return Math.abs(distance - 295) + Math.max(0, ahead) * .75;
+  };
+  race.police = race.traffic.reduce((best, car) =>
+    distanceFromPickup(car) < distanceFromPickup(best) ? car : best);
+}
+
+function pursuitTurn(race, car, links) {
+  const path = route(race.city, car.to, race.nearest, race.closed);
+  if (path.length > 1) return links.find(link => link.to === path[1]);
+  // The courier may be partway down a street whose nearest node is this junction.
+  return links.reduce((best, link) =>
+    dist(race.city.nodes[link.to], race) < dist(race.city.nodes[best.to], race) ? link : best);
+}
+
+function confiscate(race) {
+  race.traffic.splice(race.traffic.indexOf(race.police), 1);
+  race.police = null;
+  race.gate--; // Keep earlier drops. Send GPS back to this cartridge's original pickup.
+  race.lives--;
+  race.collisions++;
+  race.scrape = 1.05;
+  race.speed = 0;
+  race.service = 0;
+  race.message = 'Cartridge intercepted. Return to the marked pickup for a replacement.';
+  if (!race.lives) race.phase = race.gate >= 2 ? 'partial' : 'failed';
+}
+
 function moveTraffic(race, dt) {
   for (const car of race.traffic) {
     const length = race.city.edges[car.edge].length;
     const junction = race.city.nodes[car.to];
     const red = hasSignal(junction) && eastWestGreen(junction, race.time) !== race.city.edges[car.edge].horizontal;
-    const atRedLight = red && car.progress > length - 27 && car.progress < length - 19;
+    const pursuit = car === race.police;
+    const atRedLight = !pursuit && red && car.progress > length - 27 && car.progress < length - 19;
     // Vehicles already on a closed street wait at its barrier until the crew clears it.
     if (!atRedLight && (race.closed !== car.edge || car.progress > length / 2 + 3 || car.progress < length / 2 - 17))
-      car.progress += car.speed * dt;
+      car.progress += (pursuit ? 91 : car.speed) * dt;
     if (car.progress >= length) {
       const links = race.city.nodes[car.to].links.filter(link => link.edge !== race.closed);
       const options = links.filter(link => link.to !== car.from);
       const choices = options.length ? options : links;
       if (choices.length) {
-        const next = choices[Math.floor(race.rand() * choices.length)];
+        const next = pursuit ? pursuitTurn(race, car, links) : choices[Math.floor(race.rand() * choices.length)];
+        car.offset = 9;
         car.from = car.to;
         car.to = next.to;
         car.edge = next.edge;
         car.progress -= length;
       } else car.progress = length;
+    }
+    if (pursuit && dist(car, race) < 90) {
+      const a = race.city.nodes[car.from], b = race.city.nodes[car.to];
+      const edgeLength = race.city.edges[car.edge].length;
+      const dx = (b.x - a.x) / edgeLength, dy = (b.y - a.y) / edgeLength;
+      const across = clamp((race.y-a.y)*dx - (race.x-a.x)*dy, -15, 15);
+      const current = car.offset ?? 9;
+      car.offset = current + clamp(across - current, -32 * dt, 32 * dt);
     }
     positionCar(race.city, car);
   }
@@ -296,22 +345,28 @@ export function stepRace(race, input, dt) {
     race.x = nx;
     race.y = ny;
     for (const car of race.traffic) {
-      if (dist(car, race) >= 12 || race.scrape > 0) continue;
+      if (car === race.police || dist(car, race) >= 12 || race.scrape > 0) continue;
       hit(race);
       race.speed *= 0.25;
       race.message = 'Bumper hit. Take the inside lane until the traffic passes.';
     }
   }
+  const intercepted = race.police && dist(race.police, race) < 13;
+  if (intercepted) confiscate(race);
   const target = race.city.nodes[race.stops[race.gate]];
-  if (input.service && dist(race, target) < 28 && race.speed < 23) {
+  if (!intercepted && input.service && dist(race, target) < 28 && race.speed < 23) {
     race.service += dt;
     if (race.service >= 0.28) {
       race.gate++;
       race.service = 0;
-      race.message =
-        race.gate % 2
-          ? 'Cartridge on board. Follow the cyan route to the safehouse.'
-          : 'Handoff confirmed. Dispatch sent your next pickup.';
+      if (race.gate % 2) {
+        startPursuit(race);
+        race.message = 'Cartridge on board. A patrol is following your signal!';
+      } else {
+        if (race.police) race.police.offset = 9;
+        race.police = null;
+        race.message = 'Handoff confirmed. Dispatch sent your next pickup.';
+      }
       if (race.gate === race.stops.length) race.phase = race.time <= onTime ? 'complete' : 'partial';
     }
   } else race.service = 0;
@@ -576,7 +631,7 @@ function scenery(city, seed) {
   }
   return back;
 }
-function vehicle(ctx, car, color, time, player = false) {
+function vehicle(ctx, car, color, time, player = false, police = false) {
   ctx.save();
   ctx.translate(car.x, car.y);
   ctx.rotate(car.angle);
@@ -599,6 +654,12 @@ function vehicle(ctx, car, color, time, player = false) {
   ctx.fillRect(2, -3.5, 3, 7);
   ctx.fillStyle = color;
   ctx.fillRect(-3, -3.5, 5, 7);
+  if (police) {
+    const flash = Math.floor(time * 7) % 2;
+    ctx.fillStyle = '#dbe6e1'; ctx.fillRect(-5,-5,9,10);
+    ctx.fillStyle = flash ? '#ffeded' : '#fb554f'; ctx.fillRect(-3,-5,3,5);
+    ctx.fillStyle = flash ? '#669bff' : '#e5faff'; ctx.fillRect(-3,0,3,5);
+  }
   if (player) {
     ctx.fillStyle = '#ffe3a6';
     ctx.fillRect(-8, -1, 4, 2);
@@ -655,6 +716,7 @@ function drawMap(ctx, race, target) {
       2,
     );
   if (target) circle(ctx, ...mx(target), 3.2, routeColor, true);
+  if (race.police) circle(ctx, ...mx(race.police), 3, Math.floor(race.time*6)%2 ? '#ff756e' : '#79baff');
   circle(ctx, ...mx(race), 2.3, '#fff6e3');
 }
 function render(ctx, back, race, ghost, aim) {
@@ -754,7 +816,7 @@ function render(ctx, back, race, ghost, aim) {
     ctx.fillRect(target.x - 24, target.y - 33, 48, 11);
     label(ctx, title, target.x, target.y - 25, color, 9, 'center');
   }
-  for (const car of race.traffic) vehicle(ctx, car, car.color, time);
+  for (const car of race.traffic) vehicle(ctx, car, car === race.police ? '#203446' : car.color, time, false, car === race.police);
   if (ghost) {
     ctx.globalAlpha = 0.4;
     vehicle(ctx, ghost, '#a8f3e2', time);
@@ -790,7 +852,7 @@ export default function mount(api) {
   canvas.setAttribute('role', 'img');
   canvas.setAttribute(
     'aria-label',
-    'Overhead courier city. Follow the marked streets and GPS inset to the flashing pickup or drop. Slow down and hold E to hand off.',
+    'Overhead courier city. Follow the GPS to the pickup and drop. A flashing patrol pursues the loaded car.',
   );
   const keys = new Set(),
     contacts = new Map(),
@@ -852,7 +914,7 @@ export default function mount(api) {
   addControl('Steer right', 'right');
   addControl('Accelerate', 'gas');
   addControl('Brake', 'brake');
-  addControl('Handoff · E', 'service');
+  addControl('Handoff · {KeyE}', 'service');
   const pointAt = e => {
     const bounds = canvas.getBoundingClientRect(),
       cam = camera(race);
@@ -900,8 +962,8 @@ export default function mount(api) {
     const stop = race.city.nodes[race.stops[race.gate]],
       close = stop && dist(stop, race) < 28;
     const prompt = close
-      ? 'Brake and hold E for handoff.'
-      : race.message || 'Follow the GPS. Drive with the direction keys. Tap the road to steer, then use Handoff at a stop.';
+      ? 'Brake and hold {KeyE} for handoff.'
+      : race.message || 'Follow the GPS. Brake for handoffs, then outrun the flashing patrol. You have three lives.';
     if (status !== prompt) {
       api.setStatus(prompt);
       status = prompt;
@@ -915,7 +977,7 @@ export default function mount(api) {
         '/2 drops · ' +
         (stop ? (race.gate % 2 ? 'Drop at ' : 'Pickup at ') + stop.name : 'Delivered') +
         ' · ' +
-        clock +
+        clock + ' · Lives ' + race.lives + '/3' + (race.police ? ' · POLICE' : '') +
         (best ? ' · Ghost ' + best.time.toFixed(1) + 's' : ''),
     );
     render(ctx, back, race, ghostAt(best, race.time), aim);
@@ -943,7 +1005,7 @@ export default function mount(api) {
           's. ' +
           (race.gate === 4
             ? 'Retry and choose Repeat last district to race your ghost.'
-            : 'The contact window closed.'),
+            : race.lives ? 'The contact window closed.' : 'Out of lives. The patrol recovered the cartridge.'),
       );
     }
   });

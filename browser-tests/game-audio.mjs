@@ -221,7 +221,7 @@ test('all 18 minigames produce action effects with the music fader down', async 
     'night-shift': ['Jump'], 'proof-of-pattern': ['Rotate ↻'], 'orbital-insertion': [/Transfer burn/],
     'clear-passage': ['Start escort'], 'hot-swap': [/Enter Foundry/, 'Fire'],
     'escape-character': ['Jump'], 'neon-perimeter': [/^Pulse/], 'dead-drop-circuit': ['Dispatch courier'],
-    rollout: ['Start run'], 'shadow-exchange': ['Jump'], 'toll-skimmer': ['Launch drone'], 'laser-constellation': ['Right impulse (D)'],
+    rollout: ['Start run'], 'shadow-exchange': [], 'toll-skimmer': ['Launch drone'], 'laser-constellation': ['Right impulse (D)'],
     'black-start': ['Plunger'], 'tell-them-im-weather': ['Tune in'], 'ram-jam': ['Start meadow', /Twitt/],
   };
   for (const entry of await tester.locator('[data-minigame]').all()) {
@@ -230,6 +230,10 @@ test('all 18 minigames produce action effects with the music fader down', async 
     const game = page.locator(id === 'first-jump' ? '.first-jump[open]' : '[data-practice-game="' + id + '"][open]');
     await game.waitFor();
     await staysSilent(page, id + ' playing music at zero volume');
+    if (id === 'shadow-exchange') {
+      assert.match(await game.innerText(), /Hold D to fire/);
+      await page.keyboard.press('d');
+    }
     for (const name of buttons[id]) await game.getByRole('button', { name, exact: typeof name === 'string' }).click();
     await audible(page, id + ' action');
     await game.locator(id === 'first-jump' ? '[data-close]' : '[data-practice-back]').click();

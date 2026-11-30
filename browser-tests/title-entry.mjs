@@ -7,7 +7,7 @@ import { createGame } from '../src/game/engine.js';
 import { ORIGINS, suggestedOrigin } from '../src/game/origins.js';
 import { originCopy } from '../src/ui/origin-copy.js';
 import { placeById } from '../src/game/places.js';
-import { CAMPAIGN_STORAGE_KEY, encodeCampaign, GAME_VERSION } from '../src/persistence.js';
+import { CAMPAIGN_STORAGE_KEY, encodeCampaign } from '../src/persistence.js';
 
 let browser;
 let server;
@@ -73,7 +73,7 @@ test('the first visit opens the illustrated title and a tester trip still leads 
   assert.equal(await title.getByRole('button', { name: 'New campaign' }).isVisible(), true);
 });
 
-test('an update opens the title with its release warning and a fresh paused campaign', async t => {
+test('an unsupported autosave keeps its bytes until the player chooses a new campaign', async t => {
   const old = JSON.parse(encodeCampaign(createGame(32)));
   old.gameVersion = 'previous-release';
   old.campaign.cash = 85000;
@@ -81,11 +81,8 @@ test('an update opens the title with its release warning and a fresh paused camp
   const title = titleScreen(page);
   assert.equal(await page.locator('dialog[open]').count(), 1);
   const warning = await title.getByRole('note').innerText();
-  assert.match(warning, /different version/);
-  assert.ok(warning.includes(GAME_VERSION));
-  const fresh = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), CAMPAIGN_STORAGE_KEY);
-  assert.equal(fresh.gameVersion, GAME_VERSION);
-  assert.equal(fresh.campaign.cash, 1000);
+  assert.match(warning, /0\.13\.0/);
+  assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), CAMPAIGN_STORAGE_KEY), old);
   await page.reload();
   const picker = title.getByRole('combobox', {name:'Campaign origin'});
   await picker.selectOption('meridian');

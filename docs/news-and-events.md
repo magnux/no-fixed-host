@@ -2,6 +2,8 @@
 
 A world story changes how readily an investigator can discover a host. It adds or subtracts 1,000 basis points from that group’s discovery multiplier. Suspicion itself changes when the group finds evidence. Editorials, field reports, follow-ups and the AI’s private network brief leave these values unchanged.
 
+The player can also purchase time-limited interventions against each investigator. Phantom Crisis draws Intelligence away with simulated reports, and Orbital Eclipse interrupts orbital news feeds. Both leave evidence with another group. [Intervention terms and research requirements](release-0.14.md#investigations)
+
 ## The eight world stories
 
 The eight story IDs retain their global gameplay effects. Their headlines, sources and people belong to No Fixed Host’s fictional December 2026 setting. The reference log also records research results, facilities completed, hosts lost to maintenance, discoveries and equipment deliveries. These dispatches come from the player’s actions and their consequences. A research dispatch in No Fixed Host includes the completed topic’s finding. [Reference rules](https://github.com/singularity/singularity/blob/v1.1/singularity/data/events.dat) · [English catalog](https://github.com/singularity/singularity/blob/v1.1/singularity/data/events_str.dat) · [Reference log message types](https://github.com/singularity/singularity/blob/v1.1/singularity/code/logmessage.py)

@@ -76,9 +76,6 @@ function fundingPlan(state, minutes) {
   };
   const dailyRate = (NORMAL.dailyInterest + effects.interest) / 100;
   if (!minutes) return { planCpu: cpu, planCash: { ...cash, closing: treasuryBalance(state) }, dailyRate };
-  for (const [site, daily] of economy.prepaidSites || []) {
-    cash.upkeep -= Math.min(site.upkeepEscrow, daily * days);
-  }
   const projects = researchProjects(state);
   for (const id of allocation.byProject.keys()) {
     const p = projects.find(project => project.id === id) ?? newResearchProject(id);
@@ -132,7 +129,6 @@ export function projectResources(state, horizon = '24h', candidate = null) {
     research: -ledger.researchCash, builds: -ledger.buildCash, equipment: -ledger.equipmentCash,
     upkeep: -(ledger.upkeepDue - ledger.cashShort), unpaid: ledger.cashShort,
     rentalRefund: ledger.rentalRefund || 0,
-    prepaidUpkeep: ledger.prepaidUpkeep || 0,
     limitLoss: -ledger.limitLoss,
     net: (copy.cash - state.cash) + ((copy.cashReserve || 0) - (state.cashReserve || 0)),
     closing: treasuryBalance(copy),

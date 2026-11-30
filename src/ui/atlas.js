@@ -8,6 +8,7 @@ import { categoryIcon, rankGlyph, rankLabel } from './arcade-badges.js';
 import { datelineText } from './news-copy.js';
 import { localizedDispatch } from './dispatch-translations.js';
 import { catalogLabel, menuLanguage, translate } from './localization.js';
+import { regionalAttentionPercent } from '../game/normal-economy.js';
 import { regionAvailable } from '../game/geography.js';
 import { REGIONS, TECHS } from '../game/content.js';
 import { siteHardware } from '../game/equipment.js';
@@ -118,7 +119,9 @@ function mount(container) {
       <span><i class="atlas-status-light"></i>Unoccupied</span><span><i class="atlas-status-light locked"></i>${catalogLabel('Locked')}</span>
       <span class="atlas-wire-key" hidden><i class="atlas-status-light wire"></i>${translate(menuLanguage(), 'News signal')}</span>
       <span class="atlas-arcade-key" hidden><i class="atlas-status-light arcade"></i>${menuLanguage().startsWith('es') ? 'Arcade de atención' : 'Attention Arcade'}</span>
-      <span data-trace-key="latest" hidden>Latest discovery</span><span data-trace-key="previous" hidden>Previous discovery</span></footer>
+      <div class="atlas-investigation" hidden><strong>${facilityText('Investigation focus')}</strong>
+        <span data-trace-key="none" hidden>${facilityText('No confirmed discoveries')}</span>
+        <span data-trace-key="latest" hidden></span><span data-trace-key="previous" hidden></span></div></footer>
   </section>`;
   const atlas = container.querySelector('#world-atlas');
   localizeFacilityMarkup(atlas.querySelector('.atlas-key'));
@@ -126,6 +129,8 @@ function mount(container) {
     atlas, language: menuLanguage(),
     date: atlas.querySelector('.atlas-date'),
     pendingKey: atlas.querySelector('.atlas-pending-key'),
+    focusKey: atlas.querySelector('.atlas-investigation'),
+    noFocus: atlas.querySelector('[data-trace-key="none"]'),
     latestKey: atlas.querySelector('[data-trace-key="latest"]'),
     previousKey: atlas.querySelector('[data-trace-key="previous"]'),
     paint: createSunlightRenderer(atlas.querySelector('canvas')),
@@ -392,10 +397,20 @@ export function updateAtlas(container, state) {
   let hasPending = false;
   const presence = occupancy(state);
   const advanced = state.completed.includes('advancedSocioanalytics');
-  const latest = (advanced || state.completed.includes('socioanalytics')) ? state.recentRegions[0] : undefined;
+  const tracked = advanced || state.completed.includes('socioanalytics');
+  const latest = tracked ? state.recentRegions[0] : undefined;
   const previous = advanced ? state.recentRegions[1] : undefined;
+  view.focusKey.hidden = !tracked;
+  view.noFocus.hidden = !tracked || Boolean(latest);
   view.latestKey.hidden = !latest;
-  view.previousKey.hidden = !previous;
+  view.previousKey.hidden = !previous || previous === latest;
+  for (const [field, region, label] of [[view.latestKey, latest, 'Latest discovery'], [view.previousKey, previous, 'Previous discovery']]) {
+    if (!region || field.hidden) continue;
+    const weight = advanced ? ' (+' + (regionalAttentionPercent(state.recentRegions, region) - 100) + '%)' : '';
+    const summary = catalogLabel(REGIONS[region].name) + weight;
+    if (field.textContent !== summary) field.textContent = summary;
+    field.title = facilityText(label);
+  }
   let changed = false;
   for (const button of view.buttons) {
     const id = button.dataset.id;
@@ -412,10 +427,10 @@ export function updateAtlas(container, state) {
     changed = true;
     button.dataset.summary = signature;
     button.dataset.status = key;
+    button.dataset.trace = latestHere && previousHere ? 'both' : latestHere ? 'latest' : previousHere ? 'previous' : '';
     if (earthMarkers[id]) {
       if (unlocked) button.removeAttribute('aria-disabled');
       else button.setAttribute('aria-disabled', 'true');
-      button.dataset.trace = latestHere && previousHere ? 'both' : latestHere ? 'latest' : previousHere ? 'previous' : '';
     } else {
       button.disabled = !unlocked;
       button.querySelector('.atlas-count').textContent = completed + builds;
@@ -424,7 +439,8 @@ export function updateAtlas(container, state) {
     const detail = !unlocked
       ? catalogLabel('Locked') + ' · ' + catalogLabel('Requires') + ' ' + REGIONS[id].requires.filter(tech => !state.completed.includes(tech)).map(tech => catalogLabel(TECHS[tech].name)).join(', ')
       : facilityText(description) + ' · ' + completed + ' ' + facilityText('completed') + ' · ' + builds + ' ' + facilityText('under construction') +
-      (latestHere ? ' · ' + facilityText('Latest discovery') : '') + (previousHere ? ' · ' + facilityText('Previous discovery') : '');
+      (latestHere ? ' · ' + facilityText('Latest discovery') : '') + (previousHere ? ' · ' + facilityText('Previous discovery') : '') +
+      (advanced && trace ? ' · ' + facilityText('Investigation focus') + ' +' + (regionalAttentionPercent(state.recentRegions, id) - 100) + '%' : '');
     const shortcut = 'Shift+' + regionKeys[id].toUpperCase();
     const places = regionPlaces[id]?.join(', ');
     const descriptionText = detail + (unlocked ? ' · ' + shortcut : '') + (places ? '\n' + places : '');

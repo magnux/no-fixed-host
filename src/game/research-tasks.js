@@ -25,7 +25,7 @@ export function trackResearch(state, project) {
 // Allocation uses integer centi-CPU minutes end to end. Build an ordered row
 // list once per unlock configuration. Clock ticks rotate peers at identical rank.
 const cachedTopics = new WeakMap();
-function eligibleTopics(state) {
+export function eligibleTopics(state) {
   const key = state.completed.join('|');
   const hit = cachedTopics.get(state);
   if (hit?.key === key) return hit.ids;

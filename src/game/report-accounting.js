@@ -3,7 +3,7 @@
 export const CASH_UNITS_PER_DOLLAR = 144_000;
 
 export const commercialAccounts = {
-  license: 'Research licenses', rental: 'Research rentals', boost: 'Processor boosts',
+  diversion: 'Investigation diversions', license: 'Research licenses', rental: 'Research rentals', boost: 'Processor boosts',
   contractor: 'Contractor surcharges', datacenter: 'Datacenter acquisitions', retainer: 'Replacement retainers',
   standby: 'Standby reserves', campaign: 'Public campaigns', tip: 'Observer payments', study: 'Commissioned studies',
 };

@@ -374,3 +374,30 @@ test('banked archive fragments compare their earned strength and redeem the stro
   advanceMinutes(restored,1);
   assert.equal(restored.events.filter(e=>e.kind==='research.fragment').length,1);
 });
+
+test('archive fallback chooses the least completed eligible study at settlement and discounts only its remaining share', () => {
+  const state = createGame(7);
+  // The smaller absolute work total belongs to Intrusion, but Stealth has the
+  // smaller completed fraction when the run starts.
+  for (const [id, tech] of Object.entries(TECHS).filter(([,t])=>t.requires.length === 0)) {
+    const project = newResearchProject(id);
+    project.work = tech.work * (id === 'stealth' ? .25 : .5);
+    trackResearch(state, project);
+  }
+  const offer = start(state,'escape-character',2);
+  assert.equal(state.dispatch.active.techId,'stealth');
+  const topics = researchProjects(state);
+  topics.find(p=>p.id==='stealth').work = TECHS.stealth.work * .75;
+  const picked = topics.find(p=>p.id==='sociology');
+  picked.work = TECHS.sociology.work * .375;
+  const before = picked.work;
+  const receipt = settle(state,offer,.5,'partial');
+  const full = Math.min(TECHS.sociology.work*.05,overview(state).nativeCpu*6);
+  const amount = Math.floor(full * (2/3) * .5 * .625 * 6000 + 1e-8)/6000;
+  assert.equal(receipt.techId,'sociology');
+  assert.equal(receipt.amount,amount);
+  assert.equal(picked.work,before + amount);
+  assert.equal(picked.cashPaid,0);
+  assert.equal(picked.hours,0);
+  assert.equal(state.dispatch.fragment,null);
+});

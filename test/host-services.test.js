@@ -19,6 +19,40 @@ function network() {
 }
 const power = (state, active) => command(state, { type: 'boost-site', id: 'host-2', active });
 
+test('each host charges its first week from handover and keeps its own clock through later activations', () => {
+  const { state, region } = network();
+  const first = state.sites[0];
+  const quote = site => hostBoostQuote(state, site);
+  assert.equal(quote(first).recharge, 0);
+  assert.equal(quote(first).nextMinute, WEEK);
+  assert.throws(() => command(state, {type:'boost-site', id:first.id, active:true}), /cooling down/);
+
+  state.hour = 7 * 24;
+  command(state, {type:'build', siteType:'cluster', region});
+  advanceMinutes(state, 24 * 60);
+  const second = state.sites[1];
+  assert.equal(second.onlineAt, campaignMinutes(state));
+  assert.equal(quote(second).nextMinute, second.onlineAt + WEEK);
+  assert.equal(quote(second).recharge, 0);
+  command(state, {type:'boost-site', id:first.id, active:true});
+  const firstDeadline = quote(first).nextMinute;
+  assert.equal(quote(second).nextMinute, second.onlineAt + WEEK);
+  state.hour += 84;
+  assert.equal(quote(second).recharge, .5);
+  state.hour += 84;
+  assert.equal(quote(second).recharge, 1);
+  command(state, {type:'boost-site', id:second.id, active:true});
+  command(state, {type:'boost-site', id:second.id, active:false});
+  assert.equal(quote(first).nextMinute, firstDeadline);
+  command(state, {type:'dismantle', id:second.id});
+  command(state, {type:'build', siteType:'relay', region});
+  advanceMinutes(state);
+  const rebuilt = state.sites[1];
+  assert.notEqual(rebuilt.id, second.id);
+  assert.equal(quote(rebuilt).recharge, 0);
+  assert.ok(validateSave(state));
+});
+
 test('host boost doubles this bank for seven days, with an absolute cooldown even across sleep, early termination or reload', () => {
   const { state, region } = network();
   command(state, { type: 'build', siteType: 'relay', region });
@@ -56,6 +90,7 @@ test('boosts keep their ordinary job income at the paid endpoint and never sell 
   for (const eligible of [true,false]) {
     const {state} = network();
     if (!eligible) state.completed=Object.keys(TECHS).filter(id=>id!=='apotheosis');
+    state.hour = 7 * 24;
     const base = projectResources(state);
     command(state,{type:'boost-site',id:'host-1',active:true});
     const report = projectResources(state);
@@ -75,6 +110,7 @@ test('boosts inherit a ground host’s safety, and an external rental requires r
   advanceMinutes(state);
   state.sites.push({id:'host-3',type:'capsule',region:'moon',power:'active',startedAt:0});
   state.nextSiteId++;
+  state.hour = 7 * 24;
   command(state,{type:'boost-site',id:'host-2',active:true});
   assert.equal(researchCpuLimit(state,'fusionPower'),0);
   assert.equal(researchMarketQuote(state,'sociology').rental.capacity,0);

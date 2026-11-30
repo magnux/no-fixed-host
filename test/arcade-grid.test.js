@@ -4,55 +4,71 @@ import { hidePatrols, newHide, stepHide } from '../src/arcade/prototypes/hide.js
 import { newSoundings, dive } from '../src/arcade/prototypes/soundings.js';
 
 function reachableHide(state) {
-  const moves = [[0, 1], [1, 0], [0, 0], [0, -1], [-1, 0]];
-  const queue = [state];
-  const visited = new Set();
-  for (let i = 0; i < queue.length; i++) {
-    for (const move of moves) {
-      const next = stepHide(queue[i], ...move);
-      if (next.outcome === 'complete') return next.turn;
-      const key = [next.pos, next.turn].join('/');
-      if (!next.outcome && !visited.has(key)) {
-        visited.add(key);
-        queue.push(next);
-      }
-    }
+  const moves = [[0,1],[1,0],[0,0],[0,-1],[-1,0]];
+  const queue = [state], visited = new Set();
+  for (let i=0; i<queue.length; i++) for (const move of moves) {
+    const next=stepHide(queue[i],...move);
+    if (next.outcome==='complete') return next;
+    const key=[next.pos,next.beat%8,next.key].join('/');
+    if (!next.outcome && !visited.has(key)) { visited.add(key); queue.push(next); }
   }
-  return Infinity;
 }
 
-test('Hide allows either host for every combination of skimmer and iris starting phases', () => {
-  for (let skimmer = 0; skimmer < 8; skimmer++) {
-    for (let iris = 0; iris < 8; iris++) {
-      for (const target of [0, 1]) {
-        assert.ok(reachableHide({ ...newHide(), offsets: [skimmer, iris], target }) <= 22);
+test('both hosts are reachable with a stolen key before the deadline across seeded search grids', () => {
+  const blueprints=new Set();
+  for (let seed=0;seed<40;seed++) {
+    const start=newHide(()=>seed/40);
+    blueprints.add(start.layout.streets.join(''));
+    assert.equal(start.layout.streets.length,8);
+    assert.ok(start.layout.streets.every(row=>row.length===15));
+    for(const target of [0,1]) {
+      const finish=reachableHide({...start,target});
+      assert.ok(finish?.key);
+      assert.ok(finish.turn<start.budgets[target]);
+    }
+    assert.deepEqual(newHide(()=>seed/40).layout.streets,start.layout.streets);
+  }
+  assert.ok(blueprints.size>30);
+});
+
+test('six different patrol fields stay on open tiles and collisions freeze the detecting beat', () => {
+  const start={...newHide(()=>0),target:0};
+  let foundSweep=false, foundVacated=false;
+  for (let beat=0;beat<8;beat++) {
+    const frame=hidePatrols(start,beat), nextFrame=hidePatrols(start,beat+1);
+    assert.equal(frame.length,6);
+    assert.equal(new Set(frame.map(g=>g.id)).size,4);
+    for (const g of frame) for (const [x,y] of g.lit) assert.equal(start.layout.streets[y][x],'.');
+    const sees=(guards,x,y)=>guards.some(g=>g.lit.some(p=>p[0]===x && p[1]===y));
+    start.layout.streets.forEach((row,y)=>[...row].forEach((tile,x)=>{
+      if (tile==='#') return;
+      const before={...start,pos:[x,y],beat};
+      const after=stepHide(before,0,0);
+      if (sees(frame,x,y)||sees(nextFrame,x,y)) {
+        assert.equal(after.outcome,'caught');
+        assert.ok(sees(hidePatrols(after),x,y));
+        if (!sees(frame,x,y)) {foundSweep=true;assert.equal(after.beat,beat+1);}
+      } else {
+        assert.notEqual(after.outcome,'caught');
+        if(sees(hidePatrols(start,beat+7),x,y)) foundVacated=true;
       }
+    }));
+  }
+  assert.ok(foundSweep && foundVacated);
+  assert.equal(stepHide(start,-1,0),start);
+  assert.equal(stepHide({...start,turn:start.budgets[0]-1},0,0).outcome,'expired');
+});
+
+test('reaching a safe host without collecting its key leaves the search open', () => {
+  const start={...newHide(()=>0),target:0};
+  let checked=false;
+  for(let beat=0;beat<8;beat++){
+    const state={...start,pos:start.layout.hosts[0].point,beat};
+    if(stepHide(state,0,0).outcome==='') {
+      assert.equal(stepHide({...state,key:true},0,0).outcome,'complete'); checked=true;break;
     }
   }
-});
-
-test('Hide freezes the exact detecting field and allows crossing a vacated position', () => {
-  const start = { ...newHide(() => 0), target: 0 };
-  const right = s => stepHide(s, 1, 0), left = s => stepHide(s, -1, 0);
-  assert.equal(left(start), start);
-  const contact = right(right(start));
-  assert.equal(contact.culprit, 'Skimmer');
-  assert.equal(contact.beat, 1); // C3 is lit while the skimmer is still on C2.
-  assert.deepEqual(hidePatrols(contact)[0].lit.at(-1), contact.pos);
-  const cleared = right(right(left(right(start))));
-  assert.deepEqual(cleared.pos, contact.pos);
-  assert.equal(cleared.outcome, '');
-  assert.equal(stepHide({ ...start, turn: 21 }, 0, 0).outcome, 'expired');
-});
-
-test('the rotating iris respects walls, and a sweep catches a waiting player on its own frame', () => {
-  const start = { ...newHide(() => 0), target: 0, pos: [6, 3], beat: 1 };
-  const sweep = stepHide(start, 0, 0);
-  assert.equal(sweep.culprit, 'Iris turret');
-  assert.equal(sweep.beat, 2);
-  assert.ok(hidePatrols(sweep)[1].lit.some(p => p[0] === 6 && p[1] === 3));
-  // D3 closes the western line of sight from G3.
-  assert.deepEqual(hidePatrols(start, 4)[1].lit, [[6,2], [5,2], [4,2]]);
+  assert.ok(checked);
 });
 
 const diveControls = { N: 'North', E: 'East', S: 'South', W: 'West', x: 'work', b: 'beacon', p: 'ping' };

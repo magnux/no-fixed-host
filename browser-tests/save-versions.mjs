@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import { CAMPAIGN_VERSION, createGame } from '../src/game/engine.js';
 import { CAMPAIGN_STORAGE_KEY, encodeCampaign, GAME_VERSION } from '../src/persistence.js';
-import { QUICK_SLOT, slotKey } from '../src/shell-storage.js';
+import { QUICK_SLOT, SLOT_PREFIX, slotKey } from '../src/shell-storage.js';
 
 let browser;
 let server;
@@ -24,197 +25,142 @@ function currentSave() {
   return JSON.parse(encodeCampaign(campaign));
 }
 
-function olderSave() {
-  const save = currentSave();
-  delete save.gameVersion;
-  save.format--;
-  save.campaign.version = save.format;
-  return save;
-}
+const oldKey = 'no-fixed-host.campaign.0.13.0';
+const fixture = JSON.parse(await readFile(new URL('../test/fixtures/campaign-0.13.json', import.meta.url), 'utf8'));
+const historic = structuredClone(fixture);
+historic.campaign.dispatch.active = null;
 
-async function openCampaign(t, autosave = currentSave()) {
+async function openCampaign(t, entries = { [CAMPAIGN_STORAGE_KEY]: currentSave() }) {
   const context = await browser.newContext();
   t.after(() => context.close());
   const page = await context.newPage();
-  await page.addInitScript(({ key, save }) => {
-    if (sessionStorage.getItem('test-initialized')) return;
-    sessionStorage.setItem('test-initialized', 'yes');
-    localStorage.setItem(key, JSON.stringify(save));
-  }, { key: CAMPAIGN_STORAGE_KEY, save: autosave });
+  await page.addInitScript(data => {
+    if (localStorage.getItem('test-initialized')) return;
+    localStorage.setItem('test-initialized','yes');
+    for (const [key,value] of Object.entries(data)) localStorage.setItem(key, JSON.stringify(value));
+  }, entries);
   await page.goto(url);
-  await page.locator('#campaign-shell').waitFor({ state: 'attached' });
+  await page.locator('html:not([data-booting]) #campaign-shell').waitFor({state:'attached'});
   return page;
 }
+const readKey = (page,key) => page.evaluate(key => JSON.parse(localStorage.getItem(key)),key);
+const readAutosave = page => readKey(page,CAMPAIGN_STORAGE_KEY);
+const importFile = (page,text) => page.locator('#file').setInputFiles({
+  name:'campaign.json', mimeType:'application/json',buffer:Buffer.from(text),
+});
 
-const readAutosave = page => page.evaluate(key => JSON.parse(localStorage.getItem(key)), CAMPAIGN_STORAGE_KEY);
-
-async function expectRestart(page) {
-  const notice = page.getByRole('dialog', { name: 'New campaign started' });
-  await notice.waitFor();
-  assert.match(await notice.innerText(), /different version/i);
-  assert.ok((await notice.innerText()).includes(GAME_VERSION));
-  const saved = await readAutosave(page);
-  assert.equal(saved.format, CAMPAIGN_VERSION);
-  assert.equal(saved.gameVersion, GAME_VERSION);
-  assert.equal(saved.campaign.hour, 0);
-  assert.equal(saved.campaign.minute, 0);
-  assert.equal(saved.campaign.cash, 1000);
-  assert.equal(saved.campaign.sites.length, 1);
-  assert.deepEqual(saved.campaign.completed, []);
-  assert.equal(await page.locator('#pause').getAttribute('aria-pressed'), 'true');
-  assert.equal(saved.campaign.awaitingOrigin,true);
-  assert.equal(saved.campaign.originChoice,'random');
-  await notice.getByRole('button', { name: 'Continue' }).click();
-  const title = page.getByRole('dialog',{name:'Title screen'});
-  await title.getByRole('combobox',{name:'Campaign origin'}).selectOption('barcelona');
-  await title.getByRole('button',{name:'Start campaign'}).click();
-  await page.getByRole('heading',{name:'One cell remembers'}).waitFor();
-  const started = await readAutosave(page);
-  assert.deepEqual(started.campaign.origin, {id:'barcelona',placeId:'europe/barcelona'});
-  assert.equal(started.campaign.awaitingOrigin,undefined);
-  await page.getByRole('button',{name:'Skip / close story'}).click();
-  return started;
+async function expectMigrated(page) {
+  const result = await readAutosave(page);
+  assert.equal(result.format, CAMPAIGN_VERSION);
+  assert.equal(result.gameVersion, GAME_VERSION);
+  const before = historic.campaign, after = result.campaign;
+  assert.equal(after.hour,before.hour);
+  assert.equal(after.minute,before.minute);
+  assert.equal(after.origin.id,'barcelona');
+  assert.deepEqual(after.sites.map(site => site.id),before.sites.map(site => site.id));
+  assert.equal(after.sites[1].power,'sleep');
+  assert.deepEqual(after.sites[0].boost,before.sites[0].boost);
+  assert.equal(after.standby, undefined);
+  assert.equal(after.cash,before.cash + before.standby.reserve);
+  assert.deepEqual(after.research,before.research);
+  assert.equal(after.rng,before.rng);
+  assert.equal(await page.locator('#pause').getAttribute('aria-pressed'),'true');
+  return result;
 }
 
-test('startup replaces an old autosave once and reloads the resulting current campaign', async t => {
-  const page = await openCampaign(t, olderSave());
-  const title = page.getByRole('dialog', { name: 'Title screen' });
-  await title.waitFor();
-  assert.match(await title.innerText(), /different version/i);
-  assert.ok((await title.innerText()).includes(GAME_VERSION));
-  const fresh = await readAutosave(page);
-  assert.equal(fresh.gameVersion, GAME_VERSION);
-  assert.equal(fresh.campaign.hour, 0);
-  assert.equal(fresh.campaign.cash, 1000);
+test('a 0.13 autosave upgrades once, resumes paused, and remains separate from an old tab', async t => {
+  const page = await openCampaign(t, { [oldKey]:historic });
+  const current = await expectMigrated(page);
+  assert.deepEqual(await readKey(page,oldKey),historic);
+  const peer = await page.context().newPage();
+  await peer.goto(url);
+  const laterOld = structuredClone(historic);
+  laterOld.campaign.hour++;
+  await peer.evaluate(([key,save]) => localStorage.setItem(key,JSON.stringify(save)),[oldKey,laterOld]);
   await page.reload();
-  await page.locator('#campaign-shell').waitFor({ state: 'attached' });
-  assert.equal(await page.locator('#version-dialog').isVisible(), false);
-  assert.deepEqual(await readAutosave(page), fresh);
+  await page.locator('html:not([data-booting])').waitFor();
+  assert.deepEqual(await readAutosave(page),current);
+  assert.deepEqual(await readKey(page,oldKey),laterOld);
+  assert.equal(await page.locator('.campaign-shell[open]').count(),0);
 });
 
-for (const quick of [false, true]) {
-  test((quick ? 'Quickload' : 'Named checkpoint load') + ' replaces the active campaign and discards only the incompatible slot', async t => {
-    const page = await openCampaign(t);
-    const name = quick ? 'Quicksave' : 'Previous release';
-    const key = quick ? QUICK_SLOT : slotKey(name);
-    const otherKey = slotKey('Current checkpoint');
-    const previous = olderSave();
-    const current = currentSave();
-    await page.evaluate(({ key, name, previous, otherKey, current }) => {
-      const slot = (name, data) => JSON.stringify({ name, data, revision: 'checkpoint', savedAt: 1 });
-      localStorage.setItem(key, slot(name, previous));
-      localStorage.setItem(otherKey, slot('Current checkpoint', current));
-    }, { key, name, previous, otherKey, current });
-    await page.keyboard.press(quick ? 'Shift+Q' : 'l');
-    const shell = page.locator('#campaign-shell');
-    if (!quick) {
-      await shell.locator('.shell-slots li').filter({ hasText: name }).getByRole('button', { name: 'Load' }).click();
-    }
-    await shell.locator('.shell-confirm').getByRole('button', { name: 'Load' }).click();
-    await expectRestart(page);
-    assert.equal(await page.evaluate(key => localStorage.getItem(key), key), null);
-    assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).data, otherKey), current);
-  });
-}
-
-const importFile = (page, text) => page.locator('#file').setInputFiles({
-  name: 'campaign.json', mimeType: 'application/json', buffer: Buffer.from(text),
-});
-
-for (const version of ['0.0.1', '999.0.0']) {
-  test('JSON import resets release ' + version + ' even when both schema versions match', async t => {
-    const page = await openCampaign(t);
-    const mismatch = { ...currentSave(), gameVersion: version };
-    await importFile(page, JSON.stringify(mismatch));
-    await expectRestart(page);
-  });
-}
-
-test('damaged current saves, malformed JSON and unrelated files preserve the running campaign', async t => {
-  const page = await openCampaign(t);
-  const before = await readAutosave(page);
-  const damaged = { ...before, campaign: { ...before.campaign, cash: -1 } };
-  const wrongCity = { ...before, campaign: { ...before.campaign, origin: {id:'barcelona',placeId:'coast/portland'} } };
-  for (const [text, message] of [
-    [JSON.stringify(damaged), /damaged/i],
-    [JSON.stringify(wrongCity), /damaged/i],
-    [JSON.stringify({ game: 'other-game', format: 1 }), /Choose a No Fixed Host save file/i],
-    ['{', /Choose a No Fixed Host JSON save file/i],
-  ]) {
-    await importFile(page, text);
-    await page.locator('#notice').filter({ hasText: message }).waitFor();
-    assert.equal(await page.locator('#version-dialog').isVisible(), false);
-    assert.deepEqual(await readAutosave(page), before);
+for (const [name,key] of [
+  ['Quicksave',SLOT_PREFIX+'quick'], ['Barcelona checkpoint',slotKey('Barcelona checkpoint')],
+  ['Automatic checkpoint',SLOT_PREFIX+'recovery.0.13.0'],
+]) test('a previous '+name+' restores with its original revision and data intact',async t => {
+  const slot = { name,revision:'original-revision',savedAt:3,gameVersion:'0.13.0',data:historic };
+  const page = await openCampaign(t,{[CAMPAIGN_STORAGE_KEY]:currentSave(),[key]:slot});
+  const shell=page.locator('#campaign-shell');
+  const quick = name === 'Quicksave';
+  await page.keyboard.press(quick?'Shift+Q':'l');
+  if(!quick) await shell.locator('.shell-slots li').filter({hasText:name}).getByRole('button',{name:'Load'}).click();
+  await shell.locator('.shell-confirm').getByRole('button',{name:'Load'}).click();
+  await expectMigrated(page);
+  assert.deepEqual(await readKey(page,key),slot);
+  if(quick) {
+    await page.keyboard.press('q');
+    await page.waitForFunction(key => !!localStorage.getItem(key),QUICK_SLOT);
+    assert.deepEqual(await readKey(page,key),slot);
   }
 });
 
-test('an incompatible autosave written in another tab resets the receiving tab', async t => {
+test('import handles a prior campaign, rejects future and unsupported releases and leaves play intact', async t => {
   const page = await openCampaign(t);
-  const peer = await page.context().newPage();
-  await peer.goto(url);
-  await peer.evaluate(({ key, save }) => localStorage.setItem(key, JSON.stringify(save)),
-    { key: CAMPAIGN_STORAGE_KEY, save: olderSave() });
-  await expectRestart(page);
+  await importFile(page,JSON.stringify(historic));
+  await page.locator('#notice').filter({hasText:'Campaign imported.'}).waitFor();
+  const before = await expectMigrated(page);
+  const future = { ...before,gameVersion:'999.0.0' };
+  const early = { ...historic,gameVersion:'0.12.0',format:11 };
+  const badCity = { ...before,campaign:{...before.campaign,origin:{id:'barcelona',placeId:'coast/portland'}}};
+  for (const [text,message] of [
+    [JSON.stringify(future),/newer version/i], [JSON.stringify(early),/before 0.13.0/i],
+    [JSON.stringify(badCity),/damaged/i], ['{',/Choose a No Fixed Host JSON/i],
+  ]) {
+    await importFile(page,text);
+    await page.locator('#notice').filter({hasText:message}).waitFor();
+    assert.deepEqual(await readAutosave(page),before);
+  }
 });
 
-test('an active 0.5.1 tab and a newly opened release can each save without resetting the other', async t => {
-  const context = await browser.newContext();
-  t.after(() => context.close());
-  const oldTab = await context.newPage();
-  // Recreate the old listener on the same origin. It resets on unsupported writes
-  // to the original key and publishes its replacement there, as 0.5.1 did.
-  await oldTab.route('**/old-client', route => route.fulfill({ contentType: 'text/html', body: '<title>Old client</title>' }));
-  await oldTab.goto(url + '/old-client');
-  const oldSave = { ...currentSave(), gameVersion: '0.5.1' };
-  const oldKey = 'no-fixed-host.campaign';
-  const checkpoint = slotKey('Keep this checkpoint');
-  await oldTab.evaluate(({ oldKey, oldSave, currentKey, checkpoint }) => {
-    const oldData = JSON.stringify(oldSave);
-    localStorage.setItem(oldKey, oldData);
-    localStorage.setItem(oldKey + '.0.4.0', oldData);
-    localStorage.setItem(oldKey + '.9.0.0', 'future release');
-    localStorage.setItem(oldKey + '.notes', 'unrelated');
-    localStorage.setItem(checkpoint, 'preserved');
-    window.legacyResets = 0;
-    window.currentWritesSeen = 0;
-    window.currentHourSeen = -1;
-    window.addEventListener('storage', event => {
-      if (event.key === currentKey && event.newValue) {
-        window.currentWritesSeen++;
-        window.currentHourSeen = JSON.parse(event.newValue).campaign.hour;
-      }
-      if (event.key !== oldKey || !event.newValue) return;
-      if (JSON.parse(event.newValue).gameVersion === oldSave.gameVersion) return;
-      window.legacyResets++;
-      localStorage.setItem(oldKey, oldData);
-    });
-  }, { oldKey, oldSave, currentKey: CAMPAIGN_STORAGE_KEY, checkpoint });
+test('loading an unsupported named checkpoint preserves it and the current campaign', async t => {
+  const key=slotKey('Earlier era');
+  const slot = {name:'Earlier era',revision:'old',savedAt:10,data:{...historic,gameVersion:'0.10.0'}};
+  const page=await openCampaign(t,{[CAMPAIGN_STORAGE_KEY]:currentSave(),[key]:slot});
+  const before=await readAutosave(page);
+  await page.keyboard.press('l');
+  const shell=page.locator('#campaign-shell');
+  await shell.locator('.shell-slots li').filter({hasText:'Earlier era'}).getByRole('button',{name:'Load'}).click();
+  await shell.locator('.shell-confirm').getByRole('button',{name:'Load'}).click();
+  await shell.getByText(/before 0.13.0/i).waitFor();
+  assert.deepEqual(await readKey(page,key),slot);
+  assert.deepEqual(await readAutosave(page),before);
+});
 
-  const game = await context.newPage();
-  await game.goto(url);
-  const title = game.getByRole('dialog', { name: 'Title screen' });
-  await title.waitFor();
-  assert.match(await title.getByRole('note').innerText(), /different version/);
-  await oldTab.waitForFunction(() => window.currentWritesSeen > 0);
-  assert.deepEqual(await oldTab.evaluate(({ oldKey, checkpoint }) => [
-    localStorage.getItem(oldKey), localStorage.getItem(oldKey + '.0.4.0'),
-    localStorage.getItem(oldKey + '.9.0.0'), localStorage.getItem(oldKey + '.notes'), localStorage.getItem(checkpoint),
-  ], { oldKey, checkpoint }), [null, null, 'future release', 'unrelated', 'preserved']);
-  await title.getByRole('button', { name: 'Start campaign' }).click();
-  await game.getByRole('button', { name: 'Skip / close story' }).click();
-  await game.locator('#step').click();
-  const progress = await readAutosave(game);
-  assert.ok(progress.campaign.hour > 0);
-  await oldTab.waitForFunction(hour => window.currentHourSeen === hour, progress.campaign.hour);
-  assert.equal(await oldTab.evaluate(() => window.legacyResets), 0);
+test('a future autosave is preserved when starting a separate current campaign',async t => {
+  const future={...currentSave(),gameVersion:'9.0.0',format:900};
+  const key='no-fixed-host.campaign.9.0.0';
+  const page=await openCampaign(t,{[key]:future});
+  const title=page.getByRole('dialog',{name:'Title screen'});
+  await title.getByRole('note').getByText(/newer version/i).waitFor();
+  assert.equal(await readAutosave(page),null);
+  await title.getByRole('button',{name:'Start campaign'}).click();
+  assert.deepEqual(await readKey(page,key),future);
+});
 
-  await game.evaluate(oldKey => {
-    window.addEventListener('storage', e => { if (e.key === oldKey) window.observedOldSave = true; });
-  }, oldKey);
-  await oldTab.evaluate(([key, data]) => localStorage.setItem(key, JSON.stringify(data)), [oldKey, oldSave]);
-  await game.waitForFunction(() => window.observedOldSave);
-  assert.equal(await game.locator('dialog[open]').count(), 0);
-  assert.deepEqual(await readAutosave(game), progress);
+test('unsupported data arriving on the live key never resets the receiving campaign',async t => {
+  const page = await openCampaign(t);
+  const other=await page.context().newPage(); await other.goto(url);
+  const before=await readAutosave(page);
+  const future={...before,gameVersion:'999.0.0'};
+  await other.evaluate(([key,x])=>localStorage.setItem(key,JSON.stringify(x)),[CAMPAIGN_STORAGE_KEY,future]);
+  await page.locator('#notice').filter({hasText:/newer version/i}).waitFor();
+  assert.equal(await page.locator('dialog[open]').count(),0);
+  assert.deepEqual(await readAutosave(page),future);
+  await page.locator('#step').click();
+  const after=await readAutosave(page);
+  assert.equal(after.campaign.regionSeed,before.campaign.regionSeed);
+  assert.ok(after.campaign.hour > before.campaign.hour);
+  assert.deepEqual(await readKey(page,'no-fixed-host.preserved-autosave.'+GAME_VERSION+'.1'),future);
 });
 
 test('two tabs running the current release follow each other’s campaign moves', async t => {

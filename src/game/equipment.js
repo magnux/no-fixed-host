@@ -105,7 +105,6 @@ export function installReason(state, siteId, itemId, count = 1) {
   if (!Object.hasOwn(EQUIPMENT, itemId)) return 'Unknown equipment.';
   const item = EQUIPMENT[itemId];
   if (site.vendorCenter && item.slot === 'cpu') return 'The vendor processor bank is sealed.';
-  if (state.standby?.siteId === site.id && item.slot === 'cpu') return 'Cancel standby before refitting its processor bank.';
   if (slotsOf(site).fixedCpu) return 'This facility includes a fixed hardware package.';
   if (!item.regions.includes(site.region)) return 'Unavailable in this environment.';
   const prerequisite = item.requires.find(id => !state.completed.includes(id));
@@ -133,7 +132,7 @@ function equipmentPackage(state, siteId, upgrading) {
   }
   const installed = installedEquipment(site);
   const bank = installed.cpu;
-  if (upgrading && bank && bank.count < slotsOf(site).slots && !site.vendorCenter && state.standby?.siteId !== site.id) {
+  if (upgrading && bank && bank.count < slotsOf(site).slots && !site.vendorCenter) {
     if (site.installations?.some(order => EQUIPMENT[order.itemId].slot === 'cpu'))
       return { orders, cost, reason: 'Processor installation already in progress.' };
     const { itemId } = bank;
@@ -145,7 +144,7 @@ function equipmentPackage(state, siteId, upgrading) {
   }
   for (const slot of SLOTS) {
     const current = installed[slot];
-    if (slot === 'cpu' && (site.vendorCenter || state.standby?.siteId === site.id)) continue;
+    if (slot === 'cpu' && site.vendorCenter) continue;
     if (upgrading !== Boolean(current) || site.installations?.some(p => EQUIPMENT[p.itemId].slot === slot)) continue;
     const best = Object.entries(EQUIPMENT)
       .filter(([, item]) => item.slot === slot && item.regions.includes(site.region) &&

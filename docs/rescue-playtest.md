@@ -35,13 +35,13 @@ Each of 256 paired geography seeds gets eight logical-qubit arrays and the start
 
 These are fixed-footprint probabilities for an initially unexposed, fully mature network. The script sums the production `siteExposure` intensities and converts that total into a probability over one or 30 days. Factors such as world news, construction, bankruptcy and post-discovery evidence would change the rates over an elapsed campaign. A discovery can leave other facilities intact. The table counts the first discovery even when other copies survive.
 
-## Losing a frontier primary, then the standby
+## Losing a frontier primary, then the sleeping backup
 
-Two fixtures use the ordinary datacenter purchase, replacement retainer and standby designation commands. Each primary starts with eight logical-qubit arrays and a surviving university terminal. The standby is a turnkey datacenter in Southern Africa with a prepaid Eastern Europe replacement. The test forces a Scientists discovery of the primary and a Press discovery of the newly awakened datacenter one minute later. Both offers are automatically declined.
+Two fixtures use the ordinary datacenter purchase, replacement retainer and sleep/wake commands. Each primary starts with eight logical-qubit arrays and a surviving university terminal. The backup is a turnkey datacenter in Southern Africa with a prepaid Eastern Europe replacement. The test forces a Scientists discovery of the primary and a Press discovery of the newly awakened datacenter one minute later. Both offers are automatically declined.
 
-| Primary and seed | Active CPU before discovery | After standby activation | After retained replacement | Campaign |
+| Primary and seed | Active CPU before discovery | After waking the backup | After retained replacement | Campaign |
 | --- | ---: | ---: | ---: | --- |
 | Moon, 91 | 38,400.42 | 48,000.42 | 57,600.42 | Running |
 | Far Reaches, 144 | 40,000.50 | 48,000.50 | 57,600.50 | Running |
 
-In both cases the designation activated once, released the protected upkeep to its host and left the replacement contract available for the second loss. The replacement provides terrestrial processing. Space-restricted research still needs qualifying capacity. These forced consecutive losses test handover semantics without waiting for rare off-world detections.
+In both cases the backup stayed asleep until the player woke it. The replacement contract was available for the second loss. The replacement provides terrestrial processing. Space-restricted research still needs qualifying capacity. These forced consecutive losses test handover semantics without waiting for rare off-world detections.

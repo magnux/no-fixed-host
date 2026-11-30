@@ -24,7 +24,7 @@ async function openFacilities(t, state, locale = 'en-US') {
   return {page, errors};
 }
 
-test('host bar boost, standby, crew and turnkey orders are accessible through Facilities', async t => {
+test('host bar boost, local recharge, crew and turnkey orders are accessible through Facilities', async t => {
   const state = createGame(47);
   const region = state.sites[0].region;
   function learn(id) {
@@ -38,6 +38,7 @@ test('host bar boost, standby, crew and turnkey orders are accessible through Fa
   creditTreasury(state, 500_000_000);
   command(state, {type: 'build', siteType: 'relay', region, name: 'Harbor relay'});
   advanceMinutes(state, 1);
+  state.hour = 7 * 24;
 
   const {page, errors} = await openFacilities(t, state);
   const ref = id => page.locator('[data-ref="' + id + '"]');
@@ -51,24 +52,27 @@ test('host bar boost, standby, crew and turnkey orders are accessible through Fa
   await row.locator('.facility-host-toggle').click();
   assert.match(await ref('boostTerms').innerText(), /recharges/);
 
-  assert.ok(await ref('standbyPanel').getByRole('heading').isVisible());
-  await ref('primary').selectOption('host-1');
-  const tech = await ref('standbyTopic').locator('option').nth(1).getAttribute('value');
-  await ref('standbyTopic').selectOption(tech);
-  await ref('standby').click();
-  assert.match(await ref('standbyTerms').innerText(), /reserved/);
+  assert.equal(await row.locator('[data-host-action="boost"]').evaluate(b => b.style.getPropertyValue('--boost-charge')), '0.00%');
+  assert.equal(await page.locator('.facility-host-row[data-site-id="host-1"] [data-host-action="boost"]').isEnabled(),true);
+  await row.locator('[data-host-action="power"]').click();
   assert.match(await row.locator('.facility-host-state').innerText(), /Asleep/);
-  await ref('standby').click();
-  assert.equal(await ref('standby').innerText(), 'Designate standby');
 
   await ref('buildMode').click();
   await ref('regionTable').locator('[data-region="' + region + '"]').click();
   await page.locator('[data-facility-type="storageUnit"]').check();
+  const count = ref('regionTable').locator('tr[data-id="' + region + '"] td:last-child');
+  const hosts = page.getByRole('columnheader',{name:'Hosts'});
+  await hosts.getByRole('button').click();
+  await hosts.getByRole('button').click();
+  assert.equal(await hosts.getAttribute('aria-sort'), 'descending');
+  assert.equal(await count.innerText(), '2');
+  assert.equal(await ref('regionTable').locator('tr').first().getAttribute('data-id'), region);
   const normal = await ref('cost').innerText();
   await ref('useCrew').check();
   assert.notEqual(await ref('cost').innerText(), normal);
   await ref('build').click();
   assert.equal(await ref('queue').getByRole('button', {name:'Crew hired'}).count(), 1);
+  assert.equal(await count.innerText(), '3');
   await ref('useCrew').uncheck();
   await ref('build').click();
   await ref('queue').getByRole('button', {name:'Hire ground contractors'}).click();

@@ -20,7 +20,18 @@ function deliver(seed, delay = 0) {
     const current = race.city.nodes[destination];
     if (Math.hypot(current.x - race.x, current.y - race.y) < 5.5) {
       anchor = destination;
-      destination = route(race.city, anchor, stop, race.closed)[1] ?? stop;
+      // At junctions the driver can see the flashing patrol on the map.
+      // Prefer streets away from its current block and approach to the courier.
+      let graph = race.city;
+      if (race.police && anchor !== stop) {
+        const car = race.police;
+        const approach = route(graph, car.to, anchor, race.closed).slice(0, -1);
+        graph = {...graph, edges: graph.edges.map(edge => {
+          const exposed = edge.id === car.edge || approach.includes(edge.a) || approach.includes(edge.b);
+          return exposed ? {...edge, length: edge.length + 500} : edge;
+        })};
+      }
+      destination = route(graph, anchor, stop, race.closed)[1] ?? stop;
     }
     if (race.closed >= 0 && race.city.nodes[anchor].links.some(l => l.edge === race.closed && l.to === destination))
       destination = anchor;
@@ -86,6 +97,49 @@ test('traffic moves and damages a car, closed streets reroute, pickups require t
   assert.equal(run.phase, 'failed');
 });
 
+function makeHandoff(run) {
+  const stop = run.city.nodes[run.stops[run.gate]];
+  Object.assign(run, {x:stop.x, y:stop.y, speed:0});
+  const gate = run.gate;
+  for (let i = 0; i < 20 && run.gate === gate; i++) stepRace(run, {service:true}, 1/60);
+  assert.equal(run.gate, gate + 1);
+}
+test('an existing civilian becomes a pursuing patrol and catches a stationary loaded courier', () => {
+  const run = createRace(7), fleet = run.traffic.slice();
+  dispatch(run);
+  makeHandoff(run);
+  const patrol = run.police;
+  assert.ok(fleet.includes(patrol));
+  assert.equal(run.traffic.length, fleet.length);
+  while (run.police && run.time < 40) stepRace(run, {}, 1/60);
+  assert.equal(run.police, null);
+  assert.equal(run.lives, 2);
+  assert.equal(run.gate, 0);
+  assert.equal(run.traffic.includes(patrol), false);
+  assert.equal(run.nav.at(-1), run.stops[0]);
+});
+test('interceptions during the second delivery remove successive patrols without undoing the first drop', () => {
+  const run = createRace(28);
+  dispatch(run);
+  makeHandoff(run);
+  const firstPatrol = run.police;
+  makeHandoff(run);
+  assert.equal(run.police, null);
+  assert.ok(run.traffic.includes(firstPatrol));
+  for (let lives = 2; lives >= 0; lives--) {
+    makeHandoff(run);
+    const patrol = run.police;
+    Object.assign(run, {x:patrol.x, y:patrol.y, speed:0, scrape:.9});
+    stepRace(run, {service:true}, 1/60);
+    assert.equal(run.police, null);
+    assert.ok(!run.traffic.includes(patrol));
+    assert.equal(run.lives, lives);
+    assert.equal(run.gate, 2);
+    assert.equal(run.nav.at(-1), run.stops[2]);
+    assert.equal(run.service, 0);
+    assert.equal(run.phase, lives ? 'racing' : 'partial');
+  }
+});
 test('ghosts use only completed deliveries and match their district and their fastest trace', () => {
   const run = deliver(7),
     best = recordBest(null, run);

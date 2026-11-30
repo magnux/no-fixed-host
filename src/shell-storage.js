@@ -3,7 +3,8 @@ import { decodeCampaign, encodeCampaign, GAME_VERSION } from './persistence.js';
 
 export const PREF_KEY = 'no-fixed-host.interface';
 export const SLOT_PREFIX = 'no-fixed-host.checkpoint.';
-export const QUICK_SLOT = SLOT_PREFIX + 'quick';
+const originalQuickSlot = SLOT_PREFIX + 'quick';
+export const QUICK_SLOT = originalQuickSlot + '.' + GAME_VERSION;
 export const RECOVERY_SLOT = SLOT_PREFIX + 'recovery.' + GAME_VERSION;
 export const WARNING_KEYS = ['lastHost', 'stalledBuild', 'maintenance', 'spareCpu', 'unassigned'];
 export const DEFAULT_PREFS = {
@@ -83,6 +84,18 @@ export function listSlots(storage, query = '', includeDamaged = false) {
     } catch { /* One damaged record must not make other checkpoints inaccessible. */ }
   }
   return slots.sort((a, b) => b.savedAt - a.savedAt || a.name.localeCompare(b.name));
+}
+
+export const isQuickSlot = key => key === originalQuickSlot || key.startsWith(originalQuickSlot + '.');
+
+export function quickloadSlot(storage) {
+  const current = slotInfo(storage, QUICK_SLOT);
+  if (current) return current;
+  // Old tabs have their own writable quicksave. A new release can still load
+  // that checkpoint until this release creates one of its own.
+  const earlier = listSlots(storage).filter(slot => isQuickSlot(slot.key) &&
+    (slot.key === originalQuickSlot || slot.key.slice(originalQuickSlot.length + 1).localeCompare(GAME_VERSION,'en',{numeric:true}) < 0));
+  return earlier[0] ?? null;
 }
 
 function checkRevision(current, expected) {

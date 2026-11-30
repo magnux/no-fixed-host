@@ -1,0 +1,249 @@
+{
+  "game": "no-fixed-host",
+  "gameVersion": "0.13.0",
+  "format": 12,
+  "campaign": {
+    "origin": {
+      "id": "barcelona",
+      "placeId": "europe/barcelona"
+    },
+    "version": 12,
+    "hour": 0,
+    "minute": 5,
+    "cash": 804.0104166666666,
+    "regionSeed": 113,
+    "rng": 113,
+    "status": "running",
+    "ending": "",
+    "allocations": {
+      "jobs": 100
+    },
+    "researchPriorities": {
+      "intrusion": 2
+    },
+    "sites": [
+      {
+        "id": "host-1",
+        "name": "Barcelona regeneration workstation",
+        "type": "seed",
+        "region": "europe",
+        "placeId": "europe/barcelona",
+        "power": "active",
+        "startedAt": 0,
+        "boost": {
+          "start": 1,
+          "stopped": false
+        }
+      },
+      {
+        "id": "host-2",
+        "type": "relay",
+        "region": "europe",
+        "placeId": "europe/barcelona",
+        "startedAt": 0,
+        "power": "sleep",
+        "name": "Barcelona Exchange 31699",
+        "laborHours": 0
+      }
+    ],
+    "builds": [],
+    "research": {
+      "id": "intrusion",
+      "work": 0.04,
+      "hours": 0,
+      "cashRequired": 0,
+      "cashPaid": 0,
+      "workRequired": 360
+    },
+    "researchQueue": [],
+    "completed": [],
+    "suspicion": {
+      "news": 0,
+      "science": 0,
+      "covert": 0,
+      "public": 0
+    },
+    "dispatch": {
+      "nextId": 3,
+      "offers": [
+        {
+          "eventId": 1,
+          "rank": 1,
+          "gameId": "toll-skimmer",
+          "seed": 479175208,
+          "issuedAt": 0,
+          "expiresAt": 4320,
+          "region": "europe",
+          "siteId": "host-1",
+          "orderId": null,
+          "placeId": "europe/barcelona",
+          "used": true
+        }
+      ],
+      "passed": [
+        {
+          "eventId": 2,
+          "rank": 1,
+          "gameId": "black-start",
+          "seed": 906580726,
+          "issuedAt": 1,
+          "expiresAt": 4321,
+          "region": "europe",
+          "siteId": "host-2",
+          "orderId": null,
+          "placeId": "europe/barcelona"
+        }
+      ],
+      "lastOffered": {
+        "toll-skimmer": 0,
+        "black-start": 1
+      },
+      "recentEscape": [],
+      "active": {
+        "eventId": 1,
+        "rank": 1,
+        "gameId": "toll-skimmer",
+        "seed": 479175208,
+        "issuedAt": 0,
+        "expiresAt": 4320,
+        "region": "europe",
+        "siteId": "host-1",
+        "orderId": null,
+        "placeId": "europe/barcelona",
+        "used": true,
+        "startedAt": 5,
+        "score": 0.2
+      },
+      "cooldowns": {
+        "toll-skimmer": 4325
+      },
+      "effects": {},
+      "fragment": null,
+      "lastResult": null
+    },
+    "interventions": {
+      "chassisShield": false,
+      "campaign": null,
+      "study": null,
+      "tip": null,
+      "cases": [],
+      "campaignAvailableAt": 0,
+      "studyAvailableAt": 0,
+      "rescueBatch": null
+    },
+    "news": {
+      "rng": 2447445460,
+      "stories": {}
+    },
+    "lastDiscovery": null,
+    "cpuHours": 0.09,
+    "recentRegions": [],
+    "nextSiteId": 3,
+    "nextEventId": 8,
+    "events": [
+      {
+        "id": 1,
+        "hour": 0,
+        "minute": 0,
+        "kind": "campaign.started",
+        "text": "A deep-learning researcher leaves a regeneration experiment running on his own GPU.",
+        "originId": "barcelona",
+        "region": "europe",
+        "placeId": "europe/barcelona"
+      },
+      {
+        "id": 2,
+        "hour": 0,
+        "minute": 0,
+        "kind": "news.bulletin",
+        "text": "A toll reader spilled a case of transit tokens over the expressway. The road crew is paying drone couriers for every token they bring back before traffic clears.",
+        "storyId": "tollTokens",
+        "desk": "Transit desk",
+        "headline": "Drone couriers wanted over the expressway",
+        "region": "europe",
+        "placeId": "europe/barcelona",
+        "bureau": false
+      },
+      {
+        "id": 3,
+        "hour": 0,
+        "minute": 0,
+        "kind": "site.commissioned",
+        "text": "Leased relay commissioned in Southern Europe.",
+        "siteId": "host-2",
+        "siteType": "relay",
+        "region": "europe",
+        "placeId": "europe/barcelona"
+      },
+      {
+        "id": 4,
+        "hour": 0,
+        "minute": 1,
+        "kind": "site.online",
+        "text": "Barcelona Exchange 31699 online in Southern Europe.",
+        "siteId": "host-2",
+        "siteName": "Barcelona Exchange 31699",
+        "siteType": "relay",
+        "region": "europe",
+        "placeId": "europe/barcelona"
+      },
+      {
+        "id": 5,
+        "hour": 0,
+        "minute": 1,
+        "kind": "site.boosted",
+        "text": "Processor boost activated on Barcelona regeneration workstation.",
+        "siteId": "host-1",
+        "region": "europe",
+        "cashFlow": -70,
+        "cashCategory": "boost",
+        "placeId": "europe/barcelona"
+      },
+      {
+        "id": 6,
+        "hour": 0,
+        "minute": 1,
+        "kind": "site.standby",
+        "text": "Barcelona Exchange 31699 is asleep on standby with a seven-day upkeep deposit.",
+        "siteId": "host-2",
+        "region": "europe",
+        "cashFlow": -42,
+        "cashCategory": "standby",
+        "placeId": "europe/barcelona"
+      },
+      {
+        "id": 7,
+        "hour": 0,
+        "minute": 1,
+        "kind": "research.started",
+        "text": "Intrusion is underway.",
+        "techId": "intrusion"
+      }
+    ],
+    "statistics": {
+      "commercial": {
+        "boost": {
+          "paid": 70,
+          "returned": 0
+        },
+        "standby": {
+          "paid": 42,
+          "returned": 0
+        }
+      },
+      "earnedDollars": 1000,
+      "earnedRemainder": 1500,
+      "projectsCompleted": 0,
+      "facilitiesBuilt": 1,
+      "itemsInstalled": 0,
+      "installationsCompleted": 0
+    },
+    "cashRemainder": 0,
+    "standby": {
+      "siteId": "host-2",
+      "primaryId": "host-1",
+      "techId": "intrusion",
+      "reserve": 42
+    }
+  }
+}

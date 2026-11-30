@@ -1,9 +1,9 @@
-import { candidates, jumpLimit, layers, pulseJump, selectRelay, startJump, tickJump } from '../../migration.js';
+import { candidates, pulseJump, selectRelay, startJump, tickJump } from '../../migration.js';
 import { createMigrationView } from '../migration-scene.js';
 
 export default function mount(api) {
-  const packet = startJump();
-  packet.time = api.random() * 5;
+  const packet = startJump(api.random);
+  const { layers, links } = packet.mesh;
   api.scoreFrom(() => packet.hop / (layers.length - 1));
   const choose = index => { if (api.acceptsInput()) selectRelay(packet, index); };
   function pulse() {
@@ -15,7 +15,7 @@ export default function mount(api) {
   api.onCleanup(() => view.destroy(true));
   const routes = Array.from({ length: 3 }, (_, index) => api.action('', () => choose(index)));
   api.action('Pulse uplink', pulse, { primary: true });
-  api.setStatus('Choose a relay by name or number. Tap {Space} rapidly to launch, then pulse to stay near the wire and avoid listeners.');
+  api.setStatus('Choose a relay by name or number. Tap {Space} rapidly to launch, then pulse to stay near the wire and avoid the rings. Skaters follow a wire, orbiters circle and listeners sweep vertically.');
   api.onKey(event => {
     if (/^[1-3]$/.test(event.key)) {
       event.preventDefault();
@@ -32,7 +32,7 @@ export default function mount(api) {
     tickJump(packet, dt);
     if (packet.outcome !== 'active') {
       api.finish(packet.outcome === 'complete' ? 'complete' : packet.hop ? 'partial' : 'failed',
-        packet.reason || 'All four links crossed. Haven answers.');
+        packet.reason || 'All links crossed. Haven answers.');
       return;
     }
     const available = candidates(packet);
@@ -44,6 +44,6 @@ export default function mount(api) {
       if (button.textContent !== title) button.textContent = title;
       button.setAttribute('aria-pressed', String(index === packet.choice));
     });
-    api.setHud(`Links ${packet.hop}/4 · Charge ${Math.round(packet.energy)}% · ${Math.ceil(jumpLimit-packet.elapsed)}s`);
+    api.setHud(`Links ${packet.hop}/${links.length} · Charge ${Math.round(packet.energy)}% · ${Math.ceil(packet.limit-packet.elapsed)}s`);
   });
 }

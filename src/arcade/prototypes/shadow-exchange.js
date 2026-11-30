@@ -1,45 +1,71 @@
 // All movement is expressed in rooftop coordinates. The camera follows the chase.
-const width = 336, height = 156, roof = 121, station = 1555;
+const width = 336, height = 156, roof = 121;
 const runSpeed = 60;
 const colors = {
   paper: '#ffedd0', brass: '#ffc875', rival: '#ff789c', mint: '#80f3d9',
   coat: '#306f78', shadow: '#142232', ink: '#101727',
 };
-const gaps = [[450, 477], [880, 909], [1360, 1390]];
+
 const lines = {
   en: {
     jump: 'Jump', slide: 'Slide', fire: 'Fire', cases: 'Files', cover: 'Cover',
-    help: 'Run is automatic. {Space} jumps gaps. {KeyS} slides under high bolts. {KeyK} fires. Tag a flashing case and run through it.',
+    help: 'Auto-run. {KeyW} jumps to platforms or over amber landing marks. {KeyS} slides. Hold {KeyK} to fire. Shoot each flashing case and collect it.',
     complete: 'Three dossiers delivered to the last train.', partial: ' dossiers recovered.',
-    failed: 'The dossiers slipped away.', stage: 'Night pursuit across three rooftops. Gold briefcases carry the files.',
+    failed: 'The dossiers slipped away.', stage: 'Rooftop chase through three city districts. Amber rings mark lobbed charges, blue platforms offer a high route.',
   },
   es: {
     jump: 'Saltar', slide: 'Deslizar', fire: 'Disparar', cases: 'Dosieres', cover: 'Cobertura',
-    help: 'Corres automáticamente. {Space} salta huecos. {KeyS} esquiva disparos altos. {KeyK} dispara. Acierta al maletín cuando brille y recógelo.',
+    help: 'Corres automáticamente. {KeyW} salta a plataformas y evita marcas ámbar. {KeyS} se desliza. Mantén {KeyK} para disparar. Acierta a cada maletín cuando brille y recógelo.',
     complete: 'Entregaste los tres dosieres en el último tren.', partial: ' dosieres recuperados.',
-    failed: 'Los dosieres se perdieron.', stage: 'Persecución nocturna por tres azoteas. Los dosieres van en los maletines dorados.',
+    failed: 'Los dosieres se perdieron.', stage: 'Persecución por tres distritos. Los aros ámbar marcan las cargas y las plataformas azules ofrecen una ruta elevada.',
   },
 };
 
 export function startPursuit(random = () => .5) {
+  const pick = (from,to) => from + Math.floor(random()*(to-from+1));
+  const platforms=[], couriers=[], enemies=[], obstacles=[], gaps=[], zones=[];
+  let edge=0;
+  const opener=pick(0,1);
+  for (let i=0;i<3;i++) {
+    const end=edge+pick(489,564), gapAt=end-pick(63,95);
+    const gap=[gapAt,gapAt+pick(20,34)];
+    zones.push(edge); gaps.push(gap);
+    const balcony=edge+pick(68,105), level=roof-pick(17,24);
+    platforms.push({x:balcony,y:level,w:pick(45,72),travel:0,phase:0},
+      {x:gapAt-pick(12,22),y:roof-pick(15,23),w:pick(45,65),travel:pick(0,1)*11,phase:random()*6});
+    const drone=(i+opener)%2===1, patrol=edge+pick(154,187);
+    enemies.push({kind:drone?'drone':'lobber',base:patrol,x:patrol,y:roof-13,phase:random()*6,
+      disabled:false,warn:0,cooldown:0});
+    const courierX=edge+pick(227,278);
+    couriers.push({x:courierX,origin:courierX,limit:gapAt-17,index:i,phase:'waiting',clock:0,volley:0,glint:0});
+    obstacles.push({kind:(i+pick(0,1))%2?'gantry':'dolly',base:edge+pick(321,357),
+      phase:random()*6,speed:pick(12,19)/10});
+    edge=end;
+  }
   return {
-    phase: 'chase', x: 0, y: roof, vy: 0, slide: 0, time: 0, cover: 4, grace: 0,
-    reload: 0, files: 0, shots: [], glints: [], alerts: [], nextGap: 0,
-    couriers: [245, 722, 1200].map(x => x + Math.round((random()-.5)*70)).map((x, index) => ({
-      x, origin: x, index, phase: 'waiting', clock: 0, volley: 0, glint: 0,
-    })),
+    phase:'chase',x:0,y:roof,vy:0,grounded:true,slide:0,time:0,cover:4,grace:0,
+    reload:0,files:0,shots:[],glints:[],alerts:[],lobbed:[],nextGap:0,station:edge,
+    zones,platforms,couriers,enemies,obstacles,gaps,skySeed:pick(0,180)
   };
+}
+export function platformX(platform,time) { return platform.x+platform.travel*Math.sin(time*1.3+platform.phase); }
+
+export function obstacleBox(obstacle,time) {
+  const cycle=Math.sin(time*obstacle.speed+obstacle.phase);
+  return obstacle.kind==='dolly'
+    ? {x:obstacle.base+cycle*12,y:roof-9,w:12,h:9}
+    : {x:obstacle.base,y:roof-28+cycle*6,w:16,h:8};
 }
 
 export function leap(game) {
-  if (game.phase !== 'chase' || game.y < roof - .01 || game.vy < 0) return;
+  if (game.phase !== 'chase' || !game.grounded) return;
   game.slide = 0;
-  game.vy = -168;
+  game.vy = -168; game.grounded=false;
   game.alerts.push('jump');
 }
 
 export function slide(game) {
-  if (game.phase === 'chase' && game.y >= roof - .01 && game.vy >= 0) game.slide = .55;
+  if (game.phase === 'chase' && game.grounded) game.slide = .55;
 }
 
 export function firePulse(game) {
@@ -65,7 +91,7 @@ function loseCover(game) {
 function courierStep(game, courier, dt) {
   if (courier.phase === 'waiting' && courier.x - game.x < 185) courier.phase = 'running';
   if (courier.phase === 'running') {
-    courier.x += (17 + 3 * courier.index) * dt;
+    courier.x = Math.min(courier.limit, courier.x + (17 + 3 * courier.index) * dt);
     courier.clock += dt;
     courier.glint = Math.max(0, courier.glint - dt);
     if (courier.clock >= 1.42) {
@@ -96,6 +122,13 @@ function shotsStep(game, dt) {
         continue;
       }
     } else {
+      const foe = game.enemies.find(e => !e.disabled && e.x >= previous-5 && e.x <= shot.x+5 && Math.abs(e.y-shot.y)<9);
+      if (foe) {
+        foe.disabled=true;
+        flash(game,foe.x,foe.y,colors.mint);
+        game.alerts.push('silence');
+        continue;
+      }
       const struck = game.couriers.find(c => c.phase === 'running' && c.x + 6 >= previous &&
         c.x - 6 <= shot.x && shot.y >= roof - 25 && shot.y <= roof - 3);
       if (struck) {
@@ -111,6 +144,45 @@ function shotsStep(game, dt) {
   game.shots = live;
 }
 
+function pursuersStep(game,dt) {
+  for (const foe of game.enemies) {
+    if (foe.disabled) continue;
+    if (foe.kind==='drone') {
+      foe.x=foe.base+Math.sin(game.time*1.8+foe.phase)*14;
+      foe.y=roof-24+Math.sin(game.time*3.2+foe.phase)*11;
+    } else foe.y=roof-13;
+    if (foe.x-game.x< -10 || foe.x-game.x>133) continue;
+    if (foe.warn>0) {
+      foe.warn-=dt;
+      if (foe.warn<=0) {
+        if (foe.kind==='drone') game.shots.push({x:foe.x-7,y:foe.y,vx:-134,rival:true});
+        else game.lobbed.push({start:foe.x,fromY:foe.y-4,target:foe.target,flight:.92,age:0});
+        foe.cooldown=1.7;
+      }
+    } else {
+      foe.cooldown-=dt;
+      if (foe.cooldown<=0) {
+        foe.warn=.52;
+        foe.target=game.x+runSpeed*(foe.warn+.92);
+      }
+    }
+    if (Math.abs(game.x-foe.x)<7 && overlapsRunner(game,foe.y-6,12)) loseCover(game);
+  }
+  for (const charge of game.lobbed) {
+    charge.age+=dt;
+    if (charge.age>=charge.flight && charge.age<charge.flight+.30 &&
+        Math.abs(game.x-charge.target)<15 && game.y>=roof-10) loseCover(game);
+  }
+  game.lobbed=game.lobbed.filter(c=>c.age<c.flight+.30);
+  for (const obstacle of game.obstacles) {
+    const b=obstacleBox(obstacle,game.time);
+    if (game.x+4>b.x && game.x-4<b.x+b.w && overlapsRunner(game,b.y,b.h)) loseCover(game);
+  }
+}
+
+function overlapsRunner(game,top,h) {
+  return game.y>top && game.y-(game.slide?9:23)<top+h;
+}
 export function stepPursuit(game, dt, { firing = false, sliding = false } = {}) {
   if (game.phase !== 'chase') return;
   game.time += dt;
@@ -118,25 +190,36 @@ export function stepPursuit(game, dt, { firing = false, sliding = false } = {}) 
   game.grace = Math.max(0, game.grace - dt);
   game.reload = Math.max(0, game.reload - dt);
   game.slide = Math.max(0, game.slide - dt);
+  const previousY=game.y;
   game.vy += 405 * dt;
   game.y += game.vy * dt;
-  if (game.y >= roof) { game.y = roof; game.vy = 0; }
+  game.grounded=false;
+  const gap=game.gaps[game.nextGap];
+  const overGap=gap && game.x>=gap[0] && game.x<gap[1];
+  let floor=overGap ? Infinity : roof;
+  for (const platform of game.platforms) {
+    const x=platformX(platform,game.time);
+    if (game.x>=x-2 && game.x<=x+platform.w+2 && previousY<=platform.y+.01 && game.vy>=0)
+      floor=Math.min(floor,platform.y);
+  }
+  if (game.y>=floor) { game.y=floor; game.vy=0; game.grounded=true; }
+
   if (sliding) slide(game);
   if (firing) firePulse(game);
   for (const courier of game.couriers) courierStep(game, courier, dt);
+  pursuersStep(game,dt);
   shotsStep(game, dt);
-  const gap = gaps[game.nextGap];
   if (gap && game.x >= gap[0]) {
     if (game.x < gap[1] && game.y >= roof - 1) {
       loseCover(game);
       game.x = gap[1] + 1;
       game.y = roof;
-      game.vy = 0;
+      game.vy = 0; game.grounded=true;
     }
     if (game.x >= gap[1]) game.nextGap++;
   }
   game.glints = game.glints.filter(fx => fx.until > game.time);
-  if (game.phase === 'chase' && game.x >= station) {
+  if (game.phase === 'chase' && game.x >= game.station) {
     game.phase = game.files === 3 ? 'complete' : game.files ? 'partial' : 'failed';
   }
 }
@@ -200,16 +283,17 @@ function drawAgent(ctx, x, y, t, rival, crouched, jumping, firing) {
   ctx.restore();
 }
 
-function draw(ctx, game) {
+export function drawPursuit(ctx, game) {
+  const {station,gaps}=game;
   const cam = game.x - 57;
-  const district = Math.min(2, Math.floor((game.x + 30) / 525));
+  const district = game.zones.filter(x=>x<=game.x).length-1;
   const palette = night[district];
   const sky = ctx.createLinearGradient(0, 0, 0, roof);
   sky.addColorStop(0, palette[0]); sky.addColorStop(1, palette[1]);
   ctx.fillStyle = sky; ctx.fillRect(0, 0, width, height);
   ctx.fillStyle = '#efd0ad'; ctx.beginPath(); ctx.arc(253 - cam * .009, 27, 10, 0, 2 * Math.PI); ctx.fill();
-  skyline(ctx, cam * .16, 102, 26, palette[2], 1);
-  skyline(ctx, cam * .41, roof, 37, palette[3], 2);
+  skyline(ctx, cam * .16 + game.skySeed, 102, 26, palette[2], 1);
+  skyline(ctx, cam * .41 + game.skySeed, roof, 37, palette[3], 2);
   // Occasional passing train, seen between the foreground viaduct and the skyline.
   rect(ctx, 0, 104, width, 2, colors.shadow);
   const train = Math.floor(game.time * 47) % 500 - 100;
@@ -246,6 +330,53 @@ function draw(ctx, game) {
       }
     }
     left = next;
+  }
+  for (const p of game.platforms) {
+    const x=platformX(p,game.time);
+    if (x+p.w<cam || x>cam+width) continue;
+    if (p.travel) {
+      rect(ctx,p.x-12,p.y-25,p.w+24,2,'#756979');
+      for (const pole of [x+5,x+p.w-5]) rect(ctx,pole,p.y-24,1,24,'#ae999a');
+    } else for (let brace=x+3;brace<x+p.w-5;brace+=13) {
+      ctx.strokeStyle='#517585';ctx.beginPath();ctx.moveTo(brace,p.y+3);ctx.lineTo(brace+7,p.y+11);ctx.lineTo(brace+12,p.y+3);ctx.stroke();
+    }
+    rect(ctx,x,p.y,p.w,2,'#a0d6da'); rect(ctx,x,p.y+2,p.w,3,'#3f646f');
+    for(let lx=x+3;lx<x+p.w;lx+=12) rect(ctx,lx,p.y+3,3,1,colors.brass);
+  }
+  for (const obstacle of game.obstacles) {
+    const b=obstacleBox(obstacle,game.time);
+    if (b.x<cam-20 || b.x>cam+width) continue;
+    if (obstacle.kind==='gantry') {
+      rect(ctx,b.x+2,b.y-40,1,40,'#a18b84');rect(ctx,b.x+12,b.y-40,1,40,'#a18b84');
+      rect(ctx,b.x,b.y,b.w,b.h,'#5b5661');
+    } else {
+      rect(ctx,b.x,b.y,b.w,7,'#515a6c');rect(ctx,b.x+1,b.y+6,3,3,'#8595a7');rect(ctx,b.x+8,b.y+6,3,3,'#8595a7');
+    }
+    for(let x=b.x;x<b.x+b.w-2;x+=5) rect(ctx,x,b.y,3,3,'#ffb46e');
+  }
+  function warningRing(x,size,hot) {
+    ctx.strokeStyle=hot?'#ff7855':'#ffbf6d';ctx.lineWidth=1.3;
+    ctx.beginPath();ctx.ellipse(x,roof-2,size,hot?7:3,0,0,Math.PI*2);ctx.stroke();
+    if (hot) { ctx.fillStyle='#ffab563f';ctx.fill();rect(ctx,x-2,roof-17,4,12,'#ffe1a9'); }
+  }
+  for (const foe of game.enemies) {
+    if (foe.x<cam-18 || foe.x>cam+width || foe.disabled) continue;
+    if (foe.kind==='drone') {
+      rect(ctx,foe.x-8,foe.y-2,16,4,'#bb9aaf');rect(ctx,foe.x-4,foe.y-5,8,9,'#473952');
+      rect(ctx,foe.x-13,foe.y-4,8,2,'#ffc1de');rect(ctx,foe.x+5,foe.y-4,8,2,'#ffc1de');
+      rect(ctx,foe.x-5,foe.y,4,2,foe.warn>0?'#fff1ab':'#fc7d9e');
+    } else {
+      drawAgent(ctx,foe.x,roof,0,false,true,false,false);
+      rect(ctx,foe.x-9,roof-13,12,5,'#ab8874');rect(ctx,foe.x-12,roof-16,5,6,foe.warn>0?'#ffe4a3':'#6e636a');
+      if (foe.warn>0) warningRing(foe.target,15,false);
+    }
+  }
+  for (const charge of game.lobbed) {
+    const t=Math.min(1,charge.age/charge.flight);
+    const xx=charge.start+(charge.target-charge.start)*t;
+    const yy=charge.fromY+(roof-2-charge.fromY)*t-38*4*t*(1-t);
+    warningRing(charge.target,15,t>=1);
+    if (t<1) { rect(ctx,xx-2,yy-2,5,5,'#f3ac67'); rect(ctx,xx,yy-2,2,1,'#fff4c2'); }
   }
   const stationX = station - 18;
   rect(ctx, stationX, roof - 35, 42, 35, '#4a565c'); rect(ctx, stationX + 6, roof - 26, 15, 26, colors.shadow);
@@ -316,7 +447,11 @@ export default function mount(api) {
     if (!action || (event.physicalCode === 'Space' && event.target.closest?.('button'))) return;
     event.preventDefault();
     held.add(event.code);
-    if (!event.repeat && action === 'jump') leap(game);
+    if (!event.repeat) {
+      if (action === 'jump') leap(game);
+      if (action === 'slide') slide(game);
+      if (action === 'fire') firePulse(game);
+    }
   });
   const release = e => held.delete(e.code);
   const clear = () => { held.clear(); pointers.clear(); };
@@ -333,7 +468,7 @@ export default function mount(api) {
   });
   function paint() {
     api.setHud(l.cases + ' ' + game.files + '/3 · ' + l.cover + ' ' + game.cover + '/4');
-    draw(ctx, game);
+    drawPursuit(ctx, game);
   }
   paint();
   api.frame(dt => {
