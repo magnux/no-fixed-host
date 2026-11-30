@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { preferredMenuLanguage } from '../src/ui/menu-languages.js';
 import { createGame, advanceMinutes } from '../src/game/engine.js';
 import { listSlots, loadSlot, matchesSlotName, preferences, PREF_KEY, QUICK_SLOT, removeSlot, slotInfo, slotKey, writeSlot } from '../src/shell-storage.js';
 
@@ -13,6 +14,21 @@ function memory() {
     removeItem: k => data.delete(k),
   };
 }
+
+test('language negotiation respects preference order, script and saved Spanish settings', () => {
+  for (const [tags, expected] of [
+    [['xx', 'JA-jp', 'ko'], 'ja'], [['ko-KR'], 'ko'], [['zh-HK'], 'yue-HK'],
+    [['yue-Hant-HK'], 'yue-HK'], [['zh-Hans-HK'], 'zh-Hans'], [['zh-TW'], 'zh-Hans'],
+    [['cmn'], 'zh-Hans'], [['ar-LB'], 'ar-SA'], [['pt-PT'], 'pt-BR'], [['es-419'], 'es'],
+    [['broken_tag', 'fr-CA'], 'fr'], [[], 'en'],
+  ]) assert.equal(preferredMenuLanguage(tags), expected);
+  const storage = memory();
+  for (const previous of ['es-AR', 'es-MX']) {
+    storage.setItem(PREF_KEY, JSON.stringify({language: previous, theme: 'amber'}));
+    assert.equal(preferences(storage).language, 'es');
+    assert.equal(preferences(storage).theme, 'amber');
+  }
+});
 
 test('named checkpoints preserve independent campaigns, search and timestamp ordering', () => {
   const storage = memory();

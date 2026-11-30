@@ -5,8 +5,10 @@ import { catalogTranslation } from './catalog-languages.js';
 import { translate } from './localization.js';
 
 const translations = {
-  tollTokens: { de:'Mautmarken', fr:'jetons', gd:'bhuinn', it:'gettoni', pt:'fichas', ru:'жетоны', sv:'vägtullspolletter' },
-  skySurvey: { de:'Motte', fr:'papillon de nuit', gd:'leòman', it:'falena', pt:'mariposa', ru:'бабочкой', sv:'nattfjäril' },
+  tollTokens: { de:'Mautmarken', fr:'jetons', gd:'bhuinn', it:'gettoni', pt:'fichas', ru:'жетоны', sv:'vägtullspolletter',
+    ja:'通行用トークン', ko:'통행권', 'zh-Hans':'通行代币', 'yue-HK':'路費代幣', 'ar-SA':'قسائم' },
+  skySurvey: { de:'Motte', fr:'papillon de nuit', gd:'leòman', it:'falena', pt:'mariposa', ru:'бабочкой', sv:'nattfjäril',
+    ja:'蛾', ko:'나방', 'zh-Hans':'飞蛾', 'yue-HK':'飛蛾', 'ar-SA':'عثّة' },
 };
 export function datelineText(event, language) {
   const place = placeById(event.placeId);
@@ -31,9 +33,14 @@ export function articleHtml(event, text, language, escape) {
   const base = language.split('-')[0];
   // Editions without a translation retain the original prose. A translation such as
   // Spanish “sal” must not split the English word “salt” into two elements.
-  const words = text === event.text ? [bounty.word] : [translations[event.storyId]?.[base], bounty[base], bounty.word].filter(Boolean);
+  const editionWords = translations[event.storyId];
+  const anchor = editionWords?.[language] ?? editionWords?.[base] ?? bounty[base];
+  const words = text === event.text || !anchor ? [bounty.word] : [anchor, bounty.word];
   for (const word of words) {
-    const index = wordIndex(text, word);
+    // The editor chose this exact word in the translated article. It can touch an
+    // adjacent ideograph or Korean particle without a space between them.
+    const joined = word === anchor && /[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}\p{Script=Hangul}]/u.test(word);
+    const index = joined ? text.indexOf(word) : wordIndex(text, word);
     if (index === -1) continue;
     return escape(text.slice(0,index)) + '<button type="button" class="news-keyword" data-action="claim-bounty" data-event-id="' +
       Number(event.id) + '">' + escape(word) + '</button>' + escape(text.slice(index + word.length));

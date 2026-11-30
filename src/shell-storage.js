@@ -1,4 +1,4 @@
-import { MENU_LANGUAGES, preferredMenuLanguage } from './ui/menu-languages.js';
+import { preferredMenuLanguage } from './ui/menu-languages.js';
 import { decodeCampaign, encodeCampaign, GAME_VERSION } from './persistence.js';
 
 export const PREF_KEY = 'no-fixed-host.interface';
@@ -19,8 +19,10 @@ export function preferences(storage) {
   try { raw = JSON.parse(storage.getItem(PREF_KEY)); } catch { /* Use defaults on first visit or after a failed read. */ }
   const choose = (key, allowed) => allowed.includes(raw?.[key]) ? raw[key] : DEFAULT_PREFS[key];
   const volume = key => Number.isInteger(raw?.[key]) && raw[key] >= 0 && raw[key] <= 100 ? raw[key] : DEFAULT_PREFS[key];
+  const browser = globalThis.navigator;
+  const language = preferredMenuLanguage([raw?.language, ...(browser?.languages ?? []), browser?.language]);
   return {
-    language: Object.hasOwn(MENU_LANGUAGES, raw?.language) ? raw.language : preferredMenuLanguage(globalThis.navigator?.languages), theme: choose('theme', ['night', 'contrast', 'amber']),
+    language, theme: choose('theme', ['night', 'contrast', 'amber']),
     scale: choose('scale', ['90', '100', '110', '125']), daylight: choose('daylight', [true, false]),
     audioLatency: choose('audioLatency', ['interactive', 'balanced', 'playback']),
     sound: choose('sound', [true, false]), uiVolume: volume('uiVolume'), musicVolume: volume('musicVolume'),

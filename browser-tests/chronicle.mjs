@@ -294,8 +294,8 @@ test('HUD and sandbox switch languages without losing the selected investigation
   await panel.locator('[data-ref=analysis]').selectOption('full');
   await panel.locator('[data-ref=story]').selectOption('frontPage');
   const labels = {
-    es:['Reservas de efectivo','Añadir fondos'], 'es-AR':['Reservas de efectivo','Añadir fondos'],
-    'es-MX':['Reservas de efectivo','Añadir fondos'], de:['Geldreserven','Geld gutschreiben'],
+    es:['Reservas de efectivo','Agregar fondos'],
+    de:['Geldreserven','Geld gutschreiben'],
     fr:['Trésorerie','Ajouter des fonds'], gd:['Stòras airgid','Cuir airgead ris'],
     it:['Riserve di cassa','Aggiungi fondi'], 'pt-BR':['Reservas em dinheiro','Adicionar fundos'],
     ru:['Денежные резервы','Добавить средства'], sv:['Kassa','Lägg till medel'], en:['Cash reserves','Grant funds'],
@@ -312,7 +312,7 @@ test('HUD and sandbox switch languages without losing the selected investigation
       assert.equal(await page.locator('#suspicion [data-group=covert] .sus-value').textContent(), 'Alto');
       assert.doesNotMatch(await page.locator('#threat-indicator').getAttribute('title'), /Current suspicion/);
       await panel.locator('[data-dev=funds]').click();
-      assert.match(await panel.locator('[data-ref=feedback]').innerText(), /Añadir fondos · Completado/);
+      assert.match(await panel.locator('[data-ref=feedback]').innerText(), /Agregar fondos · Completado/);
       await panel.locator('[data-ref=amount]').fill('1000000');
       await panel.locator('[data-dev=withdraw]').click();
       assert.match(await panel.locator('[data-ref=feedback]').innerText(), /saldo/);

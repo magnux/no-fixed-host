@@ -455,7 +455,7 @@ export default function mount(api) {
     'aria-label',
     say(
       'Four-lane highway with trailing tokens, low marked cars and tall buses',
-      'Autopista de cuatro carriles con monedas detrás de coches bajos y autobuses altos',
+      'Autopista de cuatro carriles con monedas detrás de autos bajos y autobuses altos',
     ),
   );
   let started = false;
@@ -507,7 +507,7 @@ export default function mount(api) {
   api.setStatus(
     say(
       'Follow the gold-marked car. Cut in behind it with {KeyA}/{KeyD}, or climb early with {KeyW} and land on the coin. Buses are too tall to clear. Three hits end the flight.',
-      'Sigue el coche con la marca dorada. Entra detrás con {KeyA}/{KeyD}, o sube pronto con {KeyW} y aterriza sobre la moneda. Los autobuses son demasiado altos. Tres choques terminan el vuelo.',
+      'Sigue el auto con la marca dorada. Entra detrás con {KeyA}/{KeyD}, o sube pronto con {KeyW} y aterriza sobre la moneda. Los autobuses son demasiado altos. Tres choques terminan el vuelo.',
     ),
   );
   draw();

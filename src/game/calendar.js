@@ -24,7 +24,7 @@ const dateFormats = new Map();
 export function dateLabel(elapsed, language = 'en') {
   if (!dateFormats.has(language)) {
     dateFormats.set(language, new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : language,
-      { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }));
+      { year: 'numeric', month: 'short', day: 'numeric', calendar: 'gregory', timeZone: 'UTC' }));
   }
   return dateFormats.get(language).format(campaignDate(elapsed));
 }

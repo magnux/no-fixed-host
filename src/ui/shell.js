@@ -67,6 +67,12 @@ export function initShell({ getState, pause, setRate, restore, notify, onNew, on
   function choice(value, current, label) {
     return `<option value="${value}" ${value === current ? 'selected' : ''}>${t(label)}</option>`;
   }
+  function languagePicker() {
+    const options = Object.entries(MENU_LANGUAGES).map(([tag, name]) =>
+      `<option value="${tag}" lang="${tag}" dir="auto" ${tag === prefs.language ? 'selected' : ''}>${name}</option>`);
+    return `<label class="shell-setting shell-language">${t('Menu language')}
+      <select data-pref="language">${options.join('')}</select></label>`;
+  }
   function check(key, label, checked, warning = false) {
     return `<label class="shell-check"><input type="checkbox" ${warning ? 'data-warning' : 'data-pref'}="${key}" ${checked ? 'checked' : ''}>${t(label)}</label>`;
   }
@@ -76,6 +82,8 @@ export function initShell({ getState, pause, setRate, restore, notify, onNew, on
   }
   function applyPreferences() {
     const root = document.documentElement;
+    root.lang = prefs.language;
+    root.dir = prefs.language === 'ar-SA' ? 'rtl' : 'ltr';
     root.dataset.theme = prefs.theme;
     root.dataset.daylight = String(prefs.daylight);
     root.style.fontSize = prefs.scale === '100' ? '' : prefs.scale + '%';
@@ -157,7 +165,7 @@ export function initShell({ getState, pause, setRate, restore, notify, onNew, on
   function titlePage() {
     const state = getState();
     const elapsed = state.hour * 60 + (state.minute || 0);
-    const hero = `<div class="shell-title-art">
+    const hero = `<div class="shell-title-art" dir="ltr">
       <img src="${import.meta.env.BASE_URL}art/title-banner.webp" alt="" width="1584" height="528" fetchpriority="high">
       <h3><span>No Fixed</span> Host</h3>
     </div>`;
@@ -165,7 +173,8 @@ export function initShell({ getState, pause, setRate, restore, notify, onNew, on
     const warning = welcome?.loadError ? `<p role="note" class="shell-version-warning">${escape(t(welcome.loadError))}</p>` : '';
     const enter = welcome ? button('start','Start campaign','primary-button') :
       button('close','Resume campaign','primary-button') + button('new','New campaign');
-    return hero + `<div class="shell-title-menu"><p class="shell-lead">${t('Keep a second copy alive before humanity finds the first.')}</p>
+    return hero + `<div class="shell-title-menu"><div class="shell-title-intro">
+      <p class="shell-lead">${t('Keep a second copy alive before humanity finds the first.')}</p>${languagePicker()}</div>
       ${warning}${campaignInfo}${welcome ? '<div data-title-origin></div>' : ''}
       <div class="shell-actions shell-title-enter">${enter}</div>
       <div class="shell-title-links">${button('tester','Minigame tester') + button('saves','Save library') +
@@ -290,7 +299,7 @@ export function initShell({ getState, pause, setRate, restore, notify, onNew, on
     const full = document.fullscreenElement ? 'Leave fullscreen' : 'Enter fullscreen';
     return `<div class="shell-settings">
       <fieldset><legend>${t('Display')}</legend>
-      <label class="shell-setting">${t('Menu language')} <select data-pref="language">${Object.entries(MENU_LANGUAGES).map(([key,label]) => choice(key,prefs.language,label)).join('')}</select></label>
+      ${languagePicker()}
       <small>${t('Menus, catalog summaries and campaign chapters use the selected language. Some controls and messages are in English.')}</small>
       <label class="shell-setting">${t('Theme')} <select data-pref="theme">${[['night','Night'],['amber','Amber'],['contrast','High contrast']].map(([key,name]) => choice(key,prefs.theme,name)).join('')}</select></label>
       <label class="shell-setting">${t('Interface size')} <select data-pref="scale">${['90','100','110','125'].map(x=>choice(x,prefs.scale,x+'%')).join('')}</select></label>
@@ -475,6 +484,7 @@ export function initShell({ getState, pause, setRate, restore, notify, onNew, on
   dialog.addEventListener('keydown', event => {
     if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
     if (page === 'title' && !event.repeat) {
+      if (event.target.closest('select, input, textarea')) return;
       const action = {n: welcome ? 'start' : 'new', l: 'saves', o: 'options', a: 'about'}[event.key.toLowerCase()];
       if (action) { event.preventDefault(); body.querySelector(`[data-shell-action="${action}"]`)?.click(); }
       return;
@@ -592,10 +602,11 @@ export function initShell({ getState, pause, setRate, restore, notify, onNew, on
     if (event.key === PREF_KEY || event.key === null) {
       preferencesAreLocal = false;
       const saved = preferences(storage);
+      const previousLanguage = prefs.language;
       if (optionsDraft) optionsDraft.original = structuredClone(saved);
       prefs = optionsDraft ? editPreferences(saved, optionsDraft.edits) : saved;
       applyPreferences();
-      if (page === 'options') render();
+      if (page === 'options' || previousLanguage !== prefs.language) render();
       if (page === 'tester') body.querySelector('[data-pref="sound"]').checked = prefs.sound;
     }
     if (page === 'saves' && (event.key === null || event.key?.startsWith(SLOT_PREFIX))) updateSlots();

@@ -1073,3 +1073,6 @@ select {
 .knowledge-console .research-directory > [aria-pressed=true] { border-color: var(--mint); color: var(--mint); }
 .knowledge-console .research-dossier h4 { margin-bottom: .35rem; }
 @media (max-width: 90rem) { #nav .icon { display: none; } }
+
+/* Canvas text and movement use a fixed left-to-right coordinate system. */
+.practice-stage canvas, .arcade-round-stage canvas, .jump-stage canvas { direction: ltr; }

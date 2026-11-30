@@ -114,9 +114,7 @@ test('forecast, signed funding balances and historical totals follow the selecte
   assert.ok(forecast.planCash.closing < 0);
   for (const [language, budget, opening, received] of [
     ['de', 'Finanzbedarf', 'Anfangsbestand', 'Gesamte Geldeingänge'],
-    ['es', 'Financiación necesaria', 'Saldo inicial', 'Total de efectivo recibido'],
-    ['es-AR', 'Financiación necesaria', 'Saldo inicial', 'Total de efectivo recibido'],
-    ['es-MX', 'Financiación necesaria', 'Saldo inicial', 'Total de efectivo recibido'],
+    ['es', 'Fondos necesarios', 'Saldo inicial', 'Total de efectivo recibido'],
     ['fr', 'Besoins de financement', 'Solde initial', 'Total des fonds reçus'],
     ['gd', 'Feumalachdan maoineachaidh', 'Cothromachadh tòiseachaidh', 'Airgead iomlan a fhuaireadh'],
     ['it', 'Fabbisogno', 'Saldo iniziale', 'Totale degli incassi'],

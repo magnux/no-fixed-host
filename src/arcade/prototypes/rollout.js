@@ -287,7 +287,7 @@ export function drawRollout(ctx,s, flipLabel='E') {
 export default function mount(api) {
   const s=startRollout(api.random), {canvas,ctx}=api.canvas(width,height);
   const es=api.language?.startsWith('es');
-  canvas.setAttribute('aria-label', es?'Pista con saltos, bucle de inducción y tirabuzón':'Courier course with takeoff stripes, a vertical loop and a twisting corkscrew with a gold banking marker');
+  canvas.setAttribute('aria-label', es?'Pista con rampas de salto, una vuelta vertical y una espiral':'Courier course with takeoff stripes, a vertical loop and a twisting corkscrew with a gold banking marker');
   api.scoreFrom(()=>rolloutScore(s));
   const start=api.action(es?'Iniciar carrera':'Start run',()=>{
     s.phase='run';start.disabled=true;api.sfx?.('jump');api.stage.focus({preventScroll:true});
@@ -300,7 +300,7 @@ export default function mount(api) {
     const input={Space:[jumpRollout,'jump'],KeyW:[jumpRollout,'jump'],KeyK:[stuntRollout,'flip'],KeyS:[dodgeRollout,'dodge'],ArrowDown:[dodgeRollout,'dodge']}[e.code];
     if (input) {e.preventDefault();if(!e.repeat)play(...input);}
   });
-  api.setStatus(es ? `{Space} salta, {KeyS} esquiva y carga los bucles. {KeyK} gira en el aire y en el tramo dorado del tirabuzón. Tienes tres vidas.` :
+  api.setStatus(es ? `Salta con {Space}. Usa {KeyS} para esquivar o cargar una plataforma azul. Haz una pirueta con {KeyK} en el aire y en el tramo dorado de la espiral. Tienes tres vidas.` :
     `{Space} jumps. {KeyS} weaves or charges a blue pad. Flip with {KeyK} in midair and on the gold section of the corkscrew. Three shells for the delivery.`);
   drawRollout(ctx,s,api.keyLabel?.('KeyK') ?? 'E');
   api.frame(dt=>{

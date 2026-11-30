@@ -61,7 +61,7 @@ export function mountKeyboardEditor(host, keys, {language, onPause, onChange, fo
       caps.set(slot,{cap,name:actionName(name)});
       cap.onclick = () => {
         capture = slot;
-        note.textContent = text('Press a key for ','Pulsa una tecla para ') + actionName(name) + text('. Escape cancels.','. Esc cancela.');
+        note.textContent = text('Press a key for ','Presiona una tecla para ') + actionName(name) + text('. Escape cancels.','. Esc cancela.');
         refresh();
       };
       group.append(cap);

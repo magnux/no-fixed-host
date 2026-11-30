@@ -5,6 +5,11 @@ import { originCopy } from './origin-copy.js';
 import './origins.css';
 
 const randomCopy = {
+  ja: ['ランダム', 'どこで目覚めたかは、最初の章で分かります。'],
+  ko: ['무작위', '어디서 깨어났는지 첫 장에서 확인하세요.'],
+  'zh-Hans': ['随机', '在开篇揭晓你醒来的地方。'],
+  'yue-HK': ['隨機', '去到第一章，你就會知自己喺邊度醒返。'],
+  'ar-SA': ['عشوائي', 'اكتشف في الفصل الأول أين استيقظت.'],
   en: ['Random', 'Discover where you woke up in the opening chapter.'],
   es: ['Al azar', 'Descubre dónde despertaste al empezar el primer capítulo.'],
   de: ['Zufall', 'Im ersten Kapitel erfährst du, wo du erwacht bist.'],

@@ -383,7 +383,7 @@ export default function mount(api) {
   const moveKeys='{KeyW}/{KeyA}/{KeyS}/{KeyD}';
   api.setStatus(say(state.formation.description,state.formation.noteEs)+' '+say(
     'Start at the left uplink. Tap '+moveKeys+' to thrust or brake. Settle below 5 in a matching ring. Tap a craft or use {KeyQ} to switch.',
-    'Empieza en el enlace izquierdo. Pulsa '+moveKeys+' para empujar o frenar. Entra en el anillo a menos de 5. Toca un satélite o pulsa {KeyQ} para cambiar.'));
+    'Empieza en el enlace izquierdo. Presiona '+moveKeys+' para empujar o frenar. Entra en el anillo a menos de 5. Toca un satélite o presiona {KeyQ} para cambiar.'));
   draw();
   api.frame((dt) => {
     if (!started) return;

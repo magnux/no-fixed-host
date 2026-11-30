@@ -151,7 +151,7 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
     const heldLabel = make('p', 'arcade-round-hold', text('Round paused', 'Partida en pausa'));
     heldLabel.hidden = true;
     area.append(hud, stage, controls, status);
-    const campaignHint = make('p', 'arcade-dock-caption', text('Campaign paused. Use Run below the map to advance it while playing.', 'Campaña en pausa. Pulsa ' + translate(menuLanguage(), 'Run') + ' bajo el mapa para avanzar mientras juegas.'));
+    const campaignHint = make('p', 'arcade-dock-caption', text('Campaign paused. Use Run below the map to advance it while playing.', 'Campaña en pausa. Selecciona ' + translate(menuLanguage(), 'Run') + ' bajo el mapa para avanzar mientras juegas.'));
     campaignHint.dataset.dispatchClock = '';
     local.campaignHint = campaignHint;
     main.append(bar, heldLabel, area, campaignHint);

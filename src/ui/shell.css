@@ -47,6 +47,9 @@
 }
 .shell-title-art h3 span { display: block; }
 .shell-title-menu { padding: clamp(1rem, 3vw, 1.7rem); }
+.shell-title-intro { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem; }
+.shell-title-intro .shell-lead { flex: 1 1 17rem; margin: 0; }
+.shell-title-intro .shell-language { flex: 0 1 auto; max-width: 100%; }
 .shell-title-menu .shell-lead { font-size: clamp(1rem, 2vw, 1.16rem); line-height: 1.45; }
 .shell-title-enter { margin-block: 1.15rem 1.25rem; }
 .shell-title-enter button { min-height: 2.65rem; padding-inline: 1.35rem; }
