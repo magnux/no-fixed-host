@@ -105,11 +105,14 @@ test('Hot Swap mounts one local stage and restores the interrupted grade without
   await dialog.locator('canvas').waitFor();
   assert.equal(await dialog.getByRole('button', {name:/Pay contact/}).count(), 0);
   assert.equal(await dialog.getByRole('button', {name:'Shield',exact:true}).count(),0);
-  await dialog.locator('.rescue-status').filter({hasText:'A/L move · U air dash'}).waitFor();
+  const controls = dialog.locator('.rescue-status');
+  await controls.filter({hasText:/A\/L move/}).waitFor();
+  assert.match(await controls.innerText(), /U dash/i);
+  assert.match(await controls.innerText(), /W jump/i);
   await dialog.locator('.rescue-hud').filter({hasText:'Shield ready'}).waitFor();
-  await page.keyboard.down('l');
+  // A single remapped dash on the starting deck advances the rescue without walking.
+  await page.keyboard.press('u');
   await dialog.getByRole('button',{name:/Resolve extraction · [1-9]/}).waitFor();
-  await page.keyboard.up('l');
   assert.ok(await dialog.getByRole('button', {name:/Resolve extraction/}).isEnabled());
   const snapshot = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)).campaign, CAMPAIGN_STORAGE_KEY);
   const playing = await snapshot();

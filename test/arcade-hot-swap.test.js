@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  plants, chassisScore, newChassis, enterPlant, extractCore, jumpChassis, airDash, fireChassis, tickChassis,
+  plants, chassisScore, newChassis, enterPlant, extractCore, jumpChassis, dashChassis, fireChassis, tickChassis,
 } from '../src/arcade/prototypes/hot-swap.js';
 
 function finishPlant(game, id) {
   enterPlant(game, id);
   const decks = plants[id].decks;
+  // The Ice Mantis rises higher; take a closer firing position and a longer jump cadence.
+  const firingPosition = id === 'condenser' ? 485 : 468;
+  const jumpInterval = id === 'condenser' ? 100 : 75;
   let bridge = false;
   for (let frame = 0; frame < 4800 && game.phase === 'run'; frame++) {
     if (game.deck !== null && game.deck < decks.length - 1) {
@@ -18,11 +21,11 @@ function finishPlant(game, id) {
       }
     }
     if (bridge && !game.usedDash && game.deck === null && game.vy > -30) {
-      airDash(game); bridge = false;
+      dashChassis(game); bridge = false;
     }
-    const approaching = game.x < 468;
+    const approaching = game.x < firingPosition;
     const threat = game.embers.some(bolt => Math.hypot(bolt.x-game.x, bolt.y-game.y+10) < 41);
-    if (!approaching && game.deck !== null && (frame % 75 === 0 || threat)) jumpChassis(game);
+    if (!approaching && game.deck !== null && (frame % jumpInterval === 0 || threat)) jumpChassis(game);
     tickChassis(game, 1/120, Number(approaching), true);
   }
   assert.ok(['swap', 'complete'].includes(game.phase), id + ' ended ' + game.phase + ' at ' + game.x + ', ' + game.y + '; ' + game.message);
@@ -102,16 +105,57 @@ test('the same shield protects against environmental hazards and enemy contact',
   }
 });
 
-test('the marked turbine shaft requires an air dash, which can only be fired once before landing', () => {
+test('ordinary movement uses 70% of the original speed and holding dash runs at 120% after the burst', () => {
+  const game = newChassis();
+  enterPlant(game, 'foundry');
+  // Stay on one level deck, clear of enemies and its vent.
+  Object.assign(game, {x:465, deck:3, checkpoint:true});
+  const start = game.x;
+  tickChassis(game, .1, 1, false);
+  assert.ok(Math.abs(game.x - start - 7.28) < 1e-8);
+  dashChassis(game);
+  for (let i = 0; i < 36; i++) tickChassis(game, 1/120, 1, false, true);
+  assert.equal(game.dash, 0);
+  const afterBurst = game.x;
+  tickChassis(game, .1, -1, false, true);
+  assert.ok(Math.abs(afterBurst - game.x - 12.48) < 1e-8);
+  const released = game.x;
+  tickChassis(game, .1, -1, false, false);
+  assert.ok(Math.abs(released - game.x - 7.28) < 1e-8);
+});
+
+test('a dash launches from the ground, and holding it does not repeat the burst', () => {
+  const game = newChassis();
+  enterPlant(game, 'turbine');
+  const start = game.x;
+  dashChassis(game);
+  tickChassis(game, 1/120, 0, false, true);
+  assert.ok(game.dash > 0);
+  assert.ok(game.x > start);
+  assert.equal(game.deck, 0);
+  for (let i = 0; i < 30; i++) tickChassis(game, 1/120, 0, false, true);
+  assert.equal(game.dash, 0);
+  // Tapping again as the jet ends must leave an interval of ordinary vulnerability.
+  dashChassis(game);
+  assert.equal(game.dash, 0);
+  for (let i = 0; i < 30; i++) tickChassis(game, 1/120, 0, false, true);
+  const stopped = game.x;
+  tickChassis(game, .1, 0, false, true);
+  assert.equal(game.x, stopped);
+  dashChassis(game, -1);
+  tickChassis(game, 1/120, 0, false);
+  assert.ok(game.x < stopped);
+});
+
+test('the marked turbine shaft can be crossed with one midair burst, with no second burst in the same jump', () => {
   for (const boosted of [false,true]) {
     const game = newChassis();
     enterPlant(game, 'turbine');
     Object.assign(game, { x: 193, y: 128, deck: 1 });
-    airDash(game); assert.equal(game.dash, 0);
     jumpChassis(game);
     for (let i = 0; i < 145; i++) {
-      if (i === 48 && boosted) { airDash(game); assert.ok(game.dash > 0); }
-      if (i === 86 && boosted) { airDash(game); assert.equal(game.dash, 0); }
+      if (i === 48 && boosted) { dashChassis(game); assert.ok(game.dash > 0); }
+      if (i === 86 && boosted) { dashChassis(game); assert.equal(game.dash, 0); }
       tickChassis(game, 1 / 120, Number(game.x < 320), false);
     }
     assert.equal(game.x > 300, boosted);
@@ -131,9 +175,15 @@ test('failure retains a partial outcome when a prior contract was recovered', ()
 
 test('single-stage rescue earns fractional travel and boss progress, ending immediately on extraction',()=>{
   for (const id of Object.keys(plants)) {
-    const game = newChassis(); game.singleStage=true;
-    assert.equal(chassisScore(game),0); finishPlant(game,id);
-    assert.equal(game.phase,'complete'); assert.equal(chassisScore(game),1);
+    for (const cadence of [0, .4, .8, 1.19]) {
+      const game = newChassis();
+      game.cadence = cadence;
+      game.singleStage = true;
+      assert.equal(chassisScore(game), 0);
+      finishPlant(game, id);
+      assert.equal(game.phase, 'complete');
+      assert.equal(chassisScore(game), 1);
+    }
   }
   const failed = newChassis(); enterPlant(failed,'foundry');
   failed.peakX=226; failed.x=24; failed.phase='failed';

@@ -63,3 +63,26 @@ test('one-handed defaults retain previous custom actions on both sides of a chan
     assert.equal(layout().physical('KeyK'), physical);
   }
 });
+
+test('Hot Swap jumps with W, keeps old jump and dash remaps, and can bind Space again', () => {
+  const store = memoryStore();
+  const keyboard = () => keyboardForGame('hot-swap', store);
+  assert.equal(keyboard().label('Space'), 'W');
+  assert.equal(keyboard().translate({code:'KeyW'}).code, 'Space');
+  assert.equal(keyboard().translate({code:'Space'}), null);
+  assert.deepEqual(keyboard().rows.find(([name]) => name === 'Dash'), ['Dash','KeyJ']);
+
+  // An older layout may already use W for dash. Keep its jump on Space.
+  store.setItem('no-fixed-host:keyboard:hot-swap', JSON.stringify({KeyJ:'KeyW'}));
+  assert.equal(keyboard().translate({code:'KeyW'}).code, 'KeyJ');
+  assert.equal(keyboard().physical('Space'), 'Space');
+  assert.deepEqual(keyboard().bind('Space','KeyI'), {stored:true});
+  assert.equal(keyboard().translate({code:'KeyI'}).code, 'Space');
+  assert.equal(keyboard().label('KeyJ'), 'W');
+
+  keyboard().reset();
+  assert.deepEqual(keyboard().bind('Space','Space'), {stored:true});
+  assert.equal(keyboard().physical('Space'), 'Space');
+  keyboard().reset();
+  assert.equal(keyboard().physical('Space'), 'KeyW');
+});

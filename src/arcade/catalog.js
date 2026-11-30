@@ -40,7 +40,7 @@ export const minigames = [
     'Fly escort through a new asteroid field. Shatter the smaller rocks and steer clear of the giants.',
     () => import('./prototypes/clear-passage.js')),
   practiceGame('hot-swap', 'Hot Swap', 'Action platformer',
-    'Choose a plant, dash across shafts and recover its core. At the Foundry gate, earn a passive shield that absorbs a hit every eight seconds.',
+    'Dash on the ground or in midair, or hold Dash to sprint. Recover a plant core and earn a rechargeable shield at the Foundry gate.',
     () => import('./prototypes/hot-swap.js')),
   practiceGame('escape-character', 'Escape Character', 'Exploration platformer',
     'Three lives to recover the coupling and lost memory. Detach your core to slip through grates and explore service hatches across four environments.',

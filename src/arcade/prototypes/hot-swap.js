@@ -2,7 +2,10 @@ const width = 344;
 const height = 168;
 const floor = 138;
 const end = 640;
-const walkSpeed = 104;
+const walkSpeed = 72.8;
+const sprintSpeed = 124.8;
+const burstSpeed = 286;
+const groundDashRecovery = .24;
 const bossGate = 428;
 // Every plant is independently playable. Foundry equips the persistent rescue shield at its boss gate.
 export const plants = {
@@ -43,14 +46,14 @@ export function enterPlant(game, id) {
   const maxHp = game.cleared.includes('condenser') ? 6 : 5;
   Object.assign(game, {
     phase: 'run', stage: id, peakX: 24, x: 24, y: floor, vy: 0, face: 1, deck: 0, hp: maxHp, maxHp,
-    elapsed: game.cadence ?? 0, dash: 0, usedDash: false, cooldown: 0, invulnerable: 0, collapse: 0,
+    elapsed: game.cadence ?? 0, dash: 0, usedDash: false, glide: false, nextGroundDash: 0, cooldown: 0, invulnerable: 0, collapse: 0,
     shieldFlash: 0, effects: [], stride: 0, moving: false,
     bullets: [], embers: [], checkpoint: false, bossHp: 8, bossFlash: 0, bossClock: 0, nextShot: 1.3 + (game.cadence ?? 0)*.25, wave: 0,
     enemies: [
       { type: 'crawler', origin: plant.crawler, x: plant.crawler, y: floor - 7, hp: 2, flash: 0 },
       { type: 'sentry', origin: plant.drone, x: plant.drone, y: floor - 62, hp: 3, flash: 0, charge: 1.7 + (game.cadence ?? 0)*.6 },
     ],
-    message: 'Jump, then dash across striped shafts. Watch for sentry flashes before a heavy shot.',
+    message: 'Dash on the ground or in flight. Save a midair burst for the striped shafts.',
   });
 }
 
@@ -65,11 +68,19 @@ export function jumpChassis(game) {
   game.usedDash = false;
 }
 
-export function airDash(game) {
-  if (game.phase !== 'run' || game.deck !== null || game.usedDash) return;
+export function dashChassis(game, direction = 0) {
+  if (game.phase !== 'run' || game.dash > 0) return;
+  const airborne = game.deck === null;
+  if (airborne ? game.usedDash : game.elapsed < game.nextGroundDash) return;
+  if (direction) game.face = direction;
   game.dash = game.cleared.includes('turbine') ? .28 : .24;
-  game.usedDash = true;
-  game.vy = 0;
+  game.glide = airborne;
+  if (airborne) {
+    game.usedDash = true;
+    game.vy = 0;
+  } else {
+    game.nextGroundDash = game.elapsed + game.dash + groundDashRecovery;
+  }
 }
 
 export function fireChassis(game) {
@@ -186,7 +197,7 @@ function ventLevel(game, i) {
   return (game.elapsed + i * .9) % 3;
 }
 
-export function tickChassis(game, dt, direction, firing) {
+export function tickChassis(game, dt, direction, firing, sprintHeld = false) {
   game.time += dt;
   if (game.phase !== 'run') return;
   const plant = plants[game.stage];
@@ -198,9 +209,10 @@ export function tickChassis(game, dt, direction, firing) {
   if (game.dash <= 0 && direction) game.face = direction;
   const previousY = game.y, dash = game.dash > 0;
   game.moving = direction !== 0;
-  game.stride += Math.abs(direction) * dt * 13;
+  const moveSpeed = sprintHeld ? sprintSpeed : walkSpeed;
+  game.stride += Math.abs(direction) * dt * moveSpeed / 8;
   game.x = Math.max(game.checkpoint ? bossGate - 9 : 5, Math.min(end - 8,
-    game.x + dt * (dash ? game.face * 286 : direction * walkSpeed)));
+    game.x + dt * (dash ? game.face * burstSpeed : direction * moveSpeed)));
   game.peakX = Math.max(game.peakX, game.x);
   if (game.deck === plant.fragile) game.collapse += dt;
   function supports(index) {
@@ -209,7 +221,7 @@ export function tickChassis(game, dt, direction, firing) {
   }
   if (game.deck !== null && !supports(game.deck)) game.deck = null;
   if (game.deck === null) {
-    if (!dash) game.vy += 525 * dt;
+    if (!dash || !game.glide) game.vy += 525 * dt;
     game.y += game.vy * dt;
     if (game.vy >= 0) {
       const landing = plant.decks.findIndex(([, , y], i) => supports(i) && previousY <= y && game.y >= y);
@@ -220,6 +232,7 @@ export function tickChassis(game, dt, direction, firing) {
   if (game.y > height + 15) {
     damage(game, 'Service shaft! Jump at the stripe, then dash near the top of your arc.');
     game.x = 24; game.y = floor; game.deck = 0; game.vy = game.dash = game.collapse = 0;
+    game.usedDash = false;
     game.embers.length = 0; return;
   }
   for (const [i, x] of plant.vents.entries()) {
@@ -517,22 +530,29 @@ export default function mount(api, equipment) {
     fireChassis(game);
     if (game.cooldown > cooldown) api.sfx?.('pulse');
   }
+  function directionHeld() {
+    const keyboardDirection = Number(keys.has('ArrowRight') || keys.has('KeyD')) - Number(keys.has('ArrowLeft') || keys.has('KeyA'));
+    const touchDirection = [...pointers.values()].filter(value => typeof value === 'number').at(-1);
+    return keyboardDirection || touchDirection || (game.time < strideUntil ? stride : 0);
+  }
   function dash() {
     const previous = game.dash;
-    airDash(game);
+    dashChassis(game, directionHeld());
     if (game.dash > previous) api.sfx?.('dash');
   }
-  function heldButton(label, input, tap) {
+  function heldButton(label, input, tap, triggerOnPress = false) {
     let downAt;
     const button = api.action(label, event => {
-      if (event.detail === 0 || downAt === undefined || game.time - downAt < .18) tap();
+      if (event.detail === 0 || downAt === undefined || (!triggerOnPress && game.time - downAt < .18)) tap();
       downAt = undefined;
     });
     button.style.touchAction = 'none';
     button.addEventListener('pointerdown', event => {
+      if (!api.acceptsInput()) return;
       button.setPointerCapture(event.pointerId);
       downAt = game.time;
       pointers.set(event.pointerId, input);
+      if (triggerOnPress) tap();
     });
     for (const type of ['pointerup', 'pointercancel','lostpointercapture']) {
       button.addEventListener(type, event => pointers.delete(event.pointerId));
@@ -553,7 +573,7 @@ export default function mount(api, equipment) {
       }
       api.action('Jump', jump);
       heldButton('Fire', 'fire', fire);
-      api.action('Air dash', dash);
+      heldButton('Dash', 'dash', dash, true);
     }
     show();
   }
@@ -563,7 +583,7 @@ export default function mount(api, equipment) {
       game.phase === 'swap' ? 'Core recovered · ' + plants[game.stage].reward + ' installed' :
       plants[game.stage].name + ' · Hull ' + game.hp + '/' + game.maxHp + ' · Shield ' + shieldState + ' · ' +
         (game.checkpoint ? plants[game.stage].boss + ' ' + Math.max(0, game.bossHp) + '/8' : 'Reach the boss gate'));
-    api.setStatus(game.message + (game.phase === 'run' ? '  {KeyA}/{KeyD} move · {KeyJ} air dash · {Space} jump · {KeyK} fire.' : ''));
+    api.setStatus(game.message + (game.phase === 'run' ? '  {KeyA}/{KeyD} move · {KeyJ} dash (hold to sprint) · {Space} jump · {KeyK} fire.' : ''));
     draw(ctx, game);
   }
   api.onKey(event => {
@@ -600,13 +620,13 @@ export default function mount(api, equipment) {
   menu();
   api.frame(dt => {
     const inputs = [...pointers.values()];
-    const dir = Number(keys.has('ArrowRight') || keys.has('KeyD')) - Number(keys.has('ArrowLeft') || keys.has('KeyA')) ||
-      inputs.filter(v => typeof v === 'number').at(-1) || (game.time < strideUntil ? stride : 0);
+    const dir = directionHeld();
+    const sprintHeld = keys.has('KeyJ') || inputs.includes('dash');
     const prior = game.phase;
     const hull = game.hp, hits = game.shieldHits, hadShield = game.shieldUnlocked;
     const cooldown = game.cooldown;
     for (let remaining = dt; remaining > 0; remaining -= 1 / 120) {
-      tickChassis(game, Math.min(remaining, 1 / 120), dir, keys.has('KeyK') || inputs.includes('fire'));
+      tickChassis(game, Math.min(remaining, 1 / 120), dir, keys.has('KeyK') || inputs.includes('fire'), sprintHeld);
     }
     if (game.phase === 'run' && game.hp < hull) api.sfx?.('damage');
     else if (game.shieldHits > hits || (!hadShield && game.shieldUnlocked)) api.sfx?.('module');

@@ -17,7 +17,7 @@ export const gameControls = {
   'orbital-insertion': [['Prograde','KeyW','Equal','NumpadAdd'],['Retrograde','KeyS','Minus','NumpadSubtract'],['Transfer','KeyL'],
     ['Brake','KeyB'],['Left','ArrowLeft'],['Right','ArrowRight']],
   'clear-passage': [left,right,['Thrust','KeyW','ArrowUp'],['Fire','KeyF'],['Tug up','KeyQ'],['Tug down','KeyE'],['Formation','KeyR']],
-  'hot-swap': [left,right,['Jump','Space'],['Air dash','KeyJ'],['Fire','KeyK'],...numbered('Plant',4,false)],
+  'hot-swap': [left,right,['Jump','Space'],['Dash','KeyJ'],['Fire','KeyK'],...numbered('Plant',4,false)],
   'escape-character': [left,right,jump,['Change form','KeyC'],['Use fixture','KeyE']],
   'neon-perimeter': [['Pulse tower','KeyP'],['Delay tower','KeyD'],['Arc tower','KeyA'],['Adjust','KeyR'],
     ['Start wave','KeyG'],['Overdrive','KeyB'],...numbered('Socket',9)],
@@ -56,8 +56,8 @@ export function keyboardForGame(gameId, storage = browserStorage()) {
   const slots = rows.flatMap(([, ...codes]) => codes);
   const storageKey = 'no-fixed-host:keyboard:' + gameId;
   // Keep command IDs stable so older custom layouts follow their action.
-  const newKey = { 'shadow-exchange':'KeyD', rollout:'KeyE' }[gameId];
-  const defaultFor = slot => slot === 'KeyK' && newKey ? newKey : slot;
+  const defaults = { 'hot-swap': {Space:'KeyW'}, 'shadow-exchange': {KeyK:'KeyD'}, rollout: {KeyK:'KeyE'} };
+  const defaultFor = slot => defaults[gameId]?.[slot] ?? slot;
   let physicalBySlot, slotByPhysical;
 
   function install(saved) {

@@ -219,7 +219,7 @@ test('all 18 minigames produce action effects with the music fader down', async 
   const buttons = {
     'first-jump': ['Pulse uplink'], hide: [/Relay/], soundings: ['Sonar ping'],
     'night-shift': ['Jump'], 'proof-of-pattern': ['Rotate ↻'], 'orbital-insertion': [/Transfer burn/],
-    'clear-passage': ['Start escort'], 'hot-swap': [/Enter Foundry/, 'Fire'],
+    'clear-passage': ['Start escort'], 'hot-swap': [/Enter Foundry/],
     'escape-character': ['Jump'], 'neon-perimeter': [/^Pulse/], 'dead-drop-circuit': ['Dispatch courier'],
     rollout: ['Start run'], 'shadow-exchange': [], 'toll-skimmer': ['Launch drone'], 'laser-constellation': ['Right impulse (D)'],
     'black-start': ['Plunger'], 'tell-them-im-weather': ['Tune in'], 'ram-jam': ['Start meadow', /Twitt/],
@@ -235,6 +235,7 @@ test('all 18 minigames produce action effects with the music fader down', async 
       await page.keyboard.press('d');
     }
     for (const name of buttons[id]) await game.getByRole('button', { name, exact: typeof name === 'string' }).click();
+    if (id === 'hot-swap') await page.keyboard.press('w');
     await audible(page, id + ' action');
     await game.locator(id === 'first-jump' ? '[data-close]' : '[data-practice-back]').click();
     await tester.getByRole('status').filter({ hasText: 'Left before finishing' }).waitFor();

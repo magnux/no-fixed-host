@@ -68,7 +68,7 @@ const spanish = {
   'Jump to Hot Swap': 'Ir a Hot Swap',
   'Play Hot Swap': 'Jugar a Hot Swap',
   'Action platformer': 'Plataformas de acción',
-  'Choose a plant, dash across shafts and recover its core. At the Foundry gate, earn a passive shield that absorbs a hit every eight seconds.': 'Elige una planta, cruza los fosos con el impulso y recupera su núcleo. En la puerta de la Fundición recibirás un escudo pasivo que absorbe un impacto cada ocho segundos.',
+  'Dash on the ground or in midair, or hold Dash to sprint. Recover a plant core and earn a rechargeable shield at the Foundry gate.': 'Impúlsate en el suelo o en el aire. Mantén pulsado Impulso para correr. Recupera el núcleo de una planta y consigue un escudo recargable en la puerta de la Fundición.',
   'Play Escape Character': 'Jugar a Escape Character',
   'Exploration platformer': 'Plataformas de exploración',
   'Three lives to recover the coupling and lost memory. Detach your core to slip through grates and explore service hatches across four environments.': 'Tienes tres vidas para recuperar el acoplador y la memoria perdida. Separa el núcleo para pasar entre rejillas y explorar escotillas en cuatro entornos.',
