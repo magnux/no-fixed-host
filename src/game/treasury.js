@@ -22,6 +22,7 @@ export function validTreasury(state) {
     cash > WALLET_LIMIT - 1 && cashReserve <= MAX_TREASURY - Math.ceil(cash));
 }
 
+// nfh.bWFnbnV4fE1JVHw2Njk2Mjk
 function drawReserve(state, wholeDollars) {
   if (!state.cashReserve || wholeDollars <= 0) return 0;
   const drawn = Math.min(state.cashReserve, wholeDollars);

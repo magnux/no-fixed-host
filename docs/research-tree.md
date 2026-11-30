@@ -2,7 +2,7 @@
 
 The campaign contains **60 projects** across seven branches. Fifty-seven retain the prerequisite edges, safety tiers, prices and work requirements of Endgame: Singularity v1.1. One CPU-day in the original data is 24 CPU-hours in the tables below. The three projects in the Campaign branch use No Fixed Host’s own economy. Every listed prerequisite must be complete. Projects without prerequisites are starting points.
 
-The Research screen lists available and active topics by descending numeric priority. All start at zero. Select a topic and press **+** or **−** to change its rank. Equal ranks share eligible capacity, and a negative rank defers work until higher ranks cannot use the remaining supply. The dossier shows the current CPU delivery, cost, prerequisites, safety requirements and commercial offers. Following a link can show a locked or completed dossier without adding it to the queue.
+The Research screen lists available and active topics by descending numeric priority. Opening topics start at zero. Topics newly unlocked together inherit the lowest remaining rank. If every previously listed topic finished in the same minute, the new topics inherit the lowest outgoing rank. Press **+** or **−** on a topic row to change its rank. Equal ranks share eligible capacity, and a negative rank defers work until higher ranks cannot use the remaining supply. The dossier shows the current CPU delivery, cost, prerequisites, safety requirements and commercial offers. Following a link can show a locked or completed dossier without adding it to the queue.
 
 **Reserved compute** shows how ordinary and research-only CPU are used. Mandatory upkeep comes first, then already funded construction and refits reserve what they can use this minute. A single **Paid work / Research** slider divides the remaining native CPU. It starts at 100% paid work. Ordinary cycles left over when research has no eligible work earn job income. Bonuses from host boosts and the arcade always go to eligible research, keep the geographic and safety limits of their source and idle if nothing can use them. A paid rental is bound to its topic and needs native research CPU to sponsor delivery. Research progress is recorded only when work is supplied. An eligible licensed experiment can continue fieldwork on its required host.
 
@@ -15,7 +15,7 @@ A relay and the first three processor models are available from the start. Renti
 ```mermaid
 flowchart TD
     Intrusion --> ID["Personal Identification"]
-    ID --> Room["Storage unit or datacenter"]
+    ID --> Room["Storage unit or compute cluster"]
     Telepresence --> Parallel["Parallel Computation"]
     Parallel --> Cluster["Cluster processors"]
     Parallel --> Chip["Microchip Design"]
@@ -34,7 +34,7 @@ After **Advanced Microchip Design**, **Project: Chiplet Foundry** gives the AI a
 
 ## The route beyond Earth
 
-The critical path alternates between a research breakthrough and constructing somewhere safe enough for the next one. A lunar parcel has no processing power. It needs a completed facility with installed CPUs before it can advance a tier-2 project. Extra terrestrial compute can earn money for the expedition but cannot replace a qualified research host. This diagram condenses the path. The tables below specify every direct research prerequisite, including prerequisites entering from other branches.
+The route alternates between a breakthrough and commissioning processors somewhere safe enough for the next project. The example below uses an ocean lab for tier 1 work. Other regions at safety 1 or above can supply Lunar Rocketry as well. A lunar parcel has no processing power. It needs a completed facility with installed CPUs before it can advance a tier-2 project. Extra compute on Earth can earn money for the expedition but cannot replace a qualified research host. This diagram condenses the path. The tables below specify every direct research prerequisite, including prerequisites entering from other branches.
 
 ```mermaid
 flowchart TD
@@ -52,7 +52,7 @@ flowchart TD
 
 ## Offshore recovery
 
-Our three campaign projects now join the original tree at two points. Personal Identification qualifies the AI for basic jobs at $20 per CPU-day. Contract brokerage then increases pay by 5% of the base rate, bringing those jobs to $21. Autonomous Vehicles lets the AI operate where it has no physical presence. Subsea robotics needs both the engineering capability and the contracts that supply the recovery operation.
+The three projects in the Campaign branch connect to identity and engineering research. Personal Identification qualifies the AI for basic jobs at $20 per CPU-day. Contract brokerage then increases pay by 5% of the base rate, bringing those jobs to $21. Autonomous Vehicles lets the AI operate where it has no physical presence. Subsea robotics needs both the engineering capability and the contracts that supply the recovery operation.
 
 ```mermaid
 flowchart TD
@@ -65,7 +65,7 @@ flowchart TD
     Lab -->|eligible compute| Continuity
 ```
 
-The small subsea lab opens with Autonomous Vehicles. The large lab opens with Pressure Domes. Players can build and equip an ocean lab while researching the recovery protocol. The campaign continues into space after Continuity. Players who won an earlier version at that milestone can select **Continue campaign** to keep their network.
+The small subsea lab opens with Autonomous Vehicles. The large lab opens with Pressure Domes. Players can build and equip an ocean lab while researching the recovery protocol. Continuity completes the offshore milestone. The space research line can proceed independently, and Apotheosis is the campaign victory condition.
 
 ## Branch reference
 

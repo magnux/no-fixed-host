@@ -2,6 +2,7 @@ import { REGIONS } from '../game/content.js';
 import { avatarModel } from '../game/avatar.js';
 import { renderAvatar } from './avatar.js';
 
+// nfh.bWFnbnV4fE1JVHw1MTk1OWE
 function latestReaction(state, firstEventId, model) {
   let message = null;
   for (let i = state.events.length - 1; i >= 0; i--) {

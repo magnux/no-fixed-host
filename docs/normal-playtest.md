@@ -1,6 +1,6 @@
-# Normal campaign playtest
+# Archived Normal playtest · 0.8.0
 
-These 0.8.0 runs start at 04:20 UTC on 12 December 2026 with $1,000 and one borrowed terminal. Each scenario uses ordinary campaign commands and the production minute simulation. Durations below measure elapsed game time. Run the checks from the repository root.
+These 0.8.0 runs start at 04:20 UTC on 12 December 2026 with $1,000 and one borrowed terminal. The recorded results use that release’s economy and discovery rates. For the subsequent wider-network balance and measured rescue outcomes, see the [0.11 release comparison](attention-release.md) and [rescue playtest](rescue-playtest.md). Durations measure elapsed game time. The commands below run the same scenarios against the version you have checked out.
 
 ```sh
 node scripts/normal-playtest.mjs workshop

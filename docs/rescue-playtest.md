@@ -1,17 +1,27 @@
-# Discovery, rescue and recovery calibration
+# Discovery, rescue and recovery
 
-In 2,048 matched discoveries, paying every affordable contact and scoring 75% on each extraction saved **597 facilities (29.15%)**. The two routes appeared on 688 discoveries (33.59%). The other 1,360 discoveries went directly to the journal. The design expectation with these assumptions is 29.17% saved, from one-sixth guaranteed payments plus one-sixth extractions with a 75% chance of success.
+## Responding to a discovery in 0.14.1
 
-Run `node scripts/rescue-playtest.mjs` from the repository root to reproduce the counts and unrounded measurements. The script prints JSON and verifies that the production simulation can save every resulting campaign. [Calibration script](../scripts/rescue-playtest.mjs)
+| Route | Share of discoveries | What happens |
+| --- | ---: | --- |
+| Local contact | 1 in 6 | Pay the quoted fee to keep the host with zero added evidence. Declining costs the host and gives the investigator 10 evidence points. An unaffordable quote goes into the journal and the loss proceeds automatically. |
+| Hot Swap extraction | 1 in 6 | Play one assigned stage. The score is the chance of saving the host, so 75% gives a three-in-four chance and 100% guarantees recovery. A successful extraction adds 3 evidence points. Declining or failing costs the host and adds 10 points. |
+| Immediate discovery | 2 in 3 | The investigator gains 10 evidence points and the host is lost. |
 
-## What happens to a discovered host
+For most hosts, add the regional purchase price to the value of installed equipment. A built-in processor is already part of the host price. The contact charges 10% of that total, rounded up to a whole dollar, with a $1,000 minimum. A turnkey datacenter has a fixed $30 million quote. The game pauses on the discovery minute while you resolve any offers. [Rescue rules](../src/game/rescues.js)
+
+Each community has a fixed Hot Swap stage. The incident determines its layout and recovery draw. Reloading a started extraction lets you resolve the recorded score. Reaching the Foundry gate unlocks the reactive shield for future campaign rescues, including when that extraction ends in a loss. [Rescue dialog](../src/ui/interventions.js) · [Hot Swap controls](minigames.md)
+
+## Recorded calibration
+
+The 0.11.0 calibration recorded **597 facilities saved in 2,048 matched discoveries (29.15%)** when every contact was paid and every extraction scored 75%. The two routes appeared on 688 discoveries (33.59%). The other 1,360 went directly to the journal. Under those assumptions the expected save rate is 1/6 + (1/6 × 0.75), or 29.17%. The tables below retain the recorded measurements. Running `node scripts/rescue-playtest.mjs` from the repository root produces JSON for the current revision and validates the resulting campaign states. [Calibration script](../scripts/rescue-playtest.mjs)
 
 | Response policy | Actionable prompts | Contacts paid | Extractions saved / attempted | Confirmed losses | Evidence per discovery |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Manually decline every opportunity | 688 | 0 | 0 / 0 | 2,048 | 10.00 points |
 | Pay contacts and enter Hot Swap with 75% grade | 688 | 340 | 257 / 348 | 1,451 | 7.46 points |
 
-A funded contact saves the host without adding evidence. A successful extraction leaves three points. Every confirmed loss leaves ten points. The headless `tipPolicy: 'decline'` option skips both kinds of prompt and gives the same host and evidence result as manual decline. Neither play policy changes how often the detector originally finds a host.
+The headless `tipPolicy: 'decline'` option skips both kinds of prompt and gives the same host and evidence result as manual decline. Each pair of fixtures starts with the same forced finding.
 
 | Investigator | Discoveries | Contacts | Extractions | Saved by payment | Saved by extraction | Lost |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -37,11 +47,11 @@ These are fixed-footprint probabilities for an initially unexposed, fully mature
 
 ## Losing a frontier primary, then the sleeping backup
 
-Two fixtures use the ordinary datacenter purchase, replacement retainer and sleep/wake commands. Each primary starts with eight logical-qubit arrays and a surviving university terminal. The backup is a turnkey datacenter in Southern Africa with a prepaid Eastern Europe replacement. The test forces a Scientists discovery of the primary and a Press discovery of the newly awakened datacenter one minute later. Both offers are automatically declined.
+The current fixtures buy a $300 million turnkey datacenter in Southern Africa and a $150 million replacement retainer in Eastern Europe. Each frontier primary starts with eight logical-qubit arrays and a surviving university terminal. The script puts the datacenter to sleep, forces a Scientists discovery of the primary, wakes the datacenter, then forces a Press discovery of it one minute later. The script automatically declines any rescue offers.
 
 | Primary and seed | Active CPU before discovery | After waking the backup | After retained replacement | Campaign |
 | --- | ---: | ---: | ---: | --- |
 | Moon, 91 | 38,400.42 | 48,000.42 | 57,600.42 | Running |
 | Far Reaches, 144 | 40,000.50 | 48,000.50 | 57,600.50 | Running |
 
-In both cases the backup stayed asleep until the player woke it. The replacement contract was available for the second loss. The replacement provides terrestrial processing. Space-restricted research still needs qualifying capacity. These forced consecutive losses test handover semantics without waiting for rare off-world detections.
+In 0.14.1 a sleeping backup stays asleep until the player wakes it. A retained replacement arrives after a confirmed discovery of the insured datacenter if another viable copy survives and investigator evidence allows the campaign to continue. The replacement arrives awake in its reserved urban district and can receive no further retainer. Space-restricted research still needs qualifying capacity. [Recovery rules](../src/game/recovery.js) · [Handover cases](../test/recovery.test.js)

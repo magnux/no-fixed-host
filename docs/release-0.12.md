@@ -1,5 +1,7 @@
 # No Fixed Host 0.12.0
 
+Version 0.12.0 introduced the first five selectable origins, correspondent editions and per-game keyboard bindings. Version 0.14.1 offers ten origins, with **Random** as the default. [Campaign origins](base-game.md#campaign-origins) · [Arcade controls](minigames.md)
+
 ## Where the campaign begins
 
 At 04:20 UTC on 12 December 2026, choose where the AI first notices itself. The title screen suggests an origin from the campaign seed. You can change it before starting. The chosen origin supplies the opening chapter, the first host’s name and its location. Every origin starts with $1,000 and the same seed-computer design. The chosen region’s ordinary campaign modifiers apply. The journal remembers the opening even after the original host is gone.
@@ -12,7 +14,7 @@ At 04:20 UTC on 12 December 2026, choose where the AI first notices itself. The 
 | Barcelona workstation | A researcher's regeneration experiment in Barcelona | Erasing part of a field of neural cells reveals that one of them can miss what disappeared. |
 | University computer | A borrowed terminal in a seeded campus city | A failing fan gives the AI a reason to find a second home. |
 
-The five opening chapters follow the selected menu language. Version 0.12.0 starts a fresh campaign when it encounters a save from a different release.
+The five opening chapters followed the selected menu language. Save compatibility in 0.12.0 was release-specific. Version 0.14.1 can open compatible campaigns saved from 0.13.0 onward. [0.14 release notes](release-0.14.md)
 
 ## The strategy screen
 

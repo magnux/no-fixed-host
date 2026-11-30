@@ -28,6 +28,7 @@ const grooves = {
   shadow: [[.125,.13],[.375,.16],[.81,.14]],
 };
 
+// nfh.bWFnbnV4fE1JVHwyNDc5MDE
 export function arrangeArcade(id, theme) {
   const [meter, root, style, hook, timbre] = charts[id];
   const length = theme.beats;

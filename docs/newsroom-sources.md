@@ -1,12 +1,12 @@
 # The correspondents' desk
 
-The campaign's existing stories follow residents, night-shift crews and volunteers who notice details that an institution missed. The eight investigation stories change how the world responds to the player. Their follow-ups show who lives with the consequences. The new correspondents use that editorial approach to cover present-day computing, industrial policy, payments and spaceflight. Every scene, company, contract and character in the dispatches is fictional.
+Eighteen correspondent stories appear in the campaign Newswire. They follow residents, night-shift crews and volunteers whose observations change a local decision. The assignments draw on reporting about computing, industrial policy, payments and spaceflight. The characters, companies, contracts and scenes in the articles are fictional.
 
-Rainbank Cloud sells compute alongside its retail business. Blue Meridian Systems sells infrastructure to companies and governments. Parallax Alphabetics works in search, mapping and speech. Verdigris Compute supplies accelerators. The first three also appear as possible origins for the player. All four can appear in any campaign.
+Rainbank Cloud sells compute alongside its retail business. Blue Meridian Systems supplies enterprise and government infrastructure. Parallax Alphabetics works in search, mapping and speech. Verdigris Compute supplies accelerators. The first three companies are among the ten possible campaign origins. All four appear in the newsroom’s catalog regardless of the player’s origin. [Campaign origins](../src/game/origins.js) · [English and Spanish articles](../src/game/correspondents.js)
 
 ## Dispatch assignments
 
-| Earlier reporting thread | New assignments and what happens in the game | Real-world reporting or research behind the assignment |
+| Earlier reporting thread | Assignments in the campaign | Real-world reporting or research behind the assignment |
 | --- | --- | --- |
 | The substation investigation and the greenhouse using server heat | In Pittsburgh, Rainbank moves a training job to keep a municipal pool open. In Helsinki, a laundrette discovers what happens to its heat when Blue Meridian's computing queue runs dry. | The IEA studies where data-centre demand falls on local grids, and when an operator can move it. [IEA, 14 October 2026](https://www.iea.org/reports/powering-artificial-intelligence) |
 | A shared cloud case file and a family preserving its assistant's last recipe | A Tallinn clerk tests which bidder can actually restore the city mailbox on a Sunday. A Seattle oral-history group checks whether it can take its recordings to another provider before signing with Rainbank. | The European Commission awarded cloud contracts under a framework that considers sovereignty and operational control. [European Commission, 17 April 2026](https://commission.europa.eu/news-and-media/news/commission-advances-cloud-sovereignty-through-strategic-procurement-2026-04-17_en) |
@@ -22,6 +22,15 @@ Rainbank Cloud sells compute alongside its retail business. Blue Meridian System
 
 ## Publication and rewards
 
-A slot opens at 05:00 UTC on campaign day 1 and every fourth day afterward. The desk draws from twelve city assignments and six remote assignments. Each has an English and Spanish edition, a specific reporting location and a stable story ID. The campaign seed sets an order that survives a reload. A remote assignment becomes eligible after that region's existing field report airs, and takes precedence at the next slot. The desk falls silent when it exhausts all eligible assignments and resumes when another remote assignment becomes eligible.
+A slot opens at 05:00 UTC on campaign day 1 and every fourth day afterward. The campaign seed sets the order of the twelve city assignments and the relative order of the six remote assignments. A remote story joins the queue after the first 18:00 field report from its region. Eligible remote stories take the next slots ahead of city stories. Each assignment runs once per campaign. If the desk runs out of eligible assignments, a later field report can unlock another. Other Newswire editions keep their regular schedules.
 
-Four reports contain a small find available on the map or in the journal. Tallinn can reduce intelligence evidence, Taipei can credit research, and Mexico City and Tycho can pay cash. Reading the other features provides local colour without changing investigation odds. [Article catalog](../src/game/correspondents.js) · [Publication rules](../src/game/news-desk.js) · [Finds](../src/game/news-bounties.js)
+Four correspondent stories contain a claimable word. The same story can be claimed once across the Newswire, atlas and Activity journal, in either language.
+
+| Filing location | English / Spanish word | Reward |
+| --- | --- | --- |
+| Tallinn | mailbox / buzón | Removes up to 0.1 percentage point of Intelligence evidence. |
+| Taipei | cap / tapón | Credits up to 0.01% of the CPU work for an eligible research topic. |
+| Mexico City | pallets / palés | Pays $50–$200. |
+| Tycho | receipt / recibo | Pays $50–$200. |
+
+[Publication rules](../src/game/news-desk.js) · [Finds](../src/game/news-bounties.js) · [World stories and other editions](news-and-events.md)

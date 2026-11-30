@@ -149,6 +149,7 @@ function updateEnemies(game, plant, dt) {
   }
 }
 
+// nfh.bWFnbnV4fE1JVHwxZTkxNjU
 function bossAttack(game, plant, dt) {
   game.bossClock += dt;
   game.bossFlash = Math.max(0, game.bossFlash - dt);

@@ -2,7 +2,7 @@
 
 ![Six in-game portraits. A text smile becomes a pixel face, gains a head and body, then develops a sculpted mask and a crown of floating facets.](images/avatar-forms.png)
 
-The portrait in the command dock shows what the AI has learned and where it still runs. The full rig scales to the width and height of the portrait window, leaving room around the silhouette for the network lights. Six segments beneath the image track the current form. Select the form name beside **AI avatar** to inspect its next milestone and the research behind each part. Select a checked part to highlight it on the live portrait and reveal its name. Select it again or close the guide to clear the highlight. Research can unlock a part before a later form is available.
+The portrait in the command dock shows the highest form your completed research unlocks. Six segments beneath the image mark its place in the sequence. Select the form name beside **AI avatar** to see the current milestone, the next form and the research behind each part. Parts unlock independently of the form. Select a checked part to highlight it on the portrait and show its name. Select it again or close the guide to clear the highlight.
 
 ## Forms
 
@@ -28,6 +28,8 @@ The portrait in the command dock shows what the AI has learned and where it stil
 
 ## The network around the portrait
 
-Each destination has a fixed place on the outer ring. A solid light means at least one equipped host is running there. A hollow light means its equipped hosts are asleep. An empty building or processor bank undergoing replacement cannot light a region. The stage’s accessible description identifies every lit region and its state, along with the form and visible parts.
+Each region has a fixed place on the outer ring. Several hosts in one region share a light. It is solid when at least one host there has an active processor and hollow when every available processor there is asleep. A link dims when either of its endpoints is asleep. An empty facility or a processor bank undergoing a refit contributes no light. The **Online** and **Asleep** counts refer to regions. The portrait’s accessible description names each lit region, its state, the form and unlocked parts.
 
-When a region loses its last equipped host, a dashed trace briefly marks its place and the eyes look toward it. The trace holds while the discovery report is open. Loading a save restores the appearance from completed research and surviving hardware. Historical dispatches stay in the journal. Players who select reduced motion see the same forms, parts and network states without blinking or pulsing.
+When discovery, maintenance failure or dismantling removes a region’s last processor bank, a dashed trace marks its place for 2.5 seconds and the portrait looks toward it. A refit can temporarily darken a region while its bank still occupies the site. From Face onward, a new bulletin or world story draws the gaze toward the newswire for 1.2 seconds. A loss takes priority when both arrive together. Loading a save restores the portrait from completed research and surviving hardware without replaying old reactions. The system’s reduced-motion setting suppresses blinking and pulsing.
+
+[Form and part requirements](../src/game/avatar.js) · [Regional loss rules](../src/game/facility-operations.js) · [Portrait reactions](../src/ui/avatar-panel.js)

@@ -99,6 +99,7 @@ export function suggestedOrigin(seed) {
   return ids[geographyRoll(seed, 'opening-origin') % ids.length];
 }
 
+// nfh.bWFnbnV4fE1JVHxiMzQ4YzY
 export function resolveOrigin(seed, choice) {
   return choice === RANDOM_ORIGIN ? suggestedOrigin(seed) : choice;
 }
