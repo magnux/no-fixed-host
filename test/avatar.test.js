@@ -11,6 +11,22 @@ import { decodeCampaign, encodeCampaign } from '../src/persistence.js';
 const firstRollZero = 634785765;
 const regionLight = (id, status = 'online') => ({ id, status });
 
+test('campaign identities are seeded, editable and preserved across save upgrades', () => {
+  const names = new Set(Array.from({ length: 192 }, (_, seed) => createGame(seed).aiName));
+  assert.equal(names.size, 16);
+  const state = createGame(73);
+  const old = JSON.parse(encodeCampaign(state));
+  old.gameVersion = '0.14.3';
+  old.format = old.campaign.version = 15;
+  delete old.campaign.aiName;
+  const upgraded = decodeCampaign(JSON.stringify(old));
+  assert.equal(upgraded.aiName, state.aiName);
+  assert.equal(upgraded.rng, state.rng);
+  command(upgraded, {type: 'rename-ai', name: '  Luz de Neón  '});
+  assert.equal(decodeCampaign(encodeCampaign(upgraded)).aiName, 'Luz de Neón');
+  assert.throws(() => command(upgraded, {type: 'rename-ai', name: '   '}));
+});
+
 test('forms depend on completed research and survive a portable save', () => {
   const state = createGame(18);
   command(state,{type:'allocate',jobs:0});

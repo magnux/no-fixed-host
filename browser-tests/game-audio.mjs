@@ -116,8 +116,14 @@ async function options(page, music, effects) {
   await menu(page, '[data-shell-open="options"]');
   const shell = page.locator('#campaign-shell');
   await shell.getByLabel('Enable audio').check();
-  await shell.locator('[data-pref=musicVolume]').press(music ? 'End' : 'Home');
-  await shell.locator('[data-pref=uiVolume]').press(effects ? 'End' : 'Home');
+  // These faders can also be changed immediately after a round, while the
+  // campaign's three-second keyboard handoff is still in effect.
+  for (const [name, maximum] of [['musicVolume', music], ['uiVolume', effects]]) {
+    const fader = shell.locator('[data-pref=' + name + ']');
+    const box = await fader.boundingBox();
+    await fader.click({ position: { x: maximum ? box.width - 2 : 2, y: box.height / 2 } });
+    assert.equal(await fader.inputValue(), maximum ? '100' : '0');
+  }
   await shell.getByRole('button', { name: 'Close', exact: true }).click();
 }
 

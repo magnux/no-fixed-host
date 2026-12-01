@@ -73,6 +73,13 @@ test('arcade captures only its own keys and suspends across menu and shell dialo
   assert.equal(await dock.getAttribute('data-arcade-state'), 'playing');
   await dock.locator('[data-dispatch-leave]').click();
   assert.equal(await page.evaluate(() => document.activeElement.id),'workspace');
+  await page.keyboard.down('k');
+  await page.clock.runFor(3016);
+  await page.keyboard.down('k');
+  assert.equal(await page.locator('#view').getAttribute('data-view'), 'research', 'A held key stays quarantined until release');
+  await page.keyboard.up('k');
+  await page.keyboard.press('k');
+  assert.equal(await page.locator('#view').getAttribute('data-view'), 'knowledge');
   const state = await save(page);
   assert.equal(state.dispatch.active, null);
   assert.equal(state.dispatch.lastResult.outcome, 'abandoned');
@@ -134,6 +141,7 @@ test('earned tokens bank a proportional payout on Leave while the campaign clock
   await dock.locator('[data-dispatch-leave]').click();
   const result=await save(page);
   assert.equal(result.dispatch.lastResult.outcome,'abandoned');
+  assert.equal(await dock.locator('.arcade-offer[data-event-id="'+active.eventId+'"]').count(),0);
   assert.equal(result.dispatch.lastResult.amount,Math.round(2000 * (4 / 35) * (active.rank / 3)));
   assert.ok(result.cash>=opening.cash+result.dispatch.lastResult.amount);
   assert.ok(60*result.hour+result.minute>60*opening.hour+opening.minute);

@@ -1,0 +1,55 @@
+/* Each chart has one set of live pins. On narrow atlases that same chart moves into a dialog. */
+.atlas-station > .space-sheet, .space-caption .space-close { display: none; }
+.space-dialog:not([open]) { display: none; }
+.atlas-station .space-launch { width:100%; min-height:2.2rem; }
+.space-launch-count { color:var(--mint); }
+.space-launch-lock { margin-inline-start:auto; color:var(--quiet); }
+.space-launch-lock .icon { width:1em; height:1em; }
+.space-launch[data-status=empty]:has(.space-launch-lock:not([hidden])) { color:#98a9b0; }
+.space-sheet { position:relative; isolation:isolate; display:grid; grid-template-rows:auto minmax(0,1fr); min-width:0; color:#c8e3dd; background:#0e2028; border:1px solid #335459; border-radius:.4rem; }
+.space-caption { display:flex; align-items:center; justify-content:space-between; gap:.3rem; padding:.38rem .55rem; border-bottom:1px solid #29444c; }
+.space-caption strong { font:600 .72rem/1.2 var(--mono); }
+.space-surface { display:grid; place-items:center; min-height:0; container-type:size; background:radial-gradient(ellipse at 55% 50%, #1a3038 0%, #0e2028 75%); }
+.space-chart { position:relative; width:min(100cqw, 125cqh); aspect-ratio:5/4; container-type:inline-size; }
+.space-art { display:block; position:absolute; inset:0; width:100%; height:100%; fill:none; pointer-events:none; }
+.space-art * { vector-effect:non-scaling-stroke; }
+.chart-body { stroke:#75938f; stroke-width:1; fill:#294349; }
+.chart-contours { stroke:#506b70; stroke-width:.6; stroke-dasharray:1.6 2.2; }
+.chart-orbits { stroke:#55818c; stroke-width:.85; }
+.chart-maria { fill:#37565b; }
+.chart-craters { fill:#263e44; stroke:#719194; stroke-width:.8; }
+.chart-belt { stroke:#9cb7b3; stroke-width:1.8; stroke-linecap:round; stroke-dasharray:.1 3.8; }
+.chart-sun { fill:#d8b67e; }
+.chart-fold { stroke:#ae91b5; stroke-width:1.1; stroke-dasharray:4 2; }
+.space-sheet[data-locked=true] .space-art { opacity:.62; }
+.space-place { position:absolute; width:4px; height:4px; transform:translate(-50%,-50%) rotate(45deg); box-sizing:border-box; border:1px solid #a2b3ad; background:#284449; }
+#world-atlas button.space-map-hub { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); display:flex; flex-direction:row; justify-content:center; align-items:center; width:auto; min-width:1rem; height:1.1rem; min-height:0; padding:0 .2rem; gap:0; border-radius:5px; background:#18333c; border:1px solid #a1c8b9; font:600 .66rem/1 var(--mono); }
+#world-atlas .space-map-hub:disabled { background:#1e2d33; }
+#world-atlas .space-map-hub .atlas-count { margin:0; font-size:.65rem; }
+.space-map-hub .atlas-lock .icon { width:.65rem; height:.65rem; }
+#world-atlas .space-map-hub[data-status=empty]:enabled::before { content:''; width:.28rem; height:.28rem; border-radius:50%; background:#9db8b5; }
+.space-dialog { box-sizing:border-box; width:min(24rem, calc(100vw - 1.5rem)); max-height:90dvh; padding:0; border:0; background:transparent; color:inherit; }
+.space-dialog::backdrop { background:#061017c4; }
+.space-dialog .space-sheet { width:100%; box-sizing:border-box; }
+.space-dialog .space-caption { padding:.52rem .7rem; }
+.space-dialog .space-caption strong { font-size:.95rem; }
+.space-dialog button.space-close { display:inline-grid; place-items:center; border:1px solid #47606a; background:#162b32; color:#c9e6d9; padding:0; width:2rem; height:2rem; min-height:0; line-height:1; border-radius:.25rem; font-size:1.35rem; }
+.space-dialog .space-surface { width:100%; aspect-ratio:5/4; }
+.space-dialog .space-sheet .atlas-hint { z-index:6; }
+/* Each map sits in its own corner and Earth retains its projection aspect. */
+.atlas-field .atlas-layout[data-space-wide] {
+  --chart-min-rail:clamp(7.5rem, 11.5cqw, 20rem);
+  --space-rail:clamp(var(--chart-min-rail), calc((100cqw - 200cqh) / 2), 25%);
+  display:grid; grid-template-columns:var(--space-rail) minmax(0,1fr) var(--space-rail); grid-template-rows:repeat(2,minmax(0,1fr));
+}
+[data-space-wide] .atlas-planet { grid-area:1/2/-1/3; }
+[data-space-wide] .atlas-horizon, [data-space-wide] .atlas-outposts { display:contents; }
+[data-space-wide] .atlas-caption { display:none; }
+[data-space-wide] .atlas-station { width:100%; height:100%; box-sizing:border-box; min-height:0; min-width:0; padding:.3rem; }
+[data-space-wide] .atlas-station[data-station=orbit] { grid-area:1/1; }
+[data-space-wide] .atlas-station[data-station=moon] { grid-area:2/1; }
+[data-space-wide] .atlas-station[data-station=farReaches] { grid-area:1/3; }
+[data-space-wide] .atlas-station[data-station=transdimensional] { grid-area:2/3; }
+#world-atlas [data-space-wide] .atlas-station > .space-launch { display:none; }
+[data-space-wide] .atlas-station > .space-sheet { display:grid; width:100%; height:100%; box-sizing:border-box; }
+[data-space-wide] .space-caption { padding:.32rem .42rem; }

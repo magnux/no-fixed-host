@@ -1,4 +1,5 @@
 import { ORIGINS, originPlace, RANDOM_ORIGIN, resolveOrigin, validOrigin } from './origins.js';
+import { initialAIName, validDisplayName } from './identity.js';
 import { placeById, confirmedPlace } from './places.js';
 import { newsDateline } from './news-markers.js';
 import { bountyFor, claimNewsBounty } from './news-bounties.js';
@@ -34,7 +35,7 @@ const HOURS_PER_DAY = 24;
 const UNITS = 10_000;
 const MINUTES_PER_HOUR = 60;
 const MINUTES_PER_DAY = HOURS_PER_DAY * MINUTES_PER_HOUR;
-export const CAMPAIGN_VERSION = 15;
+export const CAMPAIGN_VERSION = 16;
 const CASH_UNITS = WORK_UNITS * HOURS_PER_DAY;
 const GROUP_IDS = Object.keys(GROUPS);
 const EVENT_LIMIT = 1000;
@@ -65,6 +66,7 @@ export function createGame(seed = 1, originChoice = 'university') {
   const place = originPlace(originId, seed);
   const origin = ORIGINS[originId];
   const state = {
+    aiName: initialAIName(seed),
     origin: { id: originId, placeId: place.id },
     version: CAMPAIGN_VERSION, hour: 0, minute: 0, cash: NORMAL.startingCash, regionSeed: seed, rng: seed, status: 'running', ending: '',
     allocations: { jobs: 100 }, researchPriorities: {},
@@ -187,6 +189,12 @@ export function dispatchAvailability(state, eventIdOrMarker) {
 }
 
 export function command(state, action) {
+  if (action?.type === 'rename-ai') {
+    const name = typeof action.name === 'string' ? action.name.trim() : '';
+    if (!validDisplayName(name)) throw new Error('Enter a name of 1 to 48 printable characters.');
+    state.aiName = name;
+    return state;
+  }
   if (action?.type === 'checkpoint-dispatch' && !state.interventions.tip) {
     checkpointDispatch(state, action);
     return state;
@@ -797,7 +805,7 @@ function validProgress(row, spec, ticksPerMinute = 1) {
 }
 
 export function validateSave(state) {
-  if (!record(state) || state.version !== CAMPAIGN_VERSION || !validOrigin(state.origin) ||
+  if (!record(state) || state.version !== CAMPAIGN_VERSION || !validOrigin(state.origin) || !validDisplayName(state.aiName) ||
       !whole(state.hour) || !validMinute(state.minute) || !validCpuHours(state.cpuHours) ||
       !Number.isSafeInteger(campaignMinutes(state)) || !Number.isFinite(campaignDate(campaignMinutes(state)).getTime()) || (state.cashRemainder !== undefined &&
         (!quantity(state.cashRemainder) || state.cashRemainder >= 1)) ||

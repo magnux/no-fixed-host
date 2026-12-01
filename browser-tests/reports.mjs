@@ -28,6 +28,7 @@ test('compare, discard and place research and facility orders, then reconcile th
   const readSave = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)).campaign, CAMPAIGN_STORAGE_KEY);
   const nav = name => page.locator('#nav').getByRole('button', { name, exact: true }).click();
   const button = name => page.getByRole('button', { name, exact: true });
+  const section = name => page.getByRole('tab', { name, exact: true });
   const ledger = page.getByRole('table', { name: 'Cash flow · USD' });
   const account = (key, index) => ledger.locator('[data-account="' + key + '"] td').nth(index);
   const opening = structuredClone(state);
@@ -46,11 +47,13 @@ test('compare, discard and place research and facility orders, then reconcile th
   const projectedResearch = projectResources(state, 'midnight', research);
   assert.equal(await account('closing', 1).innerText(), usd.format(projectedResearch.cash.closing));
   assert.equal(await account('research', 1).innerText(), usd.format(projectedResearch.cash.research || 0));
-  await button('Funding needs').click();
+  await section('Forecast').focus();
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await section('Funding needs').getAttribute('aria-selected'), 'true');
   const planned = page.getByRole('table', { name: 'Funding needs · USD' });
   assert.equal(await planned.locator('[data-account="net"] td').nth(1).innerText(), usd.format(projectedResearch.planCash.net));
   assert.match(await planned.locator('[data-account="interest"] th').innerText(), /0\.01% daily/);
-  await button('Forecast').click();
+  await section('Forecast').click();
   assert.deepEqual(await readSave(), opening);
   await button('Discard preview').click();
   assert.equal(await ledger.getByRole('columnheader', { name: 'With order' }).count(), 0);
@@ -86,7 +89,7 @@ test('compare, discard and place research and facility orders, then reconcile th
   advanceMinutes(state, 1440);
   assert.equal((await readSave()).cash, buildForecast.cash.closing);
   assert.equal(await account('opening', 0).innerText(), usd.format(state.cash));
-  await button('Statistics').click();
+  await section('Statistics').click();
   const stats = campaignStatistics(state);
   assert.equal(await page.locator('[data-statistic="cashEarned"]').innerText(), usd.format(stats.cashEarned));
   assert.equal(await page.locator('[data-statistic="commissioned"]').innerText(), '1');
@@ -95,7 +98,7 @@ test('compare, discard and place research and facility orders, then reconcile th
 
   await page.reload();
   await nav('Reports');
-  await button('Statistics').click();
+  await section('Statistics').click();
   assert.equal(await page.locator('[data-statistic="cashEarned"]').innerText(), usd.format(stats.cashEarned));
   assert.deepEqual(errors, []);
 });
@@ -134,7 +137,7 @@ test('forecast, signed funding balances and historical totals follow the selecte
       const localMoney = value => page.evaluate(([lang, value]) =>
         new Intl.NumberFormat(lang, { style: 'currency', currency: 'USD' }).format(value), [language, value]);
       assert.equal(await panel.locator('[data-account="opening"] td').textContent(), await localMoney(state.cash));
-      await panel.getByRole('button', { name: budget, exact: true }).click();
+      await panel.getByRole('tab', { name: budget, exact: true }).click();
       assert.equal(await panel.locator('[data-account="closing"] td').textContent(), await localMoney(forecast.planCash.closing));
       await panel.locator('[data-report-section="statistics"]').click();
       assert.equal(await panel.locator('[data-statistic="cashEarned"]').locator('..').locator('dt').textContent(), received);

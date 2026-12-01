@@ -6,6 +6,7 @@ const paths = {
   research:
     '<path d="M9 3h6m-5 0v6l-6 9a2 2 0 0 0 2 3h12a2 2 0 0 0 2-3l-6-9V3M7 15h10"/>',
   reports: '<path d="M3 3v18h18M7 16v-4m5 4V6m5 10V9"/>',
+  interventions: '<path d="M3 6h7m4 0h7M3 12h2m4 0h12M3 18h10m4 0h4"/><circle cx="12" cy="6" r="2"/><circle cx="7" cy="12" r="2"/><circle cx="15" cy="18" r="2"/>',
   knowledge: '<path d="M12 6v15m0-15C9 3 5 3 2 4v14c3-1 7-1 10 2 3-3 7-3 10-2V4c-3-1-7-1-10 2Z"/>',
   activity: '<path d="M2 12h5l3-8 4 16 3-8h5"/>',
   news: '<path d="M3 4h15v13a2 2 0 0 0 4 0V8h-4M3 4v13a2 2 0 0 0 2 2h15"/><path d="M6.5 8h8M6.5 12h3v3h-3zM12.5 12h2M12.5 15h2"/>',

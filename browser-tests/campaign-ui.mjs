@@ -69,7 +69,9 @@ test('map targets and both docks fit the desktop and ultrawide viewports', async
       if (await marker.locator('.atlas-dot').count()) {
         assert.equal(await marker.getAttribute('aria-disabled'), 'true');
       } else {
-        assert.ok(await marker.locator('.atlas-lock').isVisible(), id);
+        const launcher = page.locator('[data-space-open="' + id + '"]');
+        const lock = await launcher.isVisible() ? launcher.locator('.space-launch-lock') : marker.locator('.atlas-lock');
+        assert.ok(await lock.isVisible(), id);
       }
       assert.ok((await marker.getAttribute('aria-description')).includes(TECHS[requires[0]].name));
     }
@@ -80,8 +82,13 @@ test('map targets and both docks fit the desktop and ultrawide viewports', async
     { width: 1363, height: 936 },
     { width: 1920, height: 1080 },
     { width: 2560, height: 1080 },
+    { width: 2560, height: 900 },
+    { width: 3440, height: 1440 },
   ]) {
     await page.setViewportSize(viewport);
+    // The atlas chooses its layout after ResizeObserver measures the available gutters.
+    const mapLayout = viewport.width >= 2560 ? '[data-space-wide]' : ':not([data-space-wide])';
+    await page.locator('.atlas-layout' + mapLayout).waitFor({ state: 'visible' });
     const geometry = await page.evaluate(() => {
       const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
       const commandDock = document.querySelector('.command-dock');
@@ -93,10 +100,15 @@ test('map targets and both docks fit the desktop and ultrawide viewports', async
         suspicionIsAtBottom: rect('#suspicion').top >= rect('#recent-activity').bottom - 1,
         suspicionVisible: rect('#suspicion').bottom <= innerHeight + 1,
         cardsInGutters: ['orbit', 'moon', 'farReaches', 'transdimensional'].every((id, i) => {
-          const card = rect('#world-atlas [data-id="' + id + '"]');
+          const card = rect('[data-space-chart="' + id + '"]');
           const chart = rect('.atlas-geography');
-          return card.top >= chart.top && card.bottom <= chart.bottom &&
-            (i < 2 ? card.right <= chart.left : card.left >= chart.right);
+          const field = rect('.atlas-field');
+          const minimumChartWidth = Math.min(300, field.width * .1) - 12;
+          const midline = field.top + field.height / 2;
+          return card.width >= minimumChartWidth && Math.abs(card.width/card.height - 1.25) < .02 &&
+            Math.abs(chart.width/chart.height - 2) < .02 &&
+            (i % 2 === 0 ? card.bottom <= midline + 1 : card.top >= midline - 1) &&
+            (i < 2 ? card.right <= chart.left + 1 : card.left >= chart.right - 1);
         }),
         compactCardsBelowChart: rect('.atlas-horizon').top >= rect('.atlas-geography').bottom - 1,
         commandOverflow: commandDock.scrollHeight - commandDock.clientHeight,
@@ -106,7 +118,7 @@ test('map targets and both docks fit the desktop and ultrawide viewports', async
     });
     const size = `${viewport.width}×${viewport.height}`;
     assert.ok(geometry.horizontalDocks, size);
-    if (viewport.width === 2560) assert.ok(geometry.cardsInGutters, size);
+    if (viewport.width >= 2560) assert.ok(geometry.cardsInGutters, size);
     if (viewport.width === 1920) assert.ok(geometry.compactCardsBelowChart, size);
     assert.ok(geometry.suspicionIsAtBottom && geometry.suspicionVisible, `Suspicion panel placement at ${size}`);
     assert.ok(geometry.pageWidth <= viewport.width + 1, `Horizontal page overflow at ${size}`);
@@ -175,13 +187,15 @@ test('Earth markers show one localized hint on hover or keyboard focus and compa
   const pins = atlas.locator('.atlas-pin');
   const hint = atlas.locator('.atlas-hint');
   assert.ok(await hint.isHidden());
-  assert.deepEqual(await pins.allTextContents(), Array(19).fill(''));
+  assert.equal(await pins.count(),19);
+  assert.deepEqual((await pins.allTextContents()).filter(Boolean), ['1']);
+  assert.equal(await atlas.locator('.atlas-pin[data-id="' + campaign.sites[0].region + '"] .atlas-count').textContent(), '1');
   await atlas.locator('[data-id="centralAmerica"]').hover();
   assert.equal(await hint.locator('strong').innerText(), 'Central America');
   assert.match(await hint.innerText(), /Mexico City/);
   await atlas.locator('[data-id="southAmerica"]').hover();
   assert.match(await hint.innerText(), /South America.*Caracas/s);
-  await atlas.locator('h2').hover();
+  await atlas.locator('.atlas-key').hover();
   assert.ok(await hint.isHidden());
   await page.keyboard.press('Tab');
   await pins.first().focus();
@@ -335,6 +349,8 @@ test('facility icons expose research locks, funding, and keyboard selection whil
   const quote = regionalSpec(campaign, 'transdimensional', SITE_TYPES.realityBubble).cost;
   creditTreasury(campaign, quote);
   await importCampaign(page, encodeCampaign(campaign));
+  const gate = page.locator('[data-space-open="transdimensional"]');
+  if (await gate.isVisible()) await gate.click();
   await page.locator('#world-atlas [data-id="transdimensional"]').click();
   const bubble = tile('realityBubble');
   assert.equal(await bubble.getAttribute('data-affordable'), 'true');
@@ -467,7 +483,7 @@ test('research opens a locked facility, and its accordion preserves equipment ch
   const topic = page.locator('[data-tech-id="personalIdentification"]');
   await topic.click();
   await page.locator('[data-project-row=personalIdentification]').getByRole('button',{name:'Raise priority'}).click();
-  await page.locator('#jobs').press('Home');
+  await page.locator('#jobs').press('End');
   await selectStorage();
   const lockedTile = await page.getByRole('radio', {name:'Storage unit', exact:true}).elementHandle();
   await page.locator('#step').click();
@@ -475,7 +491,7 @@ test('research opens a locked facility, and its accordion preserves equipment ch
   assert.equal(await storageLock.isVisible(), false, 'Research removes the lock from the open picker.');
   await navigate('Research');
   assert.equal(await topic.isVisible(), false, 'Completed topics leave the default list.');
-  assert.equal(await page.locator('#jobs').inputValue(), '0', 'The next topics inherit the native research share.');
+  assert.equal(await page.locator('#jobs').inputValue(), '100', 'The next topics inherit the native research share.');
 
   const build = await selectStorage();
   assert.ok(await build.isEnabled());
@@ -616,7 +632,7 @@ test('funded construction reserves CPU ahead of paid work and reports progress',
   assert.match(text, /CPU-h and .* labor remaining/);
   await page.locator('#nav [data-id=research]').click();
   assert.ok(parseFloat(await page.locator('[data-reading=production]').innerText()) > 0);
-  assert.equal(await page.locator('#jobs').inputValue(), '100');
+  assert.equal(await page.locator('#jobs').inputValue(), '0');
   await page.locator('#nav [data-id=facilities]').click();
   await page.locator('#step').click();
   assert.notEqual(await order.innerText(), text);
@@ -727,7 +743,7 @@ test('a saved portfolio restores ranks, paid-work share and earned research', as
   advanceMinutes(campaign,60);
   await importCampaign(page, encodeCampaign(campaign));
   await page.locator('#nav [data-id="research"]').click();
-  assert.equal(await page.locator('#jobs').inputValue(), '40');
+  assert.equal(await page.locator('#jobs').inputValue(), '60');
   const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).campaign, CAMPAIGN_STORAGE_KEY);
   assert.equal(saved.cash, campaign.cash);
   for (const p of [saved.research,...saved.researchQueue]) {
@@ -775,7 +791,7 @@ test('finishing each analytics project reveals the next level of investigator in
     const topic = page.locator('[data-tech-id="' + id + '"]');
     await topic.click();
     await page.locator('[data-project-row="' + id + '"]').getByRole('button',{name:'Raise priority'}).click();
-    await page.locator('#jobs').press('Home');
+    await page.locator('#jobs').press('End');
     const rate = parseFloat((await page.locator('[data-field=assigned]').innerText()).replaceAll(',',''));
     const minutes = Math.ceil(TECHS[id].work * 60 / rate);
     await page.locator('#fast').click();
@@ -996,7 +1012,14 @@ test('a city news signal opens its article, fades, then retires without removing
   advanceMinutes(campaign, 60);
   await importCampaign(page, encodeCampaign(campaign));
   assert.equal(await pin.count(), 0);
-  await page.locator('#newswire .news-headline').filter({hasText:title}).click();
+  await page.locator('#nav [data-id="activity"]').click();
+  const entry = page.locator('.chronicle-entry').filter({hasText:title});
+  await entry.click();
   assert.equal(await dispatch.getByRole('heading').innerText(), title);
   assert.equal(await dispatch.getByRole('button', {name:/Toll Skimmer/}).count(), 0);
+  await dispatch.getByRole('button', {name:'tokens',exact:true}).click();
+  assert.match(await dispatch.locator('[data-bounty-receipt]').innerText(), /paid \$/);
+  await dispatch.getByRole('button', {name:'Keep paused'}).click();
+  await entry.click();
+  assert.equal(await dispatch.getByRole('button', {name:'tokens',exact:true}).count(), 0);
 });

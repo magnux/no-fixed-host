@@ -28,7 +28,7 @@ test('allocate native CPU once, rank research, and retain priorities during live
 
   const tab = page.locator('#nav').getByRole('button', { name: 'Research', exact: true });
   const directory = id => page.locator('[data-tech-id="' + id + '"]');
-  const paid = page.locator('#jobs');
+  const split = page.locator('#jobs');
   const saved = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)).campaign, CAMPAIGN_STORAGE_KEY);
   const row = id => page.locator('[data-project-row="' + id + '"]');
   const raise = id => row(id).getByRole('button', {name:'Raise priority'});
@@ -36,7 +36,7 @@ test('allocate native CPU once, rank research, and retain priorities during live
   await tab.click();
   assert.equal(await page.locator('.research-console input[type=range]').count(), 1);
   assert.equal(await page.locator('.research-console input[type=number]').count(), 0);
-  assert.equal(await paid.inputValue(), '100');
+  assert.equal(await split.inputValue(), '0');
   assert.equal(await page.locator('[data-reading=research]').innerText(), '0 CPU');
   assert.ok(await directory('apotheosis').isHidden());
   await directory('sociology').click();
@@ -48,7 +48,7 @@ test('allocate native CPU once, rank research, and retain priorities during live
   assert.ok(await page.getByRole('tooltip').isVisible());
   assert.equal((await saved()).researchPriorities.stealth, 1);
   assert.equal(await page.locator('[data-tech-id]:visible').first().getAttribute('data-tech-id'), 'stealth');
-  await paid.press('Home');
+  await split.press('End');
   await directory('sociology').click();
   await raise('sociology').click();
   const cpu = async id => {
@@ -70,7 +70,7 @@ test('allocate native CPU once, rank research, and retain priorities during live
   await tab.click();
   await directory('sociology').click();
   assert.equal(await row('sociology').locator('.research-rank-controls strong').innerText(), '-1');
-  await paid.press('End');
+  await split.press('Home');
   assert.equal(await page.locator('[data-reading=research]').innerText(), '0 CPU');
   assert.deepEqual(errors, []);
 });

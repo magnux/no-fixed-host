@@ -120,7 +120,7 @@
 html[data-daylight=false] .atlas-geography > canvas { visibility: hidden; }
 html[data-theme=amber] { --ink: #191712; --panel: #26211a; --line: #5d5141; --quiet: #ccbda9; --mint: #ffd58c; --violet: #d7b779; background: var(--ink); }
 html[data-theme=contrast] { --ink: #030405; --panel: #050809; --line: #849395; --quiet: #d4dedd; --mint: #9dffdc; --amber: #ffdb8a; background: var(--ink); }
-html[data-theme=amber] .mast, html[data-theme=amber] .panel, html[data-theme=contrast] .mast, html[data-theme=contrast] .panel { background: var(--panel); border-color: var(--line); }
+html[data-theme=amber] .status-bar, html[data-theme=amber] .panel, html[data-theme=contrast] .status-bar, html[data-theme=contrast] .panel { background: var(--panel); border-color: var(--line); }
 html[data-theme=amber] button:not(.primary-button), html[data-theme=amber] .menu-list { background-color: var(--panel); }
 @media (max-width: 37rem) { .shell-settings { grid-template-columns: 1fr; }
   .shell-settings fieldset:last-child { grid-template-columns: 1fr; } .campaign-shell { max-height: 90dvh; } }

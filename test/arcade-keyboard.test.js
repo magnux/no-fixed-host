@@ -86,3 +86,14 @@ test('Hot Swap jumps with W, keeps old jump and dash remaps, and can bind Space 
   keyboard().reset();
   assert.equal(keyboard().physical('Space'), 'KeyW');
 });
+
+test('Proof of Pattern adds WASD and retains older personalized actions using those keys', () => {
+  const store = memoryStore();
+  const layout = () => keyboardForGame('proof-of-pattern', store);
+  assert.equal(layout().translate({code:'KeyW'}).key, 'w');
+  store.setItem('no-fixed-host:keyboard:proof-of-pattern', JSON.stringify({ArrowDown:'KeyW'}));
+  const keys = layout();
+  assert.equal(keys.translate({code:'KeyW'}).code, 'ArrowDown');
+  assert.ok(keys.physical('KeyW'), 'The new up slot also has its own available physical key');
+  assert.equal(keys.translate({code:'KeyA'}).key, 'a');
+});

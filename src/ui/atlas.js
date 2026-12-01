@@ -15,10 +15,12 @@ import { siteHardware } from '../game/equipment.js';
 import { regionPlaces } from '../game/facility-operations.js';
 import { icon } from './icons.js';
 import { earthMarkers } from './atlas-markers.js';
+import { backboneLabel, layoutNetwork, syncHostPins } from './atlas-network.js';
 import { regionKeys } from './campaign-shortcuts.js';
 import { createSunlightRenderer, sunAt } from './solar.js';
 import coastlines from './world.svg';
 import './atlas.css';
+import { mountSpaceMaps, spacePoint, spaceStation, updateSpaceLaunchers, sizeSpaceMaps } from './space-maps.js';
 
 // Each chart symbol reads at both sizes: an orbital satellite, cratered moon,
 // comet with its icy nucleus, and an impossible pair of concentric gateways.
@@ -40,11 +42,9 @@ function destination(id) {
     const [lon, lat] = earthMarkers[id];
     const position = 'left:' + (lon + 180) / 3.6 + '%;top:' + (90 - lat) / 1.8 + '%';
     return '<button ' + attributes + ' class="atlas-pin" style="' + position + '" data-terrain="' +
-      REGIONS[id].terrain + '"><span class="atlas-dot" aria-hidden="true"></span></button>';
+      REGIONS[id].terrain + '"><span class="atlas-dot" aria-hidden="true"><small class="atlas-count"></small></span></button>';
   }
-  return '<button ' + attributes + ' class="atlas-outpost">' +
-    '<svg class="atlas-glyph" aria-hidden="true" viewBox="0 0 48 48">' + orbitalGlyphs[id] + '</svg>' +
-    '<span class="atlas-outpost-name">' + lock + name + counts + '</span></button>';
+  return '<button ' + attributes + ' class="space-map-hub">' + lock + counts + '</button>';
 }
 
 // One hint follows pointer or keyboard focus. Its container is the map itself,
@@ -58,7 +58,7 @@ function showHint(view) {
   view.hintName.textContent = signal ? button.dataset.headline : catalogLabel(REGIONS[button.dataset.id].name);
   view.hintDetail.textContent = button.dataset.detail;
   view.hintPlaces.textContent = signal ? '' : regionPlaces[button.dataset.id]?.join(', ') || '';
-  const bounds = view.chart.contains(button) ? view.chart : view.layout;
+  const bounds = button.closest('.space-sheet') || (view.chart.contains(button) ? view.chart : view.layout);
   if (hint.parentElement !== bounds) bounds.append(hint);
   const map = bounds.getBoundingClientRect();
   const pin = button.getBoundingClientRect();
@@ -97,8 +97,7 @@ function mount(container) {
   const regions = Object.keys(REGIONS);
   const terrestrial = regions.filter(id => earthMarkers[id]);
   const openRegion = catalogLabel('Open a region from the atlas');
-  container.innerHTML = `<section id="world-atlas" class="navigation-atlas panel" aria-labelledby="atlas-title">
-    <header class="card-header"><h2 id="atlas-title">${icon('globe')}${catalogLabel('Network map')}</h2><span class="atlas-date"></span></header>
+  container.innerHTML = `<section id="world-atlas" class="navigation-atlas panel" aria-label="${catalogLabel('Network map')}">
     <div class="atlas-field"><div class="atlas-layout">
     <div class="atlas-planet"><div class="atlas-geography">
       <img src="${coastlines}" alt="" draggable="false">
@@ -108,7 +107,7 @@ function mount(container) {
       <div class="atlas-hint" aria-hidden="true" hidden><strong></strong><span></span><small></small></div>
     </div></div></div>
     <div class="atlas-horizon" role="group" aria-label="${catalogLabel('Off-world sites')}"><span class="atlas-caption">${catalogLabel('Off-world sites')}</span>
-      <div class="atlas-outposts">${regions.filter(id => !earthMarkers[id]).map(id => '<div class="atlas-station" data-station="' + id + '">' + destination(id) + '<div class="atlas-station-news"></div></div>').join('')}</div>
+      <div class="atlas-outposts">${regions.filter(id => !earthMarkers[id]).map(id => spaceStation(id, destination, orbitalGlyphs[id])).join('')}</div>
     </div>
     </div></div>
     <footer class="atlas-key"><select class="atlas-picker" aria-label="${openRegion}"><option value="">${catalogLabel('Regions')}</option></select>
@@ -127,20 +126,19 @@ function mount(container) {
   localizeFacilityMarkup(atlas.querySelector('.atlas-key'));
   const view = {
     atlas, language: menuLanguage(),
-    date: atlas.querySelector('.atlas-date'),
     pendingKey: atlas.querySelector('.atlas-pending-key'),
     focusKey: atlas.querySelector('.atlas-investigation'),
     noFocus: atlas.querySelector('[data-trace-key="none"]'),
     latestKey: atlas.querySelector('[data-trace-key="latest"]'),
     previousKey: atlas.querySelector('[data-trace-key="previous"]'),
     paint: createSunlightRenderer(atlas.querySelector('canvas')),
-    buttons: [...atlas.querySelectorAll('button[data-id]')],
+    buttons: [...atlas.querySelectorAll('button[data-action="region"]')],
     minute: null,
     newsPins: new Map(),
     arcadePins: new Map(), arcadeKey: atlas.querySelector('.atlas-arcade-key'),
     wireKey: atlas.querySelector('.atlas-wire-key'),
     layout: atlas.querySelector('.atlas-layout'),
-    stations: new Map([...atlas.querySelectorAll('[data-station]')].map(slot => [slot.dataset.station, slot.querySelector('.atlas-station-news')])),
+    stations: new Map([...atlas.querySelectorAll('[data-station]')].map(slot => [slot.dataset.station, slot.querySelector('.space-chart')])),
   };
   view.chart = atlas.querySelector('.atlas-pins');
   view.hint = view.chart.querySelector('.atlas-hint');
@@ -160,12 +158,12 @@ function mount(container) {
     });
   }
   view.chart.addEventListener('pointerdown', event => {
-    if (event.target.closest('.atlas-pin,.atlas-wire-pin,.atlas-arcade-pin')) return;
+    if (event.target.closest('.atlas-pin,.atlas-host-pin,.atlas-wire-pin,.atlas-arcade-pin')) return;
     view.focused = null;
     showHint(view);
   });
   view.layout.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || view.hint.hidden) return;
+    if (event.key !== 'Escape' || view.hint.hidden || event.target.closest('.space-dialog')) return;
     event.preventDefault();
     event.stopPropagation();
     view.hovered = view.focused = null;
@@ -177,8 +175,10 @@ function mount(container) {
     buttonsById.get(view.picker.value)?.click();
     view.picker.value = '';
   });
-  view.observer = new ResizeObserver(() => { separateRegionPins(view); showHint(view); });
+  view.observer = new ResizeObserver(() => { sizeSpaceMaps(view); layoutNetwork(view); showHint(view); });
   view.observer.observe(view.chart);
+  view.observer.observe(view.layout);
+  mountSpaceMaps(view);
   views.set(container, view);
   return view;
 }
@@ -223,71 +223,16 @@ function fadeNews(view, minute) {
   if (!view.hovered && !view.focused) view.hint.hidden = true;
 }
 
-// Cities keep exact geographic coordinates. When a city and a region share a hit
-// target, move the region's representative dot just far enough to select both.
-function separateRegionPins(view) {
-  const width = view.chart.clientWidth, height = view.chart.clientHeight;
-  const stories = [...view.newsPins.values()].filter(pin => pin.parentElement === view.chart);
-  const arcade = [...view.arcadePins.values()].filter(pin => pin.parentElement === view.chart);
-  const key = [width, height, ...stories.map(pin => pin.dataset.placeId), 'arcade', ...arcade.map(pin => pin.dataset.eventId)].join('|');
-  if (view.pinLayout === key) return;
-  view.pinLayout = key;
-  const position = pin => [parseFloat(pin.style.left) * width / 100, parseFloat(pin.style.top) * height / 100];
-  const regions = view.buttons.filter(pin => pin.classList.contains('atlas-pin'));
-  const centers = regions.map(position);
-  const cities = stories.map(position);
-  function clear(x, y, points, gap) {
-    return points.every(([px, py]) => Math.hypot(x-px, y-py) >= gap);
-  }
-  for (const [index, pin] of regions.entries()) {
-    const [cx, cy] = centers[index];
-    let dx = 0, dy = 0;
-    if (!clear(cx, cy, cities, 15)) {
-      const others = centers.filter((point, i) => i !== index);
-      outer: for (const distance of [16, 24, 32, 40]) {
-        for (let i = 0; i < 8; i++) {
-          const x = Math.round(distance * Math.cos(i * Math.PI / 4));
-          const y = Math.round(distance * Math.sin(i * Math.PI / 4));
-          if (cx+x < 5 || cx+x > width-5 || cy+y < 5 || cy+y > height-5) continue;
-          if (clear(cx+x, cy+y, cities, 15) && clear(cx+x,cy+y,others,14)) {
-            dx = x; dy = y; break outer;
-          }
-        }
-      }
-    }
-    centers[index] = [cx + dx, cy + dy];
-    pin.style.translate = dx || dy ? dx + 'px ' + dy + 'px' : '';
-  }
-  // A news clipping keeps its original anchor. Fan coincident opportunities out on
-  // their own leaders so every playable game has a distinct mouse and touch target.
-  const occupied = [...cities, ...centers];
-  for (const pin of arcade) {
-    const [cx, cy] = position(pin);
-    let dx = 0, dy = 0;
-    if (!clear(cx,cy,occupied,25) || cx < 13 || cy < 13 || cx > width-13 || cy > height-13) {
-      outer: for (const radius of [26, 36, 48, 62, 78]) {
-        for (let i = 0; i < 12; i++) {
-          const x = Math.round(radius * Math.cos(i * Math.PI / 6));
-          const y = Math.round(radius * Math.sin(i * Math.PI / 6));
-          if (cx+x < 13 || cx+x > width-13 || cy+y < 13 || cy+y > height-13) continue;
-          if (clear(cx+x,cy+y,occupied,25)) { dx=x; dy=y; break outer; }
-        }
-      }
-    }
-    pin.style.translate = dx || dy ? dx + 'px ' + dy + 'px' : '';
-    const leader = pin.firstElementChild;
-    leader.style.width = Math.hypot(dx,dy) + 'px';
-    leader.style.rotate = Math.atan2(-dy,-dx) + 'rad';
-    occupied.push([cx+dx,cy+dy]);
-  }
-}
-
 function positionSignal(view, pin, place) {
   const slot = view.stations.get(place.region) || view.chart;
   if (pin.parentElement !== slot) slot.append(pin);
   if (Number.isFinite(place.lon)) {
     pin.style.left = (place.lon + 180) / 3.6 + '%';
     pin.style.top = (90 - place.lat) / 1.8 + '%';
+  } else {
+    const [x, y] = spacePoint(place);
+    pin.style.left = x + '%';
+    pin.style.top = y + '%';
   }
 }
 
@@ -332,7 +277,7 @@ function syncNews(view, state) {
   const groups = new Map();
   for (const marker of markers) {
     const { place } = marker;
-    const key = Number.isFinite(place.lon) ? [place.lon, place.lat].join('/') : place.region;
+    const key = Number.isFinite(place.lon) ? [place.lon, place.lat].join('/') : place.id;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(marker);
   }
@@ -363,7 +308,7 @@ function syncNews(view, state) {
     pin.setAttribute('aria-label', pin.dataset.headline + ' · ' + pin.dataset.detail);
   }
   for (const [id, pin] of view.newsPins) if (!surviving.has(id)) removeSignal(view, view.newsPins, id, pin);
-  separateRegionPins(view);
+  layoutNetwork(view);
   fadeNews(view, state.hour * 60 + (state.minute || 0));
   if (view.focused || view.hovered) showHint(view);
 }
@@ -374,14 +319,12 @@ export function updateAtlasTime(container, state) {
   const minute = state.hour * 60 + (state.minute ?? 0);
   const showLight = document.documentElement.dataset.daylight !== 'false';
   if (view.minute !== minute || view.showLight !== showLight) {
-    const sun = sunAt(minute, view.language);
-    if (showLight) view.paint(sun);
+    if (showLight) view.paint(sunAt(minute, view.language));
     view.showLight = showLight;
-    view.date.textContent = sun.label;
     view.minute = minute;
     if (view.arcadeSerial !== state.dispatch.nextId || [...view.arcadePins.values()].some(pin => minute >= Number(pin.dataset.expires))) {
       syncArcade(view,state);
-      separateRegionPins(view);
+      layoutNetwork(view);
     }
     if (minute >= view.nextNewsExpiry) syncNews(view, state);
     else fadeNews(view, minute);
@@ -391,6 +334,7 @@ export function updateAtlasTime(container, state) {
 export function updateAtlas(container, state) {
   let view = views.get(container);
   if (!view || view.language !== menuLanguage() || view.atlas.parentElement !== container) view = mount(container);
+  syncHostPins(view, state, positionSignal, attachHint);
   syncArcade(view,state);
   updateAtlasTime(container, state);
   syncNews(view, state);
@@ -422,13 +366,14 @@ export function updateAtlas(container, state) {
     const previousHere = previous === id;
     const trace = (latestHere ? '◆' : '') + (previousHere ? '◇' : '');
     const unlocked = regionAvailable(state, id);
-    const signature = [unlocked, key, completed, builds, trace].join('/');
+    const signature = [unlocked, key, completed, builds, trace, view.backbone].join('/');
     if (button.dataset.summary === signature) continue;
     changed = true;
     button.dataset.summary = signature;
     button.dataset.status = key;
     button.dataset.trace = latestHere && previousHere ? 'both' : latestHere ? 'latest' : previousHere ? 'previous' : '';
     if (earthMarkers[id]) {
+      button.querySelector('.atlas-count').textContent = completed + builds || '';
       if (unlocked) button.removeAttribute('aria-disabled');
       else button.setAttribute('aria-disabled', 'true');
     } else {
@@ -439,6 +384,7 @@ export function updateAtlas(container, state) {
     const detail = !unlocked
       ? catalogLabel('Locked') + ' · ' + catalogLabel('Requires') + ' ' + REGIONS[id].requires.filter(tech => !state.completed.includes(tech)).map(tech => catalogLabel(TECHS[tech].name)).join(', ')
       : facilityText(description) + ' · ' + completed + ' ' + facilityText('completed') + ' · ' + builds + ' ' + facilityText('under construction') +
+      (occupied.online ? ' · ' + (view.language === 'es' ? 'Red regional: ' : 'Regional link: ') + backboneLabel(view.backbone) : '') +
       (latestHere ? ' · ' + facilityText('Latest discovery') : '') + (previousHere ? ' · ' + facilityText('Previous discovery') : '') +
       (advanced && trace ? ' · ' + facilityText('Investigation focus') + ' +' + (regionalAttentionPercent(state.recentRegions, id) - 100) + '%' : '');
     const shortcut = 'Shift+' + regionKeys[id].toUpperCase();
@@ -451,6 +397,7 @@ export function updateAtlas(container, state) {
     button.setAttribute('aria-description', descriptionText);
   }
   view.pendingKey.hidden = !hasPending;
+  updateSpaceLaunchers(view);
   if (changed) {
     const available = view.buttons.filter(button => !button.matches(':disabled, [aria-disabled="true"]'));
     const pickerKey = available.map(button => button.dataset.id).join('/');

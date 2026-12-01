@@ -1,3 +1,4 @@
+import { cityWireCopy } from '../game/city-wire.js';
 import { originCopy } from './origin-copy.js';
 import { correspondents } from '../game/correspondents.js';
 import { placeById } from '../game/places.js';
@@ -346,6 +347,9 @@ function dispatchResult(event, language) {
 }
 
 export function localizedDispatch(event, language = menuLanguage()) {
+  if (event.kind === 'news.bulletin' && event.storyId?.startsWith('city-wire-')) {
+    return cityWireCopy(event.beat, event.count, language) || event;
+  }
   if (event.kind === 'campaign.started' && event.originId && event.originId !== 'university') {
     const copy = originCopy(event.originId, language);
     return {headline: copy.title, text: copy.brief};

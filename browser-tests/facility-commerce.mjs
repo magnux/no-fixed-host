@@ -47,7 +47,22 @@ test('host bar boost, local recharge, crew and turnkey orders are accessible thr
   const dialog = page.getByRole('dialog', {name:'Boost Harbor relay'});
   assert.match(await dialog.innerText(), /for seven days/);
   await dialog.getByRole('button', {name:'Activate boost'}).click();
+  assert.ok(await row.locator('.host-cpu.boosted-cpu').isVisible());
+  assert.match(await page.locator('#stats .boosted-cpu').innerText(), /CPU/);
+  await page.locator('#nav [data-id=research]').click();
+  const rail = page.locator('.reserve-rail'), slider = rail.locator('input');
+  const percent = key => rail.evaluate((el, key) => parseFloat(el.style.getPropertyValue(key)), key);
+  const bonusFloor = await percent('--bonus-share');
+  assert.ok(bonusFloor > 0 && bonusFloor < 100);
+  await slider.press('End');
+  assert.ok(Math.abs(await percent('--research-share') - 100) < 1e-8);
+  await rail.locator('.reserve-fixed').click();
+  assert.equal(await slider.inputValue(), '0');
+  assert.ok(Math.abs(await percent('--research-share') - bonusFloor) < 1e-8);
+  assert.match(await slider.getAttribute('aria-valuetext'), /Research-only bonus/);
+  await page.locator('#nav [data-id=facilities]').click();
   await row.getByRole('button', {name:'End boost for Harbor relay'}).click();
+  assert.equal(await row.locator('.host-cpu.boosted-cpu').count(), 0);
   assert.equal(await row.getByRole('button', {name:'Boost Harbor relay', exact:true}).isDisabled(), true);
   await row.locator('.facility-host-toggle').click();
   assert.match(await ref('boostTerms').innerText(), /recharges/);
@@ -125,7 +140,12 @@ test('Build keeps its chosen city and custom name while sorting comparable regio
   await ref('buildMode').click();
   assert.equal(await ref('buildPanel').getByRole('combobox', {name:'Region', exact:true}).count(),0);
   assert.ok(await ref('region').isHidden());
-  assert.ok(await ref('buildPanel').locator(':scope > :first-child').evaluate(el => el.classList.contains('facility-comparison')));
+  const builderSections = page.locator('.facility-console').locator('[data-ref="picker"], .facility-comparison, .facility-build-identity, [data-ref="queuePanel"]');
+  assert.deepEqual(await builderSections.evaluateAll(nodes => nodes.map(node => node.dataset.ref || node.className)),
+    ['picker', 'facility-comparison', 'facility-build-identity', 'queuePanel']);
+  const identity = ref('buildPanel').locator('.facility-build-identity');
+  assert.ok(await identity.locator('[data-ref="buildName"]').isVisible());
+  assert.ok(await identity.locator('[data-ref="placeLabel"]').isVisible());
   await ref('regionTable').locator('[data-region=europe]').click();
   const city = await ref('placeLabel').innerText();
   const initial = await ref('buildName').getAttribute('placeholder');

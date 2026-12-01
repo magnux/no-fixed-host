@@ -103,6 +103,9 @@ test('practice pauses the live clock and supports all three First Jump outcomes 
   assert.equal(await focused(launch), true);
   assert.equal(await drill.count(), 0);
   await page.keyboard.press('Escape');
+  assert.ok(await tester.isVisible(), 'The ending protects the tester from stray gameplay keys');
+  await page.clock.runFor(3016);
+  await page.keyboard.press('Escape');
   await tester.waitFor({ state: 'hidden' });
   const about = page.getByRole('dialog', { name: 'About' });
   assert.equal(await focused(about.getByRole('button', { name: 'Minigame tester' })), true);
@@ -140,6 +143,7 @@ test('the title screen opens the tester on a narrow display and keyboard exit re
   await page.keyboard.press('Escape');
   await tester.getByRole('status').filter({ hasText: 'Left before finishing' }).waitFor();
   assert.equal(await focused(launch), true);
+  await page.waitForTimeout(3050);
   await page.keyboard.press('Escape');
   await hub.waitFor();
   assert.equal(await focused(entry), true);
@@ -281,7 +285,17 @@ test('three completed observation circuits archive on the final rotation from th
   await btn(page.getByRole('dialog', { name: /minigame tester/i }), 'Play Proof of Pattern').click();
   const game = page.getByRole('dialog', { name: 'Proof of Pattern', exact: true });
   const canvas = game.locator('canvas');
+  // The tester keeps focus on its launch button while the game module loads.
+  await game.locator('[data-stage]:focus canvas[aria-label]').waitFor();
   assert.equal(await btn(game, 'Test model').count(), 0);
+  await page.keyboard.press('1');
+  assert.match(await canvas.getAttribute('aria-label'), /Tile 1 connects/);
+  for (const [key, cell] of [['d',2],['s',5],['a',4],['w',1]]) {
+    await page.keyboard.press(key);
+    assert.match(await canvas.getAttribute('aria-label'), new RegExp('Tile ' + cell + ' connects'));
+  }
+  await page.keyboard.press('q');
+  await page.keyboard.press('e');
   const faces = ['north', 'east', 'south', 'west'];
   const boards = [];
   for (let sample = 0; sample < 3; sample++) for (let rotation = 0; rotation < 4; rotation++) {
@@ -301,9 +315,14 @@ test('three completed observation circuits archive on the final rotation from th
       const turns = [0, 1, 2, 3].find(n => turnMask(mask, n) === solution.masks[cell]);
       assert.notEqual(turns, undefined);
       for (let i = 0; i < turns; i++) await page.keyboard.press('e');
-      if (await game.getAttribute('data-outcome') === 'complete' ||
-          (await game.locator('[data-hud]').textContent()).startsWith('Trace ' + (trace + 1))) break;
+      if (await canvas.getAttribute('data-confirming') === 'true') break;
     }
+    assert.equal(await canvas.getAttribute('data-confirming'), 'true');
+    assert.equal(await game.getAttribute('data-outcome'), 'active');
+    await page.waitForFunction(() => {
+      const dialog = document.querySelector('[data-practice-game="proof-of-pattern"]');
+      return dialog.dataset.outcome === 'complete' || dialog.querySelector('canvas').dataset.confirming === 'false';
+    });
   }
   assert.equal(await game.getAttribute('data-outcome'), 'complete');
   assert.match(await game.locator('[data-status]').textContent(), /Three traces archived/);

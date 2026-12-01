@@ -60,12 +60,15 @@ test('quiet-period bulletins appear early without changing risk or consuming eit
   const state = campaign();
   const startingRng = state.news.rng;
   runNews(state, 60, 23 * DAY - 60, true);
-  const originals = state.events.filter(e => !Object.hasOwn(correspondents, e.storyId));
+  const originals = state.events.filter(e => !Object.hasOwn(correspondents, e.storyId) && e.desk !== 'City wire');
+  const city = state.events.filter(e => e.desk === 'City wire');
+  assert.deepEqual(city.map(e => e.hour * 60 + e.minute), Array.from({length:23}, (_, day) => day * DAY + 1000));
+  assert.equal(new Set(city.slice(0,12).map(e => e.beat)).size, 12);
   const features = state.events.filter(e => Object.hasOwn(correspondents, e.storyId));
   assert.deepEqual(originals.map(e => e.hour * 60 + e.minute), [360, 2880, ...[5, 9, 13, 17, 21].map(d => d * DAY + 460)]);
   assert.deepEqual(features.map(e => e.hour * 60 + e.minute), [4, 8, 12, 16, 20].map(d => d * DAY + 40));
   assert.ok(state.events.every(e => e.kind === 'news.bulletin' && e.desk));
-  assert.equal(new Set(state.events.map(e => e.headline)).size, state.events.length);
+  assert.equal(new Set([...originals, ...features].map(e => e.headline)).size, originals.length + features.length);
   assert.equal(state.news.rng, startingRng);
   assert.equal(state.rng, 21);
   assert.deepEqual(state.news.stories, {});
@@ -263,12 +266,11 @@ test('the features desk rotates by seed and visits each frontier after its first
         assert.ok(field && field.id < event.id);
       }
       assert.equal(localizedDispatch(event, 'es-ES').text, article.es.text);
-      if (bountyFor(event)) {
-        for (const language of ['en', 'es', 'fr']) {
-          const body = localizedDispatch(event, language).text;
-          const markup = articleHtml(event, body, language, text => text);
-          assert.match(markup, /data-action="claim-bounty"/, event.storyId + ' ' + language);
-        }
+      assert.ok(bountyFor(event));
+      for (const language of ['en', 'es', 'fr']) {
+        const {headline, text:body} = localizedDispatch(event, language);
+        const markup = articleHtml(event, body, language, text => text, headline);
+        assert.match(markup, /data-action="claim-bounty"/, event.storyId + ' ' + language);
       }
     }
     assert.ok(validNewsState(state.news, 90 * DAY));

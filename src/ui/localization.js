@@ -160,7 +160,7 @@ const spanish = {
   'Toggle fullscreen': 'Alternar pantalla completa', 'Close a dialog': 'Cerrar un diálogo',
   'Menu': 'Menú', 'Campaign menu': 'Menú de campaña', 'Simulation controls': 'Controles de simulación', 'Network operations': 'Operaciones de red',
   'Overview': 'Resumen', 'Facilities': 'Instalaciones', 'Research': 'Investigación', 'Activity': 'Actividad',
-  'Reports': 'Informes', 'Knowledge': 'Conocimiento', 'Statistics': 'Estadísticas', 'Library': 'Biblioteca',
+  'Reports': 'Informes', 'Knowledge': 'Conocimiento', 'Interventions': 'Intervenciones', 'Statistics': 'Estadísticas', 'Library': 'Biblioteca',
   'Newswire': 'Noticias', 'Recent activity': 'Actividad reciente', 'Group suspicion': 'Sospecha por grupo',
   'Developer sandbox': 'Entorno de pruebas', 'Developer tools': 'Herramientas de desarrollo', 'Developer': 'Desarrollo', 'Scenario lab': 'Laboratorio de escenarios',
   'Pause': 'Pausa', 'Run': 'Avanzar', 'Fast': 'Rápido', 'Fast x1': 'Rápido x1', 'Fast x2': 'Rápido x2',

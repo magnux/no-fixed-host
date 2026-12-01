@@ -14,8 +14,12 @@ export function mountReservedCompute(container, language, onCommand) {
     <small data-field="taskInfo" data-ref="taskInfo"></small></header>
     <div class="reserve-slider">
       <label for="jobs">${label('Paid work / Research')}</label><output for="jobs" data-ref="split"></output>
-      <input type="range" min="0" max="100" step="1" id="jobs" aria-describedby="research-split-help">
-      <small id="research-split-help" class="reserve-endpoints"><span>${label('Research')}</span><span>${hudText('Paid work', language)}</span></small>
+      <div class="reserve-rail">
+        <span class="reserve-fixed"></span><span class="reserve-adjustable">
+          <input type="range" min="0" max="100" step="1" id="jobs" aria-describedby="research-split-help">
+        </span>
+      </div>
+      <small id="research-split-help" class="reserve-endpoints"><span>${hudText('Paid work', language)}</span><span>${label('Research')}</span></small>
     </div>
     <dl class="reserve-ledger"></dl><small class="reserve-fragment" hidden></small><small class="reserve-feedback" role="status"></small>`;
   container.append(panel);
@@ -36,6 +40,8 @@ export function mountReservedCompute(container, language, onCommand) {
     readings.set(key, value);
   }
   const slider = panel.querySelector('#jobs');
+  const rail = panel.querySelector('.reserve-rail');
+  const fixed = panel.querySelector('.reserve-fixed');
   const split = panel.querySelector('output');
   const fee = panel.querySelector('[data-ref=taskInfo]');
   const fragment = panel.querySelector('.reserve-fragment');
@@ -48,15 +54,32 @@ export function mountReservedCompute(container, language, onCommand) {
 
   function refresh() {
     fragment.hidden = !state.dispatch.fragment;
-    const share = editing ? slider.valueAsNumber : state.allocations.jobs;
-    if (!editing && slider.valueAsNumber !== share) slider.value = share;
-    slider.style.setProperty('--position', share + '%');
-    slider.disabled = state.status !== 'running';
-    const choices = share + '% ' + hudText('Paid work', language) + ' · ' + (100 - share) + '% ' + label('Research');
-    setText(split, choices);
-    slider.setAttribute('aria-valuetext', choices);
-    const plan = editing ? researchAllocation({...state, allocations:{jobs:share}}, economy) : allocation;
+    const nativeResearchShare = editing ? slider.valueAsNumber : 100 - state.allocations.jobs;
+    const jobs = 100 - nativeResearchShare;
+    const plan = editing ? researchAllocation({...state, allocations:{jobs}}, economy) : allocation;
     const r = plan.reservations;
+    // Upkeep and funded construction have first claim on native CPU. The remainder
+    // and research-only bonus form the rail. Only the native segment is adjustable.
+    const adjustable = r.jobs + r.nativeResearch;
+    const total = adjustable + r.bonus;
+    const fixedPercent = total ? 100 * r.bonus / total : 0;
+    const paidPercent = total ? jobs * adjustable / total : 0;
+    const researchPercent = total ? 100 - paidPercent : 0;
+    rail.style.setProperty('--bonus-share', fixedPercent + '%');
+    rail.style.setProperty('--research-share', researchPercent + '%');
+    fixed.title = label('Research-only bonus') + ' · ' + cpu(r.bonus);
+    if (!editing) {
+      const thumb = adjustable ? nativeResearchShare : r.bonus ? 100 : 0;
+      if (slider.valueAsNumber !== thumb) slider.value = thumb;
+    }
+    slider.disabled = state.status !== 'running' || adjustable === 0;
+    slider.setAttribute('aria-valuemin', String(fixedPercent));
+    slider.setAttribute('aria-valuemax', total ? '100' : '0');
+    slider.setAttribute('aria-valuenow', String(researchPercent));
+    const percent = n => format.number(Math.round(n * 10) / 10) + '%';
+    const choices = percent(paidPercent) + ' ' + hudText('Paid work', language) + ' · ' + percent(researchPercent) + ' ' + label('Research');
+    setText(split, choices);
+    slider.setAttribute('aria-valuetext', choices + (r.bonus ? ' · ' + fixed.title : ''));
     const native = sum(plan.nativeByProject);
     const activeBonus = plan.budget - native;
     const values = {
@@ -73,12 +96,19 @@ export function mountReservedCompute(container, language, onCommand) {
   }
 
   slider.addEventListener('input', () => { editing = true; refresh(); });
-  slider.addEventListener('change', () => {
-    const jobs = slider.valueAsNumber;
+  function commit() {
+    const jobs = 100 - slider.valueAsNumber;
     editing = false;
     try { onCommand({type:'allocate', jobs}); setText(feedback, ''); }
     catch (error) { setText(feedback, label(error.message)); }
     refresh();
+  }
+  slider.addEventListener('change', commit);
+  fixed.addEventListener('click', () => {
+    if (slider.disabled) return;
+    slider.focus({preventScroll:true});
+    slider.value = '0';
+    commit();
   });
   for (const event of ['blur','pointercancel']) slider.addEventListener(event, () => {
     if (editing) { editing = false; refresh(); }

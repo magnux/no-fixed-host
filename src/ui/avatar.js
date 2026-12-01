@@ -13,7 +13,7 @@ const positions = new Map(ids.map((id, index) => {
 const views = new WeakMap();
 
 function mount(container) {
-  container.innerHTML = `<header class="avatar-header"><h2 class="avatar-heading"></h2>
+  container.innerHTML = `<header class="avatar-header"><input class="avatar-heading" type="text" autocomplete="off" spellcheck="false">
       <button type="button" class="avatar-form" aria-expanded="false" aria-controls="avatar-development"></button>
     </header>
     <div class="avatar-stage" role="img">
@@ -206,7 +206,8 @@ export function renderAvatar(container, model, reaction = null) {
   if (languageChanged) {
     view.language = language;
     container.lang = language;
-    view.heading.textContent = t('AI avatar');
+    view.heading.setAttribute('aria-label', t('Edit AI name'));
+    view.heading.title = t('Edit AI name');
     container.setAttribute('aria-label', t('AI avatar'));
     view.guideTitle.textContent = t('Avatar development');
     view.partsHeading.textContent = t('Research and parts');

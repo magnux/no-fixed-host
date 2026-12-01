@@ -2,7 +2,9 @@
 
 ![Six in-game portraits. A text smile becomes a pixel face, gains a head and body, then develops a sculpted mask and a crown of floating facets.](images/avatar-forms.png)
 
-The portrait in the command dock shows the highest form your completed research unlocks. Six segments beneath the image mark its place in the sequence. Select the form name beside **AI avatar** to see the current milestone, the next form and the research behind each part. Parts unlock independently of the form. Select a checked part to highlight it on the portrait and show its name. Select it again or close the guide to clear the highlight.
+Each campaign draws one of sixteen names for the AI. Click the name above the portrait to edit it. Press Enter or leave the field to save, or press Escape to cancel. The name belongs to the campaign and travels with its save.
+
+The portrait in the command dock shows the highest form your completed research unlocks. Six segments beneath the image mark its place in the sequence. Select the form name beside the AI’s name to see the current milestone, the next form and the research behind each part. Parts unlock independently of the form. Select a checked part to highlight it on the portrait and show its name. Select it again or close the guide to clear the highlight.
 
 ## Forms
 

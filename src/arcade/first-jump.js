@@ -1,6 +1,7 @@
 import { candidates, pulseJump, selectRelay, startJump, tickJump } from '../migration.js';
 import { createMigrationView } from './migration-scene.js';
 import { keyboardForGame } from './keyboard.js';
+import { holdKeysAfterRound, beginArcadeKeyboard } from './keyboard-handoff.js';
 import { mountKeyboardEditor } from './keyboard-editor.js';
 import { menuLanguage } from '../ui/localization.js';
 import './first-jump.css';
@@ -10,6 +11,7 @@ let currentSession = null;
 
 export async function openFirstJump({ closeLabel = 'Close drill', sfx = () => {}, resetAudioRound = () => {} } = {}) {
   if (currentSession) return currentSession;
+  beginArcadeKeyboard();
   const dialog = document.createElement('dialog');
   dialog.className = 'first-jump';
   dialog.setAttribute('aria-labelledby', 'jump-title');
@@ -85,6 +87,7 @@ export async function openFirstJump({ closeLabel = 'Close drill', sfx = () => {}
     if (statusKey === key) return;
     statusKey = key;
     if (!active) {
+      holdKeysAfterRound();
       set(status, state.reason || 'A second copy of you is awake on Haven.');
       restart.focus();
     } else if (!docked) set(status, 'Packet airborne. Tap to rise, coast to fall. Dock inside the mint receiver.');
@@ -132,6 +135,7 @@ export async function openFirstJump({ closeLabel = 'Close drill', sfx = () => {}
     }
   });
   function restartFlight() {
+    beginArcadeKeyboard();
     resetAudioRound();
     const timing = select('[data-patrol]').value;
     state = startJump(timing === 'new' ? Math.random : undefined);
@@ -158,6 +162,7 @@ export async function openFirstJump({ closeLabel = 'Close drill', sfx = () => {}
     let loadError;
     document.addEventListener('visibilitychange', schedule);
     dialog.addEventListener('close', () => {
+      if (state.outcome === 'active') holdKeysAfterRound();
       cancelAnimationFrame(frameId);
       document.removeEventListener('visibilitychange', schedule);
       game?.destroy(true);

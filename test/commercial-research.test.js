@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { TECHS } from '../src/game/content.js';
-import { advanceMinutes, command, createGame, overview, researchMarketQuote, validateSave } from '../src/game/engine.js';
+import { advanceMinutes, command, createGame, overview, researchMarketQuote, siteHardware, validateSave } from '../src/game/engine.js';
 import { projectResources } from '../src/game/reports.js';
 
 const buy = (s, id) => command(s, { type: 'license-research', id });
@@ -155,10 +155,16 @@ test('extra time-limited research accepts only work beyond the native allocation
   const billed = s.research.rental.deliveredUnits;
   assert.ok(billed > 0);
   near(billed, (s.research.work - funded) * 6000);
-  for (let i=0;i<6;i++) command(s,{type:'build',siteType:'relay',region:'europe'});
-  s.cash=50_000;
+  // Size the fleet from the catalog: Contract brokerage can use work/hours CPU
+  // at full field speed, regardless of how its price is balanced.
+  const fieldCapacity = TECHS.contracts.work / TECHS.contracts.hours;
+  const relayCapacity = siteHardware(s, s.sites.find(host => host.type === 'relay' && host.region === 'europe')).nativeCpu;
+  const needed = Math.ceil((fieldCapacity - native(s)) / relayCapacity);
+  s.cash = 50_000;
+  for (let i = 0; i < needed; i++) command(s, {type:'build', siteType:'relay', region:'europe'});
   advanceMinutes(s);
   command(s,{type:'allocate',jobs:0});
+  assert.ok(native(s) >= fieldCapacity);
   const before = s.research.rental.deliveredUnits;
   advanceMinutes(s, 60);
   // The fieldwork clock now caps useful work below the native assignment.

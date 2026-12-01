@@ -79,26 +79,29 @@ test('threat levels change dashboard surfaces and the menu and transport fit des
     const surfaces = [];
     const frames = [];
     const labels = [];
-    const viewEdges = [], headerPaint = [], tabAccents = [], playbackEdges = [];
+    const viewEdges = [], tabAccents = [], playbackEdges = [];
     for (const [level, evidence] of levels) {
       campaign.suspicion.news = evidence;
       await loadCampaign(page, campaign, level);
       assert.equal(await page.locator('html').getAttribute('data-theme'), theme);
-      surfaces.push(await page.locator('.mast').evaluate(el => getComputedStyle(el).background));
+      surfaces.push(await page.locator('.status-bar').evaluate(el => getComputedStyle(el).background));
       frames.push(await page.locator('#suspicion').evaluate(el => getComputedStyle(el).borderTopColor));
       labels.push(await page.locator('.threat-label').innerText());
       viewEdges.push(await page.locator('#view > .panel').first().evaluate(el => getComputedStyle(el).borderTopColor));
-      headerPaint.push(await page.locator('#view .card-header').first().evaluate(el => getComputedStyle(el).background));
       tabAccents.push(await page.locator('#nav [aria-current="page"]').evaluate(el => getComputedStyle(el).borderBottomColor));
       playbackEdges.push(await page.locator('.clock-controls').evaluate(el => getComputedStyle(el).borderBottomColor));
     }
-    for (const values of [surfaces, frames, labels, viewEdges, headerPaint, tabAccents, playbackEdges]) assert.equal(new Set(values).size, 4, theme + ': ' + values);
+    for (const values of [surfaces, frames, labels, viewEdges, tabAccents, playbackEdges]) assert.equal(new Set(values).size, 4, theme + ': ' + values);
   }
   for (const width of [320, 375, 1366, 2560]) {
     await page.setViewportSize({ width, height: 768 });
     const menu = page.locator('#menu summary');
     assert.equal((await menu.innerText()).trim(), 'Menu');
+    assert.equal(await page.locator('main > header').count(), 1);
+    assert.ok(await page.locator('.status-bar > #threat-indicator + #stats').isVisible());
+    assert.ok(await page.locator('.status-bar #game-date').isVisible());
     await menu.click();
+    assert.ok(await page.locator('#menu .brand').isVisible());
     const entries = page.locator('#menu .menu-list button');
     const menuFits = await entries.evaluateAll(buttons => buttons.every(button => {
       const text = document.createRange();

@@ -25,7 +25,7 @@ async function openSavedGame(t, game, locale = 'en-US') {
     if (!localStorage.getItem(key)) localStorage.setItem(key, value);
   }, [CAMPAIGN_STORAGE_KEY, encodeCampaign(game)]);
   await page.goto(url);
-  await page.locator('#suspicion button[data-id="interventions"]').waitFor();
+  await page.locator('#nav button[data-id="interventions"]').waitFor();
   return page;
 }
 
@@ -38,7 +38,7 @@ test('the investigation desk quotes independent cooldowns and retains a reviewed
     { siteId: 'archived-1', siteName: 'Echo Point', siteType: 'lab', group: 'science', region: 'atlantic' });
   recordScientificCase(game, event);
   const page = await openSavedGame(t, game, 'es-ES');
-  const desk = page.locator('#suspicion button[data-id="interventions"]');
+  const desk = page.locator('#nav button[data-id="interventions"]');
   assert.equal(await desk.innerText(), 'Intervenciones');
   await desk.click();
   const campaign = page.locator('[data-action="launch-campaign"]');
@@ -62,7 +62,7 @@ test('the investigation desk quotes independent cooldowns and retains a reviewed
   assert.ok(await study.isDisabled());
   assert.ok(await page.locator('#study-case').isDisabled());
   assert.ok(await campaign.isDisabled());
-  await page.locator('#view [data-id="activity"]').click();
+  await page.locator('#nav [data-id="activity"]').click();
   await page.locator('.chronicle-console').getByRole('button', { name: 'Estudio científico encargado' }).waitFor();
 });
 
@@ -143,7 +143,7 @@ test('late interventions show their price, backlash and remaining duration in th
   game.hour = 40 * 24;
   game.cash = 25_000_000;
   const page = await openSavedGame(t, game);
-  const desk = page.locator('#suspicion button[data-id="interventions"]');
+  const desk = page.locator('#nav button[data-id="interventions"]');
   await desk.click();
   const mirage = page.getByRole('button', {name:/Fund the simulation/});
   const eclipse = page.getByRole('button', {name:/Trigger the eclipse/});

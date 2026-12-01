@@ -37,6 +37,7 @@ test('a city pin opens a dispatch, a keyword yields one find across screens and 
   assert.ok((await story.innerText()).includes(dateline));
   assert.equal(await story.locator('[data-action="play-dispatch"]').count(), 0);
   const word = story.getByRole('button', {name:'tokens',exact:true});
+  assert.deepEqual(await word.evaluate(node => [getComputedStyle(node).animationName, getComputedStyle(node).animationDuration]), ['clipping-glint', '0.2s']);
   await word.focus();
   await page.keyboard.press('Enter');
   assert.match(await story.locator('[role="status"]').innerText(), /paid \$/);
@@ -158,9 +159,18 @@ test('remote orders appear at the matching station, and expired invites leave th
   const page=await browser.newPage({viewport:{width:1536,height:900},locale:'en-US'});
   t.after(()=>page.close());
   await visitCampaign(page,s);
+  const station = page.locator('.atlas-station[data-station="orbit"]');
+  const launcher = station.locator('[data-space-open]');
+  if (await launcher.isVisible()) {
+    await launcher.click();
+    await station.locator('dialog[open] .space-chart').waitFor();
+  }
   const marker=page.locator('.atlas-station[data-station="orbit"] .atlas-arcade-pin[data-event-id="'+contract.eventId+'"]');
   await marker.waitFor();
   assert.equal(await marker.getAttribute('data-place-id'),s.builds[0].placeId);
+  const anchor = station.locator('.space-place[data-place="'+s.builds[0].placeId+'"]');
+  assert.deepEqual(await marker.evaluate(node => [node.style.left,node.style.top]),
+    await anchor.evaluate(node => [node.style.left,node.style.top]));
   const stale=await browser.newPage({viewport:{width:1536,height:900},locale:'en-US'});
   t.after(()=>stale.close());
   s.hour=72;
@@ -188,4 +198,39 @@ test('a Spanish correspondent article publishes at its own city and pays its cli
   assert.equal(saved.events.find(event => event.id === article.id).bountyClaimed, true);
   const paid = saved.cash - campaign.cash;
   assert.ok(paid >= 50 && paid <= 200);
+});
+
+test('city hosts have separate selectable equipment marks, connected hubs and adjacent news', async t => {
+  const state = createGame(44,'barcelona');
+  state.completed.push('intrusion','personalIdentification','sociology');
+  const equipment = {cpu:{itemId:'server',count:2},security:{itemId:'warningSigns',count:1},
+    reactor:{itemId:'dieselGenerator',count:1},network:{itemId:'highSpeedInternet',count:1}};
+  for (const [region,placeId,power] of [['europe','europe/barcelona','active'],['europe','europe/barcelona','sleep'],['coast','coast/seattle','active']]) {
+    const id = 'host-' + state.nextSiteId++;
+    state.sites.push({id, name:'Rack ' + id, type:'storageUnit', startedAt:0, onlineAt:0, placeId, region, power,equipment});
+  }
+  const page = await browser.newPage({viewport:{width:1440,height:900}});
+  t.after(() => page.close());
+  await visitCampaign(page,state);
+  const map = page.locator('#world-atlas');
+  const atCity = map.locator('.atlas-host-pin[data-place-id="europe/barcelona"]');
+  await atCity.first().waitFor();
+  assert.equal(await atCity.count(),3);
+  assert.equal(await map.locator('.atlas-pin[data-id="europe"] .atlas-count').textContent(),'3');
+  assert.equal(await map.locator('.wire-trunk').count(),1);
+  assert.equal(await map.locator('.atlas-local-links .cable-broadband').count(),3);
+  const pins = [...await atCity.all(), map.locator('.atlas-wire-pin[data-place-id="europe/barcelona"]')];
+  const centers = [];
+  for (const pin of pins) {
+    const box = await pin.boundingBox();
+    const [x,y] = [box.x+box.width/2, box.y+box.height/2];
+    assert.ok(centers.every(([px,py]) => Math.hypot(x-px,y-py) >= 14));
+    centers.push([x,y]);
+  }
+  const host = atCity.and(map.locator('[data-id="host-2"]'));
+  assert.match(await host.getAttribute('aria-label'), /Warning signs/);
+  await host.focus();
+  await page.keyboard.press('Enter');
+  const toggle = page.locator('.facility-host-row[data-site-id="host-2"] .facility-host-toggle');
+  assert.equal(await toggle.getAttribute('aria-expanded'),'true');
 });

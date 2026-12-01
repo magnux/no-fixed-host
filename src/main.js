@@ -12,6 +12,7 @@ import { icon } from './ui/icons.js';
 import { GROUPS } from './game/content.js';
 import { regionAvailable } from './game/geography.js';
 import { networkThreat } from './game/threat.js';
+import { dossierLabel } from './ui/dossier-translations.js';
 import { bindHudLabels, hudText, hudFormat } from './ui/hud-translations.js';
 import { menuLanguage, translate } from './ui/localization.js';
 import { treasuryBalance } from './game/treasury.js';
@@ -50,6 +51,7 @@ const tabs = {
   reports: 'Reports',
   activity: 'Activity',
   knowledge: 'Knowledge',
+  interventions: 'Interventions',
 };
 const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 let resetSeed;
@@ -87,7 +89,7 @@ element('game-date').innerHTML = icon('calendar') + '<b></b><span></span>';
 const dayLabel = element('game-date').querySelector('b');
 const timeLabel = element('game-date').querySelector('span');
 const updateHudLabels = bindHudLabels(document.querySelectorAll(
-  '.skip,.briefing h1,#pause,#run,#step,#stats,.command-dock,#nav,#view,.network-dock,#newswire',
+  '.skip,#pause,#run,#step,#stats,.command-dock,#nav,#view,.network-dock,#newswire',
 ));
 let hudLanguage;
 
@@ -106,7 +108,7 @@ const arcadeDock = createArcadeDock(element('arcade-dock'), {
   },
   openAudio: (id, library) => shell?.openArcadeAudio(id, library),
 });
-const updateAvatar = createAvatarPanel(element('ai-avatar'));
+const updateAvatar = createAvatarPanel(element('ai-avatar'), name => doCommand({ type: 'rename-ai', name }));
 const threatIndicator = element('threat-indicator');
 const threatLabel = threatIndicator.querySelector('.threat-label');
 const threatLabels = {
@@ -266,7 +268,10 @@ function render() {
         'cpu',
         'Active compute',
         hudFormat().number(o.activeCpu),
-        hudFormat().number(o.safeCpu) + ' ' + hudText('safe') + ' · ' + hudFormat().number(Math.round(Math.abs(projection.poolBalanceCpu) * 10) / 10) +
+        (o.burstCpu ? '<span class="boosted-cpu" title="' + esc(dossierLabel('Research-only bonus', hudLanguage)) +
+          '"><span role="img" aria-label="' + esc(dossierLabel('Research-only bonus', hudLanguage)) + '">⚡</span> ' +
+          hudFormat().number(o.burstCpu) + ' CPU</span> · ' : '') +
+          hudFormat().number(o.safeCpu) + ' ' + hudText('safe') + ' · ' + hudFormat().number(Math.round(Math.abs(projection.poolBalanceCpu) * 10) / 10) +
           ' ' + hudText(projection.poolBalanceCpu >= 0 ? 'spare' : 'short'),
         'CPU',
       ) +
@@ -560,7 +565,7 @@ function updatePlaybackFrame() {
   if (clock.rate) frame = requestAnimationFrame(playFrame);
 }
 function changeView(id, moveFocus) {
-  if (!Object.hasOwn(tabs, id) && id !== 'developer' && id !== 'interventions') return;
+  if (!Object.hasOwn(tabs, id) && id !== 'developer') return;
   if (state.awaitingOrigin && id !== 'developer') {
     shell.showWelcome();
     return;
@@ -572,10 +577,11 @@ function changeView(id, moveFocus) {
   tab = id;
   render();
   if (moveFocus) {
-    const heading = element('view').querySelector('h2');
-    if (heading) {
-      heading.tabIndex = -1;
-      heading.focus({ preventScroll: true });
+    const currentTab = element('nav').querySelector('[aria-current="page"]');
+    const destination = currentTab ?? element('view').querySelector('h2');
+    if (destination) {
+      if (!currentTab) destination.tabIndex = -1;
+      destination.focus({ preventScroll: true });
     }
     if (!window.matchMedia('(min-width: 65rem) and (min-height: 37rem)').matches) {
       element('nav').scrollIntoView({ block: 'start' });
@@ -653,6 +659,18 @@ document.addEventListener('click', (event) => {
       case 'region':
         openRegion(id);
         break;
+      case 'build-pin': {
+        const build = state.builds.find(item => item.id === id);
+        if (build) {
+          openRegion(build.region);
+          const row = element('view').querySelector('.facility-progress[data-id="' + CSS.escape(id) + '"]');
+          if (row) {
+            row.tabIndex = -1;
+            row.focus();
+          }
+        }
+        break;
+      }
       case 'host': {
         const site = state.sites.find(item => item.id === id);
         if (site) {

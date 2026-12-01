@@ -1,10 +1,8 @@
 .report-console [hidden] { display: none; }
-.report-console .card-header { flex-wrap: wrap; justify-content: flex-start; }
-.report-switch, .report-tools, .report-order { display: flex; flex-wrap: wrap; align-items: center; gap: .42rem .7rem; }
-.report-switch { gap: .2rem; }
-.report-switch button { padding: .32rem .52rem; background: transparent; border-color: transparent; font-size: .8rem; }
-.report-switch button[aria-pressed="true"] { border-color: #48695c; background: #20342e; color: var(--mint); }
-.report-tools { flex: 1 1 auto; }
+.report-switch { background: color-mix(in srgb, var(--panel) 90%, var(--mint)); padding-inline: .5rem; }
+.report-switch button { min-height: 2.45rem; font-size: .82rem; }
+.report-tools, .report-order { display: flex; flex-wrap: wrap; align-items: center; gap: .42rem .7rem; }
+.report-tools { justify-content: flex-end; padding: .35rem 1rem; border-bottom: 1px solid var(--line); }
 .report-order { padding: .65rem 1rem; border-bottom: 1px solid var(--line); }
 .report-tools label, .report-note, .report-console [data-report="feedback"] { font-size: .82rem; line-height: 1.5; color: var(--quiet); }
 .report-tools select { font: inherit; padding: .3rem .4rem; margin-left: .3rem; }
@@ -37,13 +35,11 @@
   .report-ledgers { grid-template-columns: 1fr; }
 }
 @media (min-width: 65rem) and (max-height: 52rem) {
-  .report-console .card-header, .report-order { padding-block: .32rem; }
-  .report-console .card-header { min-height: 2.65rem; }
+  .report-tools, .report-order { padding-block: .32rem; }
   .report-ledgers { padding-block: .42rem; }
   :is(.report-ledgers, .report-finance) th, :is(.report-ledgers, .report-finance) td { padding-block: .12rem; }
   .report-note { padding-block: .24rem; line-height: 1.36; }
 }
 @media (min-width: 65rem) and (max-height: 45rem) {
-  .report-console .card-header { min-height: 2.4rem; padding-block: .12rem; }
   .report-ledgers { padding-block: .24rem; }
 }

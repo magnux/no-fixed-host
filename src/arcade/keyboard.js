@@ -12,7 +12,7 @@ export const gameControls = {
   hide: [left,right,up,down,['Wait','KeyH','Period','NumpadDecimal'],['Relay','Digit1','Numpad1'],['Vault','Digit2','Numpad2']],
   soundings: [left,right,up,down,['Salvage','KeyE'],['Ping','KeyP'],['Beacon','KeyB'],['Wait','Period','NumpadDecimal']],
   'night-shift': [left,right,jump,['Calibrate','KeyC','KeyE']],
-  'proof-of-pattern': [['Up','ArrowUp'],['Right','ArrowRight'],['Down','ArrowDown'],['Left','ArrowLeft'],
+  'proof-of-pattern': [up,right,down,left,
     ['Turn left','KeyQ'],['Turn right','KeyE'],...numbered('Tile',9)],
   'orbital-insertion': [['Prograde','KeyW','Equal','NumpadAdd'],['Retrograde','KeyS','Minus','NumpadSubtract'],['Transfer','KeyL'],
     ['Brake','KeyB'],['Left','ArrowLeft'],['Right','ArrowRight']],
@@ -67,6 +67,17 @@ export function keyboardForGame(gameId, storage = browserStorage()) {
       const key = defaultFor(slot);
       return [slot, customKeys.has(key) ? slot : key];
     });
+    // Older pattern layouts could bind WASD before they became additional slots.
+    // Give each newly introduced alias a free key while preserving the player's bindings.
+    if (gameId === 'proof-of-pattern') {
+      const added = new Set(['KeyW','KeyA','KeyS','KeyD']);
+      const existing = new Set(pairs.filter(([slot]) => !added.has(slot) || supportedKey(saved?.[slot])).map(([,key]) => key));
+      for (const pair of pairs) {
+        if (!added.has(pair[0]) || supportedKey(saved?.[pair[0]])) continue;
+        if (existing.has(pair[1])) pair[1] = slots.find(key => !added.has(key) && !existing.has(key)) ?? pair[1];
+        existing.add(pair[1]);
+      }
+    }
     // Ignore damaged or manually edited ambiguous preferences rather than
     // dispatching the same physical key to two commands.
     physicalBySlot = new Map(new Set(pairs.map(([,v])=>v)).size === slots.length ? pairs : slots.map(slot=>[slot,defaultFor(slot)]));

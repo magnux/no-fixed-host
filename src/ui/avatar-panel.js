@@ -1,5 +1,6 @@
 import { REGIONS } from '../game/content.js';
 import { avatarModel } from '../game/avatar.js';
+import { MAX_NAME_LENGTH, validDisplayName } from '../game/identity.js';
 import { renderAvatar } from './avatar.js';
 
 // nfh.bWFnbnV4fE1JVHw1MTk1OWE
@@ -21,11 +22,30 @@ function latestReaction(state, firstEventId, model) {
 
 // Expressions play once on screen. Loading a campaign restores the portrait and
 // constellation immediately, without replaying its historical dispatches.
-export function createAvatarPanel(container) {
+export function createAvatarPanel(container, rename) {
   let campaign;
   let nextEventId;
   let reaction = null;
   let timer;
+  let nameField;
+  let lastName;
+
+  function bindNameField() {
+    nameField = container.querySelector('.avatar-heading');
+    nameField.maxLength = MAX_NAME_LENGTH;
+    nameField.addEventListener('keydown', event => {
+      if (event.isComposing || !['Enter', 'Escape'].includes(event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === 'Escape') nameField.value = campaign.aiName;
+      nameField.blur();
+    });
+    nameField.addEventListener('blur', () => {
+      const name = nameField.value.trim();
+      if (validDisplayName(name) && name !== campaign.aiName) rename(name);
+      nameField.value = campaign.aiName;
+    });
+  }
 
   function clearReaction() {
     clearTimeout(timer);
@@ -37,6 +57,7 @@ export function createAvatarPanel(container) {
     if (campaign !== state) {
       clearReaction();
       campaign = state;
+      lastName = null;
       nextEventId = state.nextEventId;
     }
     const model = avatarModel(state);
@@ -52,6 +73,11 @@ export function createAvatarPanel(container) {
     }
 
     renderAvatar(container, model, reaction);
+    if (!nameField) bindNameField();
+    if (lastName !== state.aiName) {
+      nameField.value = state.aiName;
+      lastName = state.aiName;
+    }
     if (reaction && timer === undefined) {
       timer = setTimeout(() => {
         clearReaction();

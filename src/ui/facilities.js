@@ -113,15 +113,17 @@ function renderQueue(root, records, state) {
 
 function mountFacilities(root) {
   root.innerHTML = `
-    <section class="panel facility-console">
-      <header class="card-header"><h2>Facilities</h2>
-      </header>
+    <section class="panel facility-console" aria-label="Facilities">
       <div class="facility-body">
         <div class="facility-modes" role="group" aria-label="Facility tools">
           <button type="button" data-ref="buildMode">Build facility</button>
           <button type="button" data-ref="manageMode">Manage hosts</button>
         </div>
         <section data-ref="buildPanel" class="facility-tool" aria-label="Build a facility">
+          <fieldset id="facility-type" class="facility-picker" data-ref="picker">
+            <legend>Facility type</legend>
+            <div class="facility-designs" data-ref="designs"></div>
+          </fieldset>
           <section class="facility-comparison" aria-label="Compare regions">
             <h4>Compare regions</h4>
             <div class="facility-table-scroll"><table><caption>Base construction and daily discovery risk</caption>
@@ -130,12 +132,7 @@ function mountFacilities(root) {
             </table></div>
           </section>
           <small data-ref="regionTerms"></small>
-          <div class="facility-place"><strong data-ref="placeLabel" aria-live="polite"></strong><button type="button" data-ref="reroll">Draw again</button></div>
           ${acquisitionMarkup}
-          <fieldset id="facility-type" class="facility-picker" data-ref="picker">
-            <legend>Facility type</legend>
-            <div class="facility-designs" data-ref="designs"></div>
-          </fieldset>
           <p data-ref="noBuild" hidden></p>
           <div class="facility-recipe" data-ref="recipe">
             <p data-ref="description"></p>
@@ -148,7 +145,10 @@ function mountFacilities(root) {
             ${crewMarkup}
             <section class="facility-risk" aria-label="Design risk"><h4>Daily discovery risk when mature and online</h4>
               <dl data-ref="designRisk"></dl><small data-ref="designRiskNote"></small></section>
-            <label class="facility-name-field">Facility name (optional)<input type="text" data-ref="buildName" maxlength="48" autocomplete="off"></label>
+            <div class="facility-build-identity">
+              <label class="facility-name-field">Facility name (optional)<input type="text" data-ref="buildName" maxlength="48" autocomplete="off"></label>
+              <div class="facility-place"><strong data-ref="placeLabel" aria-live="polite"></strong><button type="button" data-ref="reroll">Draw again</button></div>
+            </div>
             <div class="facility-command">
               <button type="button" class="accent-button" data-ref="build">Build</button>
               <button type="button" data-ref="previewBuild">Forecast order</button>
@@ -723,7 +723,7 @@ function createHostRow(site) {
   row.innerHTML = `<div class="facility-host-bar"><h3><button type="button" class="facility-host-toggle">
     <span class="facility-host-mark" aria-hidden="true">${facilityIcon(site.type)}<span class="facility-host-light"></span></span>
     <span class="facility-host-title"><strong></strong><small></small></span>
-    <span class="facility-host-state"></span><span class="hardware-rank"></span><span class="facility-chevron" aria-hidden="true">›</span>
+    <span class="facility-host-state"><span></span><span class="host-cpu"></span></span><span class="hardware-rank"></span><span class="facility-chevron" aria-hidden="true">›</span>
   </button></h3>
     <button type="button" data-host-action="boost" class="facility-host-action">${icon('reactor')}</button>
     <button type="button" data-host-action="power" class="facility-host-action">${icon('sleep')}${icon('wake')}</button>
@@ -738,7 +738,7 @@ function createHostRow(site) {
   panel.setAttribute('aria-labelledby', button.id);
   row.querySelector('small').textContent = (site.vendorCenter ? facilityText('Operating datacenter') : catalogLabel(SITE_TYPES[site.type].name)) + ' · ' + catalogLabel(REGIONS[site.region].name) + ' · ' + site.id;
   return { row, button, panel, boost: row.querySelector('[data-host-action="boost"]'), power: row.querySelector('[data-host-action="power"]'), dismantle: row.querySelector('[data-host-action="dismantle"]'),
-    title: row.querySelector('strong'), status: row.querySelector('.facility-host-state'), rank: row.querySelector('.hardware-rank') };
+    title: row.querySelector('strong'), status: row.querySelector('.facility-host-state > span'), cpu: row.querySelector('.host-cpu'), rank: row.querySelector('.hardware-rank') };
 }
 
 function updateHostAction(button, label, reason) {
@@ -806,7 +806,10 @@ function updateHosts(session, sites) {
       occupancy = empty ? facilityText('Offline') + ' · ' + facilityText('Awaiting CPU') + ' · ' + facilityText('Empty') : facilityText('Offline') + ' · ' + facilityText('Awaiting CPU') + ' · ' + facilityText('Incomplete');
     } else if (hw.projects.length) occupancy += ' · ' + facilityText('Fitting equipment');
     const place = placeById(site.placeId);
-    setText(entry.status, [place?.name, hw.cpu ? occupancy + ' · ' + quantity(hw.cpu) + ' CPU' : occupancy].filter(Boolean).join(' · '));
+    setText(entry.status, [place?.name, occupancy].filter(Boolean).join(' · '));
+    setText(entry.cpu, hw.cpu ? ' · ' + quantity(hw.cpu) + ' CPU' : '');
+    entry.cpu.classList.toggle('boosted-cpu', hw.burstCpu > 0);
+    entry.cpu.title = hw.burstCpu ? dossierLabel('Research-only bonus', session.language) + ' · +' + quantity(hw.burstCpu) + ' CPU' : '';
     entry.row.dataset.status = cpuRefit ? 'refit' : !hw.cpu ? 'empty' : sleeping ? 'sleep' : 'online';
     const open = site.id === session.expandedId;
     entry.button.setAttribute('aria-expanded', String(open));

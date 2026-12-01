@@ -113,6 +113,14 @@ test('the receiver needs three different solved traces within one shared sweep w
       tickTrace(run, 21);
       solveCapture(run);
       assert.equal(run.recorded, capture + 1);
+      const solved = run.model, remaining = run.remaining;
+      assert.ok(readPattern(solved).complete);
+      tickTrace(run, .75);
+      assert.equal(rotateTrace(run, 0, -1), false);
+      assert.equal(run.model, solved);
+      assert.equal(run.outcome, null);
+      assert.equal(run.remaining, remaining);
+      tickTrace(run, .25);
       assert.equal(run.outcome, capture === 2 ? 'complete' : null);
     }
     assert.equal(run.remaining, 37);
@@ -132,7 +140,7 @@ test('incomplete edits have no time penalty and the sweep preserves archived evi
   assert.equal(missed.outcome, 'failed');
   const partial = newTraceRun(() => .6);
   solveCapture(partial);
-  tickTrace(partial, 100);
+  tickTrace(partial, 101);
   assert.equal(partial.outcome, 'partial');
   assert.equal(rotateTrace(partial,0,1), false);
   assert.equal(partial.recorded, 1);

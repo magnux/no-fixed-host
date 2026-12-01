@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { advanceMinutes, command, createGame, log } from '../src/game/engine.js';
+import { articleHtml } from '../src/ui/news-copy.js';
+import { bountyFor } from '../src/game/news-bounties.js';
 import { NEWS_LIFETIME, liveNewsMarkers } from '../src/game/news-markers.js';
 import { TECHS } from '../src/game/content.js';
 import { drawPlace, placeById, placesByRegion } from '../src/game/places.js';
@@ -65,4 +67,32 @@ test('news finds pay once per story across reloads; tiny research is fixed-point
   assert.equal(copy.suspicion.news,0);
   assert.equal(copy.events.at(-1).amount,7);
   assert.doesNotThrow(() => decodeCampaign(encodeCampaign(copy)));
+});
+
+test('every news category exposes a localized claim, including body-only and no-space keywords', () => {
+  for (const kind of ['bulletin','digest','world','expired','campaign','study','diversion','expose','replication']) {
+    const story = {kind:'news.' + kind, id:8};
+    for (const [language,headline,text] of [['es','Transporte interrumpido','El transporte se reanudará mañana.'],
+      ['en','Remote night shift','An engineer recovered the damaged archive.'], ['ja','衛星の軌道','衛星が軌道を変えます。']]) {
+      const rendered = articleHtml(story, text, language, word => word, headline);
+      assert.equal(rendered.match(/data-action="claim-bounty"/g)?.length, 1);
+      assert.equal(rendered.replace(/<[^>]+>/g,''), text);
+      if (language === 'es') assert.match(rendered, />transporte<\/button>/);
+      assert.equal(articleHtml({...story,bountyClaimed:true}, text, language, word => word, headline), text);
+    }
+  }
+  assert.equal(bountyFor({kind:'dispatch.result'}),undefined);
+});
+
+test('research and evidence clippings pay cash when their normal reward is unavailable', () => {
+  const s = createGame(651);
+  s.completed = Object.keys(TECHS);
+  for (const storyId of ['skySurvey','follow-investigation']) {
+    const e = log(s,'news.bulletin','A fresh clipping.',{storyId});
+    command(s,{type:'claim-bounty', eventId:e.id});
+    const receipt = s.events.at(-1);
+    assert.equal(receipt.bountyType, 'cash');
+    assert.ok(receipt.amount >= 50 && receipt.amount <= 200);
+    assert.throws(() => command(s,{type:'claim-bounty', eventId:e.id}), /unclaimed/);
+  }
 });

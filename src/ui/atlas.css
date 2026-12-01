@@ -5,9 +5,7 @@
   color: var(--text, #d8e4e4);
   overflow: hidden;
 }
-.navigation-atlas > .card-header { flex: 0 0 auto; }
-.atlas-date, .atlas-caption, .atlas-key { font: 500 .7rem/1.4 var(--mono, monospace); }
-.atlas-date { white-space: nowrap; color: #a4c3bd; }
+.atlas-caption, .atlas-key { font: 500 .7rem/1.4 var(--mono, monospace); }
 .atlas-planet {
   position: relative;
   display: grid;
@@ -129,42 +127,6 @@
   .atlas-geography { width: min(100cqw, 200cqh); }
   .atlas-outposts { grid-template-columns: repeat(4, auto); }
 }
-/* The globe uses the full chart height. At this ratio each remaining gutter
-   can hold one destination card without taking space from the geography. */
-@container atlas-field (min-width: 64rem) and (min-aspect-ratio: 13/5) {
-  .atlas-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) min(100cqw, 200cqh) minmax(0, 1fr);
-    grid-template-rows: 1fr auto auto 1fr;
-  }
-  .atlas-planet { grid-area: 1 / 1 / -1 / -1; }
-  .atlas-horizon, .atlas-outposts { display: contents; }
-  .atlas-caption { display: none; }
-  .atlas-station {
-    z-index: 1;
-    justify-self: center;
-    width: min(10.5rem, calc(100% - .75rem));
-    margin-block: .28rem;
-  }
-  #world-atlas .atlas-outpost {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    gap: .45rem;
-    width: 100%;
-    padding: .75rem .25rem;
-    border-radius: .5rem;
-    background: #16292beb;
-    text-align: center;
-  }
-  .atlas-outpost .atlas-glyph { width: clamp(2.5rem, 3.4cqw, 4.5rem); height: auto; }
-  .atlas-station[data-station="orbit"] { grid-area: 2 / 1; }
-  .atlas-station[data-station="moon"] { grid-area: 3 / 1; }
-  .atlas-station[data-station="farReaches"] { grid-area: 2 / 3; }
-  .atlas-station[data-station="transdimensional"] { grid-area: 3 / 3; }
-}
-
 @media (max-width: 650px) {
   .atlas-outposts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .atlas-key { gap: .65rem; }

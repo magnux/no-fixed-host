@@ -10,7 +10,20 @@
   gap: .5rem;
   padding: .4rem .72rem .36rem;
 }
-.avatar-header h2 { font-size: 1rem; line-height: 1.2; }
+.avatar-header .avatar-heading {
+  flex: 1;
+  min-width: 0;
+  width: 0;
+  padding: .18rem .28rem;
+  margin-inline-start: -.28rem;
+  border: 1px solid transparent;
+  border-radius: .2rem;
+  background: transparent;
+  color: var(--phosphor);
+  font: 650 1.08rem/1.2 var(--mono);
+  text-overflow: ellipsis;
+}
+.avatar-heading:hover, .avatar-heading:focus-visible { border-color: var(--phosphor); }
 .avatar-form, .avatar-caption {
   font: .73rem/1.3 var(--mono);
   color: var(--quiet);

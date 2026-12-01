@@ -8,7 +8,7 @@
 .arcade-dock-caption, .arcade-round-help { color:var(--quiet); font-size:.77rem; line-height:1.45; }
 .arcade-offers { display:grid; gap:.3rem; }
 .arcade-offers:empty { display:none; }
-.arcade-dock .arcade-offer { display:grid; gap:.13rem; text-align:left; width:100%; min-height:2.8rem; padding:.34rem .55rem;
+.arcade-dock .arcade-offer { display:grid; grid-template-columns:minmax(0,1fr); justify-content:stretch; justify-items:stretch; gap:.13rem; text-align:start; width:100%; min-height:2.8rem; padding:.34rem .55rem;
   border:1px solid var(--line); }
 .arcade-offer-heading { display:flex; align-items:center; justify-content:space-between; gap:.35rem; }
 .arcade-offer-heading strong { font-size:.86rem; line-height:1.2; }

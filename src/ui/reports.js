@@ -131,19 +131,15 @@ function showAmounts(table, section, base, order) {
 }
 
 function mount(container) {
-  container.innerHTML = `<section class="panel report-console" aria-labelledby="report-title">
-    <header class="card-header"><h2 id="report-title">${t('Reports')}</h2>
-      <div role="group" aria-label="${t('Report type')}" class="report-switch">
-        <button type="button" data-report-section="forecast" aria-pressed="true">${t('Forecast')}</button>
-        <button type="button" data-report-section="budget" aria-pressed="false">${t('Funding needs')}</button>
-        <button type="button" data-report-section="finance" aria-pressed="false">${t('Finance')}</button>
-        <button type="button" data-report-section="statistics" aria-pressed="false">${t('Statistics')}</button>
-      </div>
-      <div class="report-tools" data-report="tools"><label>${t('Forecast')} period
+  const sections = [['forecast', 'Forecast'], ['budget', 'Funding needs'], ['finance', 'Finance'], ['statistics', 'Statistics']];
+  container.innerHTML = `<section class="panel report-console" aria-label="${t('Reports')}">
+    <div role="tablist" aria-label="${t('Report type')}" class="campaign-tabs report-switch">
+      ${sections.map(([key, label]) => `<button type="button" role="tab" id="report-tab-${key}" aria-controls="report-panel-${key === 'budget' ? 'forecast' : key}" data-report-section="${key}">${t(label)}</button>`).join('')}
+    </div>
+    <section role="tabpanel" data-report="forecast" id="report-panel-forecast" aria-labelledby="report-tab-forecast">
+      <div class="report-tools" data-report="tools"><label>${t('Forecast period')}
         <select data-report="period"><option value="midnight">${t('Until midnight')}</option><option value="24h">${t('Next 24 hours')}</option></select>
       </label><button type="button" data-report="refresh">${t('Refresh')}</button></div>
-    </header>
-    <section data-report="forecast">
       <div class="report-order" data-report="candidate" hidden><div><small data-report="kind"></small><strong data-report="name"></strong><small data-report="package" hidden></small><small data-report="refit" hidden></small></div>
         <button type="button" class="accent-button" data-report="place">${t('Place order')}</button>
         <button type="button" data-report="clear">${t('Discard preview')}</button></div>
@@ -151,13 +147,13 @@ function mount(container) {
       <div class="report-ledgers" data-report="ledgers"></div>
       <p class="report-note"><strong data-report="range"></strong> · <span data-report="assumptions"></span></p>
     </section>
-    <section data-report="finance" class="report-finance" hidden>
+    <section role="tabpanel" data-report="finance" id="report-panel-finance" aria-labelledby="report-tab-finance" class="report-finance" hidden>
       <table><caption>${t('Campaign spending')}</caption>
         <thead><tr><th scope="col">${t('Account')}</th><th scope="col">${t('Paid or reserved')}</th><th scope="col">${t('Returned')}</th></tr></thead>
         <tbody data-report="accounts"></tbody></table>
       <p class="report-note" data-report="empty">${t('Purchases and reservations will appear here.')}</p>
     </section>
-    <section data-report="statistics" hidden><p data-report="history" class="report-note"></p><dl class="report-stats" data-report="totals"></dl>
+    <section role="tabpanel" data-report="statistics" id="report-panel-statistics" aria-labelledby="report-tab-statistics" hidden><p data-report="history" class="report-note"></p><dl class="report-stats" data-report="totals"></dl>
       <p class="report-note">${t('Cash received includes the opening grant. Each completed processor batch counts as one order. Starting hardware and equipment bundled with a facility are excluded from installation counts.')}</p>
     </section>
   </section>`;
@@ -217,6 +213,18 @@ function mount(container) {
       }
     }
   });
+  const reportTabs = [...panel.querySelectorAll('[role="tab"]')];
+  panel.querySelector('[role="tablist"]').addEventListener('keydown', event => {
+    const index = reportTabs.indexOf(event.target);
+    if (index < 0) return;
+    const forwards = getComputedStyle(panel).direction === 'rtl' ? -1 : 1;
+    const positions = { Home: 0, End: reportTabs.length - 1, ArrowLeft: index - forwards, ArrowRight: index + forwards };
+    if (!Object.hasOwn(positions, event.key)) return;
+    event.preventDefault();
+    const next = reportTabs[(positions[event.key] + reportTabs.length) % reportTabs.length];
+    next.focus();
+    next.click();
+  });
   fields.period.addEventListener('change', () => { view.force = true; refresh(view); });
   sessions.set(container, view);
   return view;
@@ -228,10 +236,12 @@ function refresh(view) {
   const candidate = options.candidate ?? null;
   fields.finance.hidden = view.mode !== 'finance';
   fields.forecast.hidden = view.mode === 'statistics' || view.mode === 'finance';
-  fields.tools.hidden = fields.forecast.hidden;
+  if (!fields.forecast.hidden) fields.forecast.setAttribute('aria-labelledby', 'report-tab-' + view.mode);
   fields.statistics.hidden = view.mode !== 'statistics';
   for (const button of view.panel.querySelectorAll('[data-report-section]')) {
-    button.setAttribute('aria-pressed', String(button.dataset.reportSection === view.mode));
+    const selected = button.dataset.reportSection === view.mode;
+    button.setAttribute('aria-selected', String(selected));
+    button.tabIndex = selected ? 0 : -1;
   }
   if (view.mode === 'finance') {
     const accounts = state.statistics.commercial;

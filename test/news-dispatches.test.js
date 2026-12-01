@@ -47,7 +47,7 @@ test('the catalog describes every campaign role, and the rescue game has no ordi
   assert.deepEqual(s.dispatch.offers.map(o=>o.gameId),['toll-skimmer']);
   log(s,'news.bulletin','City report.',{storyId:'tollTokens'});
   assert.equal(s.dispatch.offers.length,1);
-  advanceMinutes(s,720);
+  advanceMinutes(s,1440);
   assert.equal(s.dispatch.offers.length,2);
   assert.equal(s.dispatch.nextId,4);
 });
@@ -67,7 +67,7 @@ test('each pair of eligible rotation or facility triggers publishes one offer ac
       const seen = new Set(), all = new Set();
       for (let step = 1; step <= 32; step++) {
         actual.minute = baseline.minute = 0;
-        actual.hour = baseline.hour = step * (source === 'rotation' ? 6 : 72);
+        actual.hour = baseline.hour = step * (source === 'rotation' ? 12 : 72);
         if (source === 'rotation') {
           updateAttention(actual);
           issueAttention(baseline, rotation);
@@ -86,6 +86,19 @@ test('each pair of eligible rotation or facility triggers publishes one offer ac
       assert.equal(actual.dispatch.nextId,baseline.dispatch.nextId);
     }
   }
+});
+
+test('a busy campaign still files more articles than arcade invitations', () => {
+  const s = createGame(72);
+  const seen = new Set(s.dispatch.offers.map(offer => offer.eventId));
+  for (let hour=0; hour<15*24; hour++) {
+    attentionEvent(s, {kind:'site.online', siteId:s.sites[0].id});
+    advanceMinutes(s,60);
+    for (const offer of s.dispatch.offers) seen.add(offer.eventId);
+  }
+  const articles = s.events.filter(e => e.kind.startsWith('news.'));
+  assert.equal(articles.filter(e => e.desk === 'City wire').length,15);
+  assert.ok(seen.size > 1 && articles.length > seen.size);
 });
 
 test('offers keep their host, order, research lab or city dateline through settlement and reload', () => {

@@ -67,6 +67,7 @@ const terms = [
   ["Research", "Forschung", "Recherche", "Rannsachadh", "Ricerca", "Pesquisa", "Исследования", "Forskning", "研究", "연구", "研究", "研究", "الأبحاث"],
   ["Activity", "Aktivität", "Activité", "Gnìomhachd", "Attività", "Atividade", "Журнал", "Aktivitet", "活動履歴", "활동", "动态", "活動", "النشاط"],
   ["Reports", "Berichte", "Rapports", "Aithisgean", "Rapporti", "Relatórios", "Отчёты", "Rapporter", "レポート", "보고서", "报告", "報告", "التقارير"],
+  ["Interventions", "Interventionen", "Interventions", "Eadar-theachdan", "Interventi", "Intervenções", "Вмешательства", "Insatser", "介入", "개입", "干预", "干預", "التدخلات"],
   ["Knowledge", "Wissen", "Connaissances", "Eòlas", "Conoscenze", "Conhecimento", "Энциклопедия", "Kunskap", "知識ベース", "지식 자료실", "知识库", "知識庫", "دليل المعرفة"],
   ["Statistics", "Statistik", "Statistiques", "Staitistig", "Statistiche", "Estatísticas", "Статистика", "Statistik", "統計", "통계", "统计", "統計", "الإحصاءات"],
   ["Library", "Bibliothek", "Bibliothèque", "Leabharlann", "Biblioteca", "Biblioteca", "Библиотека", "Bibliotek", "ライブラリ", "자료실", "资料库", "資料庫", "المكتبة"],

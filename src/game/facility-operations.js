@@ -1,6 +1,7 @@
 import { REGIONS, SITE_TYPES } from './content.js';
 import { geographyRoll } from './geography.js';
 import { drawPlace, placeById } from './places.js';
+import { validDisplayName as validFacilityName } from './identity.js';
 import { installedEquipment, siteHardware } from './equipment.js';
 
 export { regionFactors, regionalSpec } from './geography.js';
@@ -17,10 +18,7 @@ const siteLabels = {
 
 const significantNumbers = [7, 13, 23, 42, 64, 128, 256, 404, 512, 1024, 4096, 8192];
 
-export function validFacilityName(name) {
-  return typeof name === 'string' && name === name.trim() && name.length > 0 && name.length <= 48 &&
-    !/[\u0000-\u001F\u007F-\u009F]/u.test(name);
-}
+export { validFacilityName };
 
 export function facilityName(state, type, region, serial, explicitName, designLabel, placeId) {
   if (explicitName !== undefined && typeof explicitName !== 'string') throw new Error('Enter a facility name.');

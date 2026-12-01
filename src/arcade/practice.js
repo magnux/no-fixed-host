@@ -80,7 +80,7 @@ export async function openPractice(game, mount, { closeLabel = 'Back to tester',
   let mountError;
 
   function start() {
-    round?.dispose();
+    round?.dispose({ handingOff: false });
     // A prototype can bind events directly to its stage or controls.
     // Replace both roots so a replay gets a completely new set of listeners.
     const stage = document.createElement('div');

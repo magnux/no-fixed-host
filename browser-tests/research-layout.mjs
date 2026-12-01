@@ -68,7 +68,7 @@ test('ranked topics explain host restrictions, fieldwork pace and spare capacity
   assert.match(await field('note').innerText(), /maximum pace/);
   await topic('internetTrafficManipulation').click();
   assert.match(await field('note').innerText(), /higher priorities cannot use/);
-  await page.locator('#jobs').press('End');
+  await page.locator('#jobs').press('Home');
   assert.match(await topic('robotics').innerText(), /No research CPU here/);
   await topic('robotics').click();
   assert.match(await field('note').innerText(), /boost an eligible host/);

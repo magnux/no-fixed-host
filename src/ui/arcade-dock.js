@@ -19,17 +19,6 @@ function targetName(state, offer) {
   const site = state.sites.find(s => s.id === offer.siteId) || state.builds.find(b => b.id === offer.siteId);
   return site?.name || (offer.region && catalogLabel(REGIONS[offer.region].name)) || '';
 }
-function reasonText({ reason, readyAt }) {
-  if (reason === 'used' && readyAt) return text('Played · returns ', 'Jugado · vuelve ') + campaignStamp(readyAt, menuLanguage());
-  if (reason === 'cooldown') return text('Returns ', 'Regresa el ') + campaignStamp(readyAt, menuLanguage());
-  const reasons = {
-    used: ['Played', 'Ya jugado'], expired: ['Expired', 'Caducado'],
-    ended: ['Campaign ended', 'Partida terminada'], tip: ['Resolve the tip first', 'Resuelve el aviso'],
-    active: ['Another round is open', 'Ya hay una partida abierta'], research: ['No eligible research', 'Sin investigación disponible'],
-    target: ['Target no longer available', 'Objetivo ya no disponible'],
-  };
-  return reasons[reason] ? text(...reasons[reason]) : '';
-}
 function identity(state, active) {
   return active ? [state.regionSeed, active.eventId, active.gameId, active.startedAt].join('/') : '';
 }
@@ -268,24 +257,15 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
     const offers = [];
     const seen = new Set();
     for (const marker of dispatch.offers.slice().reverse()) {
-      if (marker.expiresAt <= now) continue;
+      if (marker.used || marker.expiresAt <= now || seen.has(marker.gameId)) continue;
       const availability = dispatchAvailability(state, marker);
-      const key = marker.gameId;
-      const prior = seen.has(key) && offers.find(offer => offer.marker.gameId === key);
-      if (prior) {
-        // Prefer the available opportunity when a prior target has already closed.
-        if (!availability.reason && prior.availability.reason) {
-          prior.marker = marker;
-          prior.availability = availability;
-        }
-      } else {
-        seen.add(key);
-        offers.push({ marker, availability });
-      }
+      if (availability.reason) continue;
+      seen.add(marker.gameId);
+      offers.push(marker);
     }
     const effects = Object.entries(dispatch.effects).filter(([,effect]) => effect.endsAt > now);
-    const next = JSON.stringify([menuLanguage(), active, offers.map(({ marker, availability }) =>
-      [marker.eventId, marker.rank, marker.placeId, targetName(state, marker), availability.reason, availability.readyAt]), effects, dispatch.lastResult, pending?.eventId, Boolean(state.interventions.tip), message]);
+    const next = JSON.stringify([menuLanguage(), active, offers.map(marker =>
+      [marker.eventId, marker.rank, marker.placeId, targetName(state, marker)]), effects, dispatch.lastResult, pending?.eventId, Boolean(state.interventions.tip), message]);
     if (signature === next) return;
     signature = next;
     const focusedId = main.contains(document.activeElement) && document.activeElement.dataset.eventId;
@@ -307,29 +287,16 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
       main.append(end);
       return;
     }
-    if (message) main.append(make('p', 'arcade-dock-caption', message));
-    if (dispatch.lastResult) {
-      const result = make('p', 'arcade-dock-result', resultText(dispatch.lastResult));
-      result.dataset.dispatchResult = '';
-      result.tabIndex = -1;
-      result.setAttribute('role', 'status');
-      main.append(result);
-    }
-    for (const [gameId, effect] of effects) {
-      const badge = make('p', 'arcade-dock-effect');
-      badge.append(make('strong', '', arcadeEffectLabel(gameId,effect.score,menuLanguage())), make('small','',[targetName(state,effect),text('Until ', 'Hasta el ') + campaignStamp(effect.endsAt, menuLanguage())].filter(Boolean).join(' · ')));
-      main.append(badge);
-    }
     const list = make('div', 'arcade-offers');
-    for (const { marker, availability } of offers) {
+    for (const marker of offers) {
       const game = catalog.get(marker.gameId);
       if (!game) continue;
       const button = make('button', 'arcade-offer');
       button.type = 'button';
       button.dataset.action = 'play-dispatch';
       button.dataset.eventId = marker.eventId;
-      button.disabled = Boolean(pending || availability.reason);
-      const label = pending?.eventId === marker.eventId ? text('Loading…', 'Cargando…') : reasonText(availability);
+      button.disabled = Boolean(pending);
+      const label = pending?.eventId === marker.eventId ? text('Loading…', 'Cargando…') : '';
       const role = arcadeRole(game.id, menuLanguage(), marker.rank);
       const rank = rankLabel(marker.rank, menuLanguage());
       button.dataset.rank = marker.rank;
@@ -358,6 +325,20 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
     main.append(make('p', 'arcade-dock-caption', offers.length ?
       text('One try per offer. Each game returns after 3 campaign days.', 'Un intento por encargo. Cada juego vuelve tras 3 días de campaña.') :
       text('New opportunities appear as the campaign advances.', 'Aparecen encargos a medida que avanza la campaña.')));
+    if (message) main.append(make('p', 'arcade-dock-caption', message));
+    const last = dispatch.lastResult;
+    if (last && (last.amount > 0 || last.endsAt || last.banked)) {
+      const result = make('p', 'arcade-dock-result', resultText(dispatch.lastResult));
+      result.dataset.dispatchResult = '';
+      result.tabIndex = -1;
+      result.setAttribute('role', 'status');
+      main.append(result);
+    }
+    for (const [gameId, effect] of effects) {
+      const badge = make('p', 'arcade-dock-effect');
+      badge.append(make('strong', '', arcadeEffectLabel(gameId,effect.score,menuLanguage())), make('small','',[targetName(state,effect),text('Until ', 'Hasta el ') + campaignStamp(effect.endsAt, menuLanguage())].filter(Boolean).join(' · ')));
+      main.append(badge);
+    }
     if (focusedId) list.querySelector('[data-event-id="' + CSS.escape(focusedId) + '"]:not(:disabled)')?.focus({preventScroll:true});
   }
 

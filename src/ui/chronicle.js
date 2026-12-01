@@ -77,7 +77,7 @@ function openPages(title, pages, options, { start = 0, story = false } = {}) {
     const page = pages[index];
     progress.textContent = t(title) + ' · ' + (index + 1) + ' / ' + pages.length;
     h.textContent = page.title;
-    description.innerHTML = articleHtml(page.event, page.text, language, esc);
+    description.innerHTML = articleHtml(page.event, page.text, language, esc, page.title);
     receipt.textContent = '';
     where.textContent = page.meta || '';
     where.hidden = !where.textContent;
@@ -142,8 +142,7 @@ const same = (list, previous) => list.length === previous.length && list.every((
 function mount(view) {
   const language = menuLanguage();
   const t = label => translate(language, label);
-  view.innerHTML = `<section class="panel chronicle-console" aria-labelledby="journal-title">
-    <header class="card-header"><h2 id="journal-title">${t('Activity log')}</h2><span class="tag" data-field="total"></span></header>
+  view.innerHTML = `<section class="panel chronicle-console" aria-label="${t('Activity log')}">
     <section class="chronicle-warnings" data-field="warnings" aria-label="${t('Operational warnings')}"></section>
     <section class="chronicle-world" data-field="world" aria-label="${t('Active world stories')}"></section>
     <div class="chronicle-filters">
@@ -153,6 +152,7 @@ function mount(view) {
         <button type="button" data-field="all">${t('Select all')}</button><button type="button" data-field="none">${t('Clear selection')}</button>
       </details>
       <button type="button" data-field="latest">${t('Read latest dispatches')}</button>
+      <small data-field="total"></small>
     </div>
     <ul class="event-list chronicle-list" data-field="list"></ul><p class="chronicle-empty" data-field="empty" hidden></p>
     <div class="chronicle-pager"><button type="button" data-field="newer">${t('Newer')}</button><small data-field="page"></small><button type="button" data-field="older">${t('Older')}</button></div>

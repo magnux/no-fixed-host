@@ -76,6 +76,9 @@ export function issueAttention(state, ids, event = null, thin = false) {
   const minute = now(state);
   d.offers = d.offers.filter(o => o.expiresAt > minute);
   d.passed = d.passed.filter(o => o.expiresAt > minute);
+  // Share one editorial slot per half-day across scheduled and facility prompts.
+  // lastOffered includes unpublished slots, so a busy build queue cannot flood the dock.
+  if (thin && Object.values(d.lastOffered).some(issued => minute - issued < DAY / 2)) return;
   const reserved = thin ? [...d.offers, ...d.passed] : d.offers;
   const candidates = [];
   for (const gameId of ids) {

@@ -1,5 +1,6 @@
 const languages = ['en', 'es', 'de', 'fr', 'gd', 'it', 'pt-BR', 'ru', 'sv', 'ja', 'ko', 'zh-Hans', 'yue-HK', 'ar-SA'];
 const rows = [
+  ['Edit AI name', 'Editar nombre de la IA', 'KI-Namen bearbeiten', 'Modifier le nom de l’IA', 'Deasaich ainm na h-inntinn fuadain', 'Modifica nome IA', 'Editar nome da IA', 'Изменить имя ИИ', 'Ändra AI:ns namn', 'AIの名前を編集', 'AI 이름 편집', '编辑 AI 名称', '編輯 AI 名稱', 'تعديل اسم الذكاء الاصطناعي'],
   ['AI avatar', 'Avatar de la IA', 'KI-Avatar', 'Avatar de l’IA', 'Avatar na h-inntinn fhuadain', 'Avatar dell’IA', 'Avatar da IA', 'Аватар ИИ', 'AI-avatar', "AIアバター", "AI 아바타", "AI 化身", "AI 化身", "الصورة الرمزية للذكاء الاصطناعي"],
   ['Terminal', 'Terminal', 'Terminal', 'Terminal', 'Tèirmineal', 'Terminale', 'Terminal', 'Терминал', 'Terminal', "端末", "단말기", "终端", "終端機", "الطرفية"],
   ['Face', 'Rostro', 'Gesicht', 'Visage', 'Aodann', 'Volto', 'Rosto', 'Лицо', 'Ansikte', "顔", "얼굴", "面孔", "面孔", "الوجه"],

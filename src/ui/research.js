@@ -4,7 +4,6 @@ import { eligibleCpu, researchScheduleDetails, validPriority } from '../game/res
 import { researchProgress, SAFETY_GUIDANCE } from '../game/research.js';
 import { rentalRefund } from '../game/commercial-research.js';
 import { WORK_UNITS } from '../game/work-order.js';
-import { icon } from './icons.js';
 import { navigateDirectory } from './directory-keys.js';
 import { catalogLabel, menuLanguage } from './localization.js';
 import { dossierFormat, dossierLabel, localizedResearchText } from './dossier-translations.js';
@@ -95,14 +94,12 @@ function selectProject(view, id, follow = false) {
 }
 
 function mount(container) {
-  container.innerHTML = `<section class="panel research-console" aria-labelledby="research-title">
-    <header class="card-header"><h2 id="research-title">${icon('research')}<span data-label="Research"></span></h2><span class="tag" data-field="count"></span>
-      <small class="research-rank-hint" id="research-rank-hint" role="tooltip" data-label="Higher ranks go first. Equal ranks share eligible CPU. Lower ranks use capacity that higher ranks cannot use."></small>
-    </header>
+  container.innerHTML = `<section class="panel research-console" aria-label="${catalogLabel('Research')}">
+    <small class="research-rank-hint" id="research-rank-hint" role="tooltip" data-label="Higher ranks go first. Equal ranks share eligible CPU. Lower ranks use capacity that higher ranks cannot use."></small>
     <div class="research-columns">
       <div class="research-directory" aria-label="Research projects" data-field="directory"></div>
       <article class="research-dossier" data-field="dossier" aria-labelledby="research-detail-title">
-        <small data-field="branch"></small><h3 id="research-detail-title" data-field="title" tabindex="-1"></h3>
+        <div class="research-detail-meta"><small data-field="branch"></small><small data-field="count"></small></div><h3 id="research-detail-title" data-field="title" tabindex="-1"></h3>
         <div class="research-description">
           <p data-field="description"></p>
           <small class="research-funding-note" id="research-funding-note" data-field="funding">

@@ -35,6 +35,21 @@ async function openCampaign(t, state, locale = 'en-US') {
   return page;
 }
 
+test('edit the AI name on the portrait, cancel a draft and reload the campaign', async t => {
+  const state = createGame(12);
+  const page = await openCampaign(t, state);
+  const field = page.getByRole('textbox', { name: 'Edit AI name' });
+  assert.equal(await field.inputValue(), state.aiName);
+  await field.fill('Quasar 12');
+  await field.press('Enter');
+  await field.fill('Uncommitted');
+  await field.press('Escape');
+  assert.equal(await field.inputValue(), 'Quasar 12');
+  await page.reload();
+  await field.waitFor();
+  assert.equal(await field.inputValue(), 'Quasar 12');
+});
+
 test('completing research evolves the portrait in place from Terminal to Face to Presence', async t => {
   const state = createGame(0);
   command(state, {type:'allocate', jobs:0});

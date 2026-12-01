@@ -1,8 +1,10 @@
 import { keyboardForGame } from './keyboard.js';
+import { holdKeysAfterRound, beginArcadeKeyboard } from './keyboard-handoff.js';
 
 // Mount a prototype in either the tester or a campaign dispatch. Each round owns
 // its listeners and animation clock. Campaign simulation time is independent.
 export function createArcadeRound({ gameId, keyboard = keyboardForGame(gameId), stage, controls, hud, status, language, seed = Math.floor(Math.random() * 0x100000000), variant, stageId, practice = false, onScore, audio = {}, finish, acceptsKeys, keyRoot, onError }) {
+  beginArcadeKeyboard();
   let active = true;
   let paused = false;
   let frameId = 0;
@@ -115,8 +117,9 @@ export function createArcadeRound({ gameId, keyboard = keyboardForGame(gameId), 
   window.addEventListener('blur', clearInputs);
   document.addEventListener('visibilitychange', visibilityChanged);
 
-  function dispose() {
+  function dispose({ handingOff = true } = {}) {
     if (!active) return;
+    if (handingOff) holdKeysAfterRound();
     active = false;
     cancelAnimationFrame(frameId);
     keyRoot.removeEventListener('keydown', keydown);

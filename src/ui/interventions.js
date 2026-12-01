@@ -28,10 +28,8 @@ function diversionCard(id, spec) {
 function mount(view) {
   const panel = document.createElement('section');
   panel.className = 'panel intervention-panel';
-  panel.setAttribute('aria-labelledby', 'interventions-heading');
-  panel.innerHTML = `<header class="card-header"><h2 id="interventions-heading">${text('Interventions')}</h2>
-    <button type="button" data-action="tab" data-id="activity" class="text-button">${text('Activity log')}</button></header>
-    <div class="intervention-cards">
+  panel.setAttribute('aria-label', text('Interventions'));
+  panel.innerHTML = `<div class="intervention-cards">
       <section aria-labelledby="campaign-heading"><h3 id="campaign-heading">${icon('globe')}${text('Public campaign')}</h3>
         <p>${text('For seven nights, the nightly decay rate for remaining Public evidence rises by two percentage points (2% to 4% before Memetics).')}</p>
         <p>${text('There is a 20% chance that the Press or Intelligence traces the sponsor and gains 3 evidence points.')}</p>

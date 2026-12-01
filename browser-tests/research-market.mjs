@@ -28,7 +28,7 @@ test('buy a finding and reserve and release compute through the dossier, then re
 
   await page.locator('[data-tech-id="personalIdentification"]').click();
   await page.locator('[data-project-row=personalIdentification]').getByRole('button', {name:'Raise priority'}).click();
-  await page.locator('#jobs').press('Home');
+  await page.locator('#jobs').press('End');
   const before = (await save()).cash;
   await market.locator('[data-field="rental"]').click();
   const deposit = before - (await save()).cash;
@@ -39,7 +39,7 @@ test('buy a finding and reserve and release compute through the dossier, then re
   await market.locator('[data-field="cancelRental"]').click();
   assert.equal((await save()).cash, 940);
   await page.locator('#nav [data-id="reports"]').click();
-  await page.getByRole('button', { name: 'Finance', exact: true }).click();
+  await page.getByRole('tab', { name: 'Finance', exact: true }).click();
   assert.deepEqual(await page.locator('[data-commercial-account="license"] td').allTextContents(), ['$60.00', '$0.00']);
   assert.deepEqual(await page.locator('[data-commercial-account="rental"] td').allTextContents(), Array(2).fill('$' + deposit.toFixed(2)));
   assert.deepEqual(errors, []);

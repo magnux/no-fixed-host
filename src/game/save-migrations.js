@@ -1,4 +1,5 @@
 import { SITE_TYPES } from './content.js';
+import { initialAIName } from './identity.js';
 import { validCommercialProject } from './commercial-research.js';
 import { researchProjects } from './research-tasks.js';
 import { researchTicksPerMinute, validOrderFunding, WORK_UNITS } from './work-order.js';
@@ -94,4 +95,8 @@ function upgrade14(campaign) {
 }
 
 // Each step mutates only a freshly parsed copy of the previous format.
-export const migrations = new Map([[12, upgrade12], [13, upgrade13], [14, upgrade14]]);
+function upgrade15(campaign) {
+  campaign.aiName = initialAIName(campaign.regionSeed);
+}
+
+export const migrations = new Map([[12, upgrade12], [13, upgrade13], [14, upgrade14], [15, upgrade15]]);

@@ -27,23 +27,56 @@ function wordIndex(text, phrase) {
   return -1;
 }
 
-export function articleHtml(event, text, language, escape) {
+const segmenters = new Map();
+const keywords = new WeakMap();
+const commonWords = new Set(('the a an of on at in from into out they that this those their them other after before with how ' +
+  'una uno las los sus que para unos desde tras sobre pero der die das des den dem und mit ein eine einer le les des ses ' +
+  'une dans sur pour aux avec est un del degli il al por com uma dos das ou et').split(' '));
+function articleWords(text, language) {
+  if (typeof Intl.Segmenter === 'function') {
+    if (!segmenters.has(language)) segmenters.set(language, new Intl.Segmenter(language, {granularity:'word'}));
+    return [...segmenters.get(language).segment(text)].filter(word => word.isWordLike);
+  }
+  return [...text.matchAll(/[\p{L}\p{M}\p{N}]+/gu)].map(match => ({segment:match[0], index:match.index}));
+}
+
+// Seek a subject shared by the localized headline and body. When an editor used
+// different wording in the lead, choose a prominent body word in that language.
+function subjectWord(text, headline, language) {
+  const titleWords = new Set(articleWords(headline, language).map(w => w.segment.toLocaleLowerCase(language)));
+  const words = articleWords(text, language);
+  let best, highest = -1;
+  for (const word of words) {
+    const key = word.segment.toLocaleLowerCase(language);
+    if (commonWords.has(key) || !/\p{L}/u.test(key)) continue;
+    const score = (titleWords.has(key) ? 100 : 0) + Math.min(key.length, 14);
+    if (score > highest) { best = word; highest = score; }
+  }
+  return best ?? words[0];
+}
+
+export function articleHtml(event, text, language, escape, headline = event?.headline ?? '') {
   const bounty = bountyFor(event);
   if (!bounty || event.bountyClaimed) return escape(text);
   const base = language.split('-')[0];
-  // Editions without a translation retain the original prose. A translation such as
-  // Spanish “sal” must not split the English word “salt” into two elements.
   const editionWords = translations[event.storyId];
   const anchor = editionWords?.[language] ?? editionWords?.[base] ?? bounty[base];
   const words = text === event.text || !anchor ? [bounty.word] : [anchor, bounty.word];
-  for (const word of words) {
-    // The editor chose this exact word in the translated article. It can touch an
-    // adjacent ideograph or Korean particle without a space between them.
+  let hit;
+  for (const word of words.filter(Boolean)) {
     const joined = word === anchor && /[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}\p{Script=Hangul}]/u.test(word);
     const index = joined ? text.indexOf(word) : wordIndex(text, word);
-    if (index === -1) continue;
-    return escape(text.slice(0,index)) + '<button type="button" class="news-keyword" data-action="claim-bounty" data-event-id="' +
-      Number(event.id) + '">' + escape(word) + '</button>' + escape(text.slice(index + word.length));
+    if (index >= 0) { hit = {index, segment:word}; break; }
   }
-  return escape(text);
+  if (!hit) {
+    const cached = keywords.get(event);
+    if (cached?.language === language && cached.text === text && cached.headline === headline) hit = cached.hit;
+    else {
+      hit = subjectWord(text, headline, language);
+      keywords.set(event, {language, text, headline, hit});
+    }
+  }
+  if (!hit) return escape(text);
+  return escape(text.slice(0, hit.index)) + '<button type="button" class="news-keyword" data-action="claim-bounty" data-event-id="' +
+    Number(event.id) + '">' + escape(hit.segment) + '</button>' + escape(text.slice(hit.index + hit.segment.length));
 }

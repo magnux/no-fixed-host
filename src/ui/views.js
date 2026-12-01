@@ -1,5 +1,4 @@
 import { articleHtml, datelineText } from './news-copy.js';
-import { interventionText } from './intervention-language.js';
 import { campaignStamp } from '../game/calendar.js';
 import { EQUIPMENT, GROUPS, REGIONS, SITE_TYPES, TECHS } from '../game/content.js';
 import { siteHardware } from '../game/engine.js';
@@ -53,7 +52,7 @@ function eventRows(events, limit) {
     const readChapter = chapter && event.kind !== 'campaign.started' ? btn(t('Read chapter'), 'chapter', 'data-id="' + chapter + '"', 'text-button') : '';
     const desk = changesCoverage(event) ? t('Investigation update') : isNews(event) ? (event.desk || t('Bulletin')) : '';
     return '<li data-kind="' + category + '"><time>' + stamp(event.hour, event.minute) + (desk ? ' · ' + esc(desk) : '') + (isNews(event) ? ' · ' + esc(datelineText(event, menuLanguage())) : '') + '</time>' +
-      '<div>' + headline + '<span>' + articleHtml(event, dispatch.text, menuLanguage(), esc) + '</span>' + readChapter + '</div></li>';
+      '<div>' + headline + '<span>' + articleHtml(event, dispatch.text, menuLanguage(), esc, dispatch.headline) + '</span>' + readChapter + '</div></li>';
   }).join('');
 }
 
@@ -172,11 +171,10 @@ export function objectivePanel(s) {
     <h2>${esc(hudText(title))}</h2></div>${shortcut}</div><p>${esc(hudText(desc))}</p>`;
 }
 export function suspicionPanel({ level, cause, rows, insight }) {
-  const actions = btn(interventionText('Interventions', menuLanguage()), 'tab', 'data-id="interventions"', 'text-button');
   if (level === 'protected') {
     const text = cause === 'apotheosis' ? 'Apotheosis puts your network beyond discovery.' :
       'Investigators can begin tracing your hosts when opening protection ends.';
-    return cardHeader(hudText('Group suspicion'), tag(hudText('Protected'), 'green') + actions) + '<p class="awareness-protected">' + hudText(text) + '</p>';
+    return cardHeader(hudText('Group suspicion'), tag(hudText('Protected'), 'green')) + '<p class="awareness-protected">' + hudText(text) + '</p>';
   }
 
   const groups = rows.map(({ id, danger, suspicion, outlook }) => {
@@ -192,5 +190,5 @@ export function suspicionPanel({ level, cause, rows, insight }) {
       <small class="danger-forecast"><span class="outlook-emoji" role="img" aria-label="${aria(danger.label, 'Discovery outlook')}">${danger.emoji}</span> ${hudText(forecastLabel)} · <span class="danger-label">${hudReading(outlook)}</span></small>
     </div>`;
   });
-  return cardHeader(hudText('Group suspicion'), actions) + '<div class="sus-list">' + groups.join('') + '</div>';
+  return cardHeader(hudText('Group suspicion')) + '<div class="sus-list">' + groups.join('') + '</div>';
 }

@@ -24,7 +24,7 @@ A sleeping host with installed processors can preserve a copy through a discover
 
 ## Investigations
 
-Open **Group suspicion → Interventions**. Each intervention has its own cooldown measured from purchase. Evidence measures what a group has already accumulated. Detection intensity measures how quickly it can find new hosts.
+Open **Interventions**. Each intervention has its own cooldown measured from purchase. Evidence measures what a group has already accumulated. Detection intensity measures how quickly it can find new hosts.
 
 | Intervention | Price and requirements | Benefit and cost to the network | Cooldown |
 | --- | --- | --- | --- |

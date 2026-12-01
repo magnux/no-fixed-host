@@ -1,4 +1,5 @@
 import { campaignDay, utcMinuteOfDay } from './calendar.js';
+import { cityWireEdition } from './city-wire.js';
 import { correspondents } from './correspondents.js';
 import { geographyRoll } from './geography.js';
 import { placeById } from './places.js';
@@ -112,6 +113,10 @@ export function updateNewsDesk(state, minute, log) {
   }
   const daysElapsed = campaignDay(minute) - 1;
   const time = utcMinuteOfDay(minute);
+  if (time === 21 * 60) {
+    const { storyId, beat, count, headline, text } = cityWireEdition(state.regionSeed, daysElapsed);
+    log(state, 'news.bulletin', text, { storyId, desk:'City wire', beat, count, headline });
+  }
   if (time === 5 * 60 && daysElapsed % 4 === 0) publishFeature(state, log);
   if (time === DAY / 2 && daysElapsed >= 5 && (daysElapsed - 5) % 4 === 0) {
     const edition = (daysElapsed - 5) / 4;

@@ -11,8 +11,7 @@ import { dossierFormat, dossierLabel, localizedDesignText, localizedResearchText
 const sessions = new WeakMap();
 
 function mount(root) {
-  root.innerHTML = `<section class="panel research-console knowledge-console">
-    <header class="card-header"><h2>${icon('knowledge')}<span data-label="Knowledge"></span></h2></header>
+  root.innerHTML = `<section class="panel research-console knowledge-console" aria-label="${catalogLabel('Knowledge')}">
     <div class="research-filters">
       <label><span data-label="Section"></span> <select id="knowledge-category"><option value="">All sections</option></select></label>
       <label><span data-label="Search"></span> <input id="knowledge-search" type="search" placeholder="Name or keyword"></label>

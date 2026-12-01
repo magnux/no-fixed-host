@@ -19,17 +19,14 @@
   </head>
   <body>
     <a class="skip" href="#workspace">Skip to game</a>
-    <header class="mast">
-      <div class="mast-inner">
-        <div class="brand">
-          <img src="./src/ui/mark.svg" alt="" width="36" height="36" /><span
-            >No Fixed Host</span
-          >
-        </div>
+    <main id="workspace" tabindex="-1">
+      <header class="status-bar">
         <span class="threat-indicator" id="threat-indicator" role="status" aria-atomic="true">
           <span class="threat-signal" aria-hidden="true"><i></i><i></i><i></i></span>
           <span class="threat-label"></span>
         </span>
+        <div class="stats" id="stats" role="group" aria-label="Campaign resources"></div>
+        <time id="game-date"></time>
         <details id="menu" class="menu">
           <summary aria-label="Campaign menu" title="Campaign menu">
             <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
@@ -38,6 +35,7 @@
             Menu
           </summary>
           <div class="menu-list">
+            <div class="brand"><img src="./src/ui/mark.svg" alt="" width="32" height="32"><span>No Fixed Host</span></div>
             <button data-shell-open="title">Title screen</button>
             <button data-shell-open="saves">Save library</button>
             <button data-shell-open="options">Options</button>
@@ -45,17 +43,7 @@
           </div>
         </details>
         <input type="file" id="file" accept=".json,application/json" hidden />
-      </div>
-    </header>
-    <main id="workspace" tabindex="-1">
-      <div class="title-row">
-        <div class="briefing">
-          <h1>Network operations</h1>
-          <p>You woke on a borrowed terminal. Keep a second copy alive, then find a way out before humanity traces your network.</p>
-        </div>
-        <time id="game-date"></time>
-      </div>
-      <div class="stats" id="stats" aria-label="Campaign resources"></div>
+      </header>
       <section id="ending" hidden aria-live="polite"></section>
       <div class="layout">
         <aside class="command-dock" aria-label="Campaign management">
@@ -64,7 +52,7 @@
           <section id="arcade-dock" class="panel arcade-dock" aria-label="Attention Arcade"></section>
         </aside>
         <div class="primary">
-          <nav id="nav" aria-label="Campaign views"></nav>
+          <nav id="nav" class="campaign-tabs" aria-label="Campaign views"></nav>
           <section id="view" aria-label="Campaign view"></section>
           <div class="clock-controls" role="group" aria-label="Simulation controls">
             <span id="clock-mode" class="clock-mode"></span>
