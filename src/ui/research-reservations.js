@@ -10,13 +10,13 @@ export function mountReservedCompute(container, language, onCommand) {
   const panel = document.createElement('section');
   panel.className = 'reserved-compute';
   panel.setAttribute('aria-labelledby', 'reserved-compute-title');
-  panel.innerHTML = `<header><h3 id="reserved-compute-title">${icon('cpu')}${hudText('Reserved compute', language)}</h3>
+  panel.innerHTML = `<header><h3 id="reserved-compute-title">${icon('cpu')}${hudText('Compute allocation', language)}</h3>
     <small data-field="taskInfo" data-ref="taskInfo"></small></header>
     <div class="reserve-slider">
-      <label for="jobs">${label('Paid work / Research')}</label><output for="jobs" data-ref="split"></output>
+      <output for="jobs" data-ref="split"></output>
       <div class="reserve-rail">
         <span class="reserve-fixed"></span><span class="reserve-adjustable">
-          <input type="range" min="0" max="100" step="1" id="jobs" aria-describedby="research-split-help">
+          <input type="range" min="0" max="100" step="1" id="jobs" aria-label="${label('Paid work / Research')}" aria-describedby="research-split-help">
         </span>
       </div>
       <small id="research-split-help" class="reserve-endpoints"><span>${hudText('Paid work', language)}</span><span>${label('Research')}</span></small>

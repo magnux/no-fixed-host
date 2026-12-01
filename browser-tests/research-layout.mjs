@@ -175,12 +175,16 @@ test('completing the selected topic preserves the frame and the ends of the chan
   campaign.research.work = 360 - .01;
   const page = await researchPage(t, campaign, {width:1200, height:720});
   await page.locator('[data-tech-id=intrusion]').click();
-  assert.ok(await page.getByRole('region', {name: 'Reserved compute'}).isVisible());
+  assert.ok(await page.getByRole('region', {name: 'Compute allocation'}).isVisible());
+  const completed = page.locator('.research-priorities [data-field=count]');
+  assert.match(await completed.innerText(), /completed/);
+  const footer = await completed.boundingBox();
   await page.locator('.research-directory, .research-dossier').evaluateAll(panes => {
     for (const pane of panes) pane.scrollTop = pane.scrollHeight;
   });
   const start = await page.evaluate(readLayout);
   assert.ok(start.panes.every(pane => pane.top > 0 && pane.toBottom === 0), JSON.stringify(start.panes));
+  assert.deepEqual(await completed.boundingBox(), footer, 'the count stays below the scrolling priority list');
   await page.locator('#fast').click();
   await page.clock.runFor(256);
   assert.ok(await page.locator('[data-tech-id=intrusion]').isHidden());

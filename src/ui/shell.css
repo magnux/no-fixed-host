@@ -64,7 +64,7 @@
   .shell-title-links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .shell-title-enter button { flex: 1; }
 }
-.campaign-shell[data-page="tester"] { width: min(67rem, calc(100vw - 1.5rem)); max-height: 90dvh; }
+.campaign-shell[data-page="tester"] { width: min(67rem, calc(100vw - 1.5rem)); max-height: 90dvh; scrollbar-gutter:stable; }
 .shell-gallery-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem; }
 .shell-games {
   list-style: none; padding: 0; margin: .85rem 0 0; display: grid; gap: .85rem;

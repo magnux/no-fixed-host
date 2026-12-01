@@ -32,6 +32,33 @@ async function launch(page) {
   return dock;
 }
 
+test('long arcade readouts scroll without moving the campaign dock or its play surface', async t => {
+  const { page } = await fresh(t);
+  const dock = await launch(page);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({width, height:800});
+    const layout = await dock.evaluate(panel => {
+      const body = panel.querySelector('.arcade-dock-body');
+      const stage = panel.querySelector('[data-stage]');
+      const hud = panel.querySelector('[data-hud]'), status = panel.querySelector('[data-status]');
+      const bounds = node => {
+        const {x,y,width,height} = node.getBoundingClientRect();
+        return [x,y,width,height];
+      };
+      stage.focus({preventScroll:true});
+      body.scrollTop = 0;
+      hud.textContent = status.textContent = 'Ready';
+      const before = [bounds(panel),bounds(stage)];
+      const long = 'Long radio transmission. '.repeat(120);
+      hud.textContent = status.textContent = long;
+      return {before, after:[bounds(panel),bounds(stage)], scrolls:body.scrollHeight > body.clientHeight,
+        hudScrolls:hud.scrollHeight > hud.clientHeight, focused:document.activeElement === stage};
+    });
+    assert.deepEqual(layout.after, layout.before, width + 'px');
+    assert.ok(layout.scrolls && layout.hudScrolls && layout.focused);
+  }
+});
+
 test('arcade captures only its own keys and suspends across menu and shell dialogs', async t => {
   const { page } = await fresh(t);
   const dock = await launch(page);

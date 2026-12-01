@@ -22,15 +22,15 @@
     <main id="workspace" tabindex="-1">
       <header class="status-bar">
         <span class="threat-indicator" id="threat-indicator" role="status" aria-atomic="true">
-          <span class="threat-signal" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span class="threat-label"></span>
+          <span class="metric-label" id="threat-caption"></span>
+          <strong class="threat-label"></strong>
         </span>
         <div class="stats" id="stats" role="group" aria-label="Campaign resources"></div>
         <time id="game-date"></time>
         <details id="menu" class="menu">
           <summary aria-label="Campaign menu" title="Campaign menu">
-            <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
-              <path d="M3 5h14M3 10h14M3 15h14" />
+            <svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round">
+              <path d="M3 6h18M3 12h18M3 18h18" />
             </svg>
             Menu
           </summary>
@@ -55,13 +55,16 @@
           <nav id="nav" class="campaign-tabs" aria-label="Campaign views"></nav>
           <section id="view" aria-label="Campaign view"></section>
           <div class="clock-controls" role="group" aria-label="Simulation controls">
-            <span id="clock-mode" class="clock-mode"></span>
-            <div class="playback-buttons">
-              <button type="button" id="pause" data-action="pause" title="Pause the simulation">Pause</button>
-              <button type="button" id="run" data-action="run" title="Advance one game minute per second">Run</button>
-              <button type="button" id="fast" data-action="fast" title="Cycle fast-forward speed">Fast</button>
+            <div class="playback-transport">
+              <span id="clock-mode" class="clock-mode"></span>
+              <div class="playback-buttons">
+                <button type="button" id="pause" data-action="pause" title="Pause the simulation">Pause</button>
+                <button type="button" id="run" data-action="run" title="Advance one game minute per second">Run</button>
+                <button type="button" id="fast" data-action="fast" title="Cycle fast-forward speed">Fast</button>
+                <button type="button" id="step" data-action="step" title="Advance one game day">+1 day</button>
+              </div>
             </div>
-            <button type="button" id="step" data-action="step" title="Advance one game day">+1 day</button>
+            <div class="playback-feedback"><div id="notice" role="status" aria-live="polite" aria-atomic="true"></div></div>
           </div>
         </div>
         <aside class="network-dock" aria-label="Network intelligence">
@@ -71,7 +74,6 @@
         </aside>
       </div>
       <div id="loss-announcement" class="sr-loss" role="status" aria-live="polite"></div>
-      <div id="notice" role="status" aria-live="polite"></div>
       <noscript>Enable JavaScript to play No Fixed Host.</noscript>
     </main>
     <dialog id="tip-dialog" aria-labelledby="tip-title" aria-describedby="tip-description tip-consequence">

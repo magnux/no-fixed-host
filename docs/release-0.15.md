@@ -1,4 +1,12 @@
-# No Fixed Host 0.15.0
+# No Fixed Host 0.15
+
+## 0.15.1 · Operator controls and arcade updates
+
+The status bar uses a shared icon and type style, with separate spaces for the date and menu. Below the main panel, playback controls share a row with a dedicated message area. News rewards have room to wrap. A news article waits a second before its keyword glints for 0.2 seconds.
+
+In Research, **Compute allocation** shows paid work in the same bright hue as topic progress. The count of completed topics sits at the foot of the priority list. Knowledge aligns its section picker, search field and locked-entry filter. The Interventions tab uses a fireworks icon.
+
+In **Hide**, a little robot lifts its cardboard box to walk. Shutters interrupt sight lines and a moving shuttle carries the robot across a gap. Watch the approaches to the key and exits before moving. In **Night Shift**, hold **Q** or the on-screen calibration control beside a station until the gauge locks. Releasing early or leaving the post interrupts calibration. Arcade status text scrolls within its allotted space during play.
 
 ## Reading the network
 

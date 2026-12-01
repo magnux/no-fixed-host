@@ -50,17 +50,17 @@ test('corrupt and unavailable browser storage still provide a usable keyboard', 
 });
 
 test('one-handed defaults retain previous custom actions on both sides of a changed key', () => {
-  for (const [id, physical] of [['rollout','KeyE'],['shadow-exchange','KeyD']]) {
+  for (const [id, slot, physical] of [['rollout','KeyK','KeyE'],['shadow-exchange','KeyK','KeyD'],['night-shift','KeyC','KeyQ']]) {
     const storage = memoryStore(), key = 'no-fixed-host:keyboard:' + id;
     const layout = () => keyboardForGame(id, storage);
-    assert.equal(layout().translate({code:physical}).code, 'KeyK');
+    assert.equal(layout().translate({code:physical}).code, slot);
     storage.setItem(key, JSON.stringify({Space:physical}));
     assert.equal(layout().physical('Space'), physical);
-    assert.equal(layout().physical('KeyK'), 'KeyK');
-    assert.deepEqual(layout().bind('KeyK','KeyL'), {stored:true});
-    assert.equal(layout().translate({code:'KeyL'}).code, 'KeyK');
+    assert.equal(layout().physical(slot), slot);
+    assert.deepEqual(layout().bind(slot,'KeyL'), {stored:true});
+    assert.equal(layout().translate({code:'KeyL'}).code, slot);
     layout().reset();
-    assert.equal(layout().physical('KeyK'), physical);
+    assert.equal(layout().physical(slot), physical);
   }
 });
 

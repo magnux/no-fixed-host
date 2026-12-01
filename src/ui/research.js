@@ -97,9 +97,14 @@ function mount(container) {
   container.innerHTML = `<section class="panel research-console" aria-label="${catalogLabel('Research')}">
     <small class="research-rank-hint" id="research-rank-hint" role="tooltip" data-label="Higher ranks go first. Equal ranks share eligible CPU. Lower ranks use capacity that higher ranks cannot use."></small>
     <div class="research-columns">
-      <div class="research-directory" aria-label="Research projects" data-field="directory"></div>
+      <div class="research-priorities">
+        <div class="research-directory" aria-label="Research projects" data-field="directory">
+          <p class="research-empty" data-field="empty" data-label="No unfinished research is available."></p>
+        </div>
+        <small class="research-completed" data-field="count"></small>
+      </div>
       <article class="research-dossier" data-field="dossier" aria-labelledby="research-detail-title">
-        <div class="research-detail-meta"><small data-field="branch"></small><small data-field="count"></small></div><h3 id="research-detail-title" data-field="title" tabindex="-1"></h3>
+        <small data-field="branch"></small><h3 id="research-detail-title" data-field="title" tabindex="-1"></h3>
         <div class="research-description">
           <p data-field="description"></p>
           <small class="research-funding-note" id="research-funding-note" data-field="funding">
@@ -140,7 +145,6 @@ function mount(container) {
         </section>
         <dl class="research-links" data-field="links"></dl>
       </article>
-      <p class="research-empty" data-field="empty" data-label="No unfinished research is available."></p>
     </div></section>`;
   const panel = container.firstElementChild;
   const fields = Object.fromEntries([...panel.querySelectorAll('[data-field]')].map(el => [el.dataset.field, el]));
@@ -367,7 +371,7 @@ function refresh(view) {
     view.shown = view.selected;
   }
   setText(fields.count, format.message('{n} / {total} completed', {n:state.completed.length,total:projects.length}));
-  fields.empty.hidden = Boolean(view.selected);
+  fields.empty.hidden = ids.length > 0;
   fields.dossier.hidden = !view.selected;
   if (!view.selected) return;
 

@@ -190,7 +190,7 @@ test('Hide resolves contact on the illuminated cell and lets a player traverse t
   await openTesterFromCampaign(page);
   const tester = page.getByRole('dialog', { name: /minigame tester/i });
   const snapshot = await saved(page);
-  await page.evaluate(() => { Math.random = () => 1982 / 2**32; }); // Fixed blueprint and patrol offsets.
+  await page.evaluate(() => { Math.random = () => 1 / 2**32; }); // Fixed blueprint and patrol offsets.
   await btn(tester, 'Play Hide').click();
   const game = page.getByRole('dialog', { name: 'Hide', exact: true });
   const relay = game.getByRole('button', { name: /Relay/ });
@@ -202,10 +202,13 @@ test('Hide resolves contact on the illuminated cell and lets a player traverse t
   assert.equal(await game.locator('[data-cell="B4"][data-live]').count(), 1);
   await game.locator('[data-retry]').click();
   await relay.click();
-  for (const key of ['ArrowUp', 'ArrowDown', 'ArrowUp', 'h', 'ArrowRight']) await page.keyboard.press(key);
+  for (const key of ['ArrowUp', 'h', 'h', 'ArrowRight']) await page.keyboard.press(key);
   assert.equal(await game.getAttribute('data-outcome'), 'active');
   assert.equal(await game.locator('[data-player="B4"]').count(), 1);
   assert.equal(await game.locator('[data-cell="B4"][data-live]').count(), 0);
+  assert.equal(await game.locator('[data-player="B4"] .hide-box.lifted').count(), 1);
+  assert.equal(await game.locator('[data-ferry]').count(), 1);
+  assert.equal(await game.locator('[data-shutter]').count(), 2);
   await game.locator('[data-practice-back]').click();
   assert.equal(await saved(page), snapshot);
 });

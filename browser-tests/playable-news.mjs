@@ -37,13 +37,22 @@ test('a city pin opens a dispatch, a keyword yields one find across screens and 
   assert.ok((await story.innerText()).includes(dateline));
   assert.equal(await story.locator('[data-action="play-dispatch"]').count(), 0);
   const word = story.getByRole('button', {name:'tokens',exact:true});
-  assert.deepEqual(await word.evaluate(node => [getComputedStyle(node).animationName, getComputedStyle(node).animationDuration]), ['clipping-glint', '0.2s']);
+  const glint = await word.evaluate(node => {
+    const style = getComputedStyle(node);
+    return [style.animationName, style.animationDelay, style.animationDuration];
+  });
+  assert.deepEqual(glint, ['clipping-glint', '1s', '0.2s']);
   await word.focus();
   await page.keyboard.press('Enter');
   assert.match(await story.locator('[role="status"]').innerText(), /paid \$/);
   const paid = await save();
   assert.ok(paid.cash >= opening.cash+50 && paid.cash <= opening.cash+200);
   await story.getByRole('button', {name:'Keep paused'}).click();
+  const notice = page.locator('.playback-feedback #notice');
+  assert.match(await notice.innerText(), /paid \$/);
+  const noticeBox = await notice.boundingBox();
+  const controlsBox = await page.locator('.playback-transport').boundingBox();
+  assert.ok(noticeBox.x >= controlsBox.x + controlsBox.width - 1);
   assert.equal(await page.locator('#newswire [data-action="claim-bounty"]').count(), 0);
   assert.equal(await page.locator('#newswire [data-action="play-dispatch"]').count(), 0);
   await page.reload();

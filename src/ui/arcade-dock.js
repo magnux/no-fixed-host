@@ -143,7 +143,7 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
     const campaignHint = make('p', 'arcade-dock-caption', text('Campaign paused. Use Run below the map to advance it while playing.', 'Campaña en pausa. Selecciona ' + translate(menuLanguage(), 'Run') + ' bajo el mapa para avanzar mientras juegas.'));
     campaignHint.dataset.dispatchClock = '';
     local.campaignHint = campaignHint;
-    main.append(bar, heldLabel, area, campaignHint);
+    main.append(bar, area, heldLabel, campaignHint);
     local.stage = stage;
     local.area = area;
     local.heldLabel = heldLabel;

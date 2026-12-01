@@ -12,10 +12,10 @@ const sessions = new WeakMap();
 
 function mount(root) {
   root.innerHTML = `<section class="panel research-console knowledge-console" aria-label="${catalogLabel('Knowledge')}">
-    <div class="research-filters">
+    <div class="knowledge-filters">
       <label><span data-label="Section"></span> <select id="knowledge-category"><option value="">All sections</option></select></label>
       <label><span data-label="Search"></span> <input id="knowledge-search" type="search" placeholder="Name or keyword"></label>
-      <label><input id="knowledge-locked" type="checkbox"> <span data-label="Show locked entries"></span></label>
+      <label class="knowledge-locked"><input id="knowledge-locked" type="checkbox"> <span data-label="Show locked entries"></span></label>
     </div>
     <div class="research-columns">
       <div class="research-directory" aria-label="Knowledge entries"></div>

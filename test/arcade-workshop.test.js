@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { calibrate, crossingOpen, jump, machineryPose, startShift, stepShift } from '../src/arcade/prototypes/night-shift.js';
+import { beginCalibration, checkCalibration, crossingOpen, jump, machineryPose, startShift, stepShift } from '../src/arcade/prototypes/night-shift.js';
 import { makePattern, newTraceRun, readPattern, scramblePattern, rotateTrace, tickTrace, turnMask } from '../src/arcade/prototypes/proof-of-pattern.js';
 
 function randomSeed(seed) {
@@ -34,10 +34,11 @@ test('generated shifts can be cleared by walking, waiting for a green lamp and j
       const station = drone.stations.find(post => post.deck === drone.deck);
       if (!station) continue;
       walkTo(station.x);
-      let result = calibrate(drone);
-      for (let i = 0; i < 400 && result === 'miss'; i++) {
+      assert.equal(beginCalibration(drone), true);
+      let result;
+      for (let i = 0; i < 400 && !result; i++) {
         stepShift(drone, dt, 0);
-        result = calibrate(drone);
+        result = checkCalibration(drone);
       }
       assert.equal(result, gap === drone.decks.length - 2 ? 'complete' : 'locked');
     }
@@ -49,10 +50,22 @@ test('generated shifts can be cleared by walking, waiting for a green lamp and j
 
 test('contact with either moving machine and falling both return a spare to the checkpoint', () => {
   const drone = startShift(() => 0);
-  assert.equal(calibrate(drone), 'away');
+  assert.equal(beginCalibration(drone), false);
   const post = drone.stations[0];
   Object.assign(drone, { x: post.x, y: drone.decks[post.deck].y, deck: post.deck });
-  assert.equal(calibrate(drone), 'locked');
+  assert.equal(checkCalibration(drone), undefined, 'proximity alone cannot calibrate');
+  assert.equal(beginCalibration(drone), true);
+  drone.elapsed += .7;
+  assert.equal(checkCalibration(drone), undefined, 'warmup takes a continuous second');
+  drone.x += 25;
+  checkCalibration(drone);
+  assert.equal(drone.calibration, null, 'stepping away breaks the connection');
+  drone.x = post.x;
+  assert.equal(beginCalibration(drone), true);
+  drone.elapsed += .4;
+  assert.equal(checkCalibration(drone), undefined, 'a new hold starts from zero');
+  drone.elapsed = Math.PI * 2 / 2.45;
+  assert.equal(checkCalibration(drone), 'locked');
   for (const machine of drone.machinery) {
     const low = machineryPose(machine, 0), high = machineryPose(machine, 2);
     assert.notDeepEqual(low, high);

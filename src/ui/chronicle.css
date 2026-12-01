@@ -22,6 +22,10 @@
 .chronicle-dialog h2 { margin: .35rem 0; font-size: 1.25rem; }
 .chronicle-dialog p { margin: .8rem 0 1rem; }
 .chronicle-actions { margin-top: .8rem; }
+.chronicle-dialog [data-bounty-receipt]:not([hidden]) {
+  display: block; min-height: 2.5em; max-height: 5em; overflow-y: auto;
+  margin: .25rem 0; color: var(--mint); overflow-wrap: anywhere; line-height: 1.25;
+}
 .developer-body { display: grid; gap: .75rem; min-width: 0; padding: .8rem 1rem; }
 .developer-body fieldset, .developer-body details { min-width: 0; margin: .6rem 0; padding: .55rem .7rem; border: 1px solid var(--line); }
 .developer-body fieldset > * { margin: .22rem; }
@@ -53,7 +57,7 @@ button.news-keyword:focus-visible { outline: 2px solid var(--mint); outline-offs
   from { color: #e6fff6; background-color: #37675e; text-shadow: 0 0 .4em #89eac4; }
   to { color: inherit; background-color: transparent; text-shadow: none; }
 }
-.chronicle-dialog[open] .news-keyword { animation: clipping-glint 200ms ease-out; }
+.chronicle-dialog[open] .news-keyword { animation: clipping-glint 200ms ease-out 1s; }
 @media (prefers-reduced-motion: reduce) {
   .chronicle-dialog[open] .news-keyword { animation: none; text-decoration: underline dotted; }
 }

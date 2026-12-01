@@ -6,6 +6,7 @@ import { advanceMinutes, command, createGame } from '../src/game/engine.js';
 import { CAMPAIGN_STORAGE_KEY, encodeCampaign } from '../src/persistence.js';
 import { PREF_KEY } from '../src/shell-storage.js';
 import { localizedConcept } from '../src/ui/concept-translations.js';
+import { hudText } from '../src/ui/hud-translations.js';
 
 test('the reference can be searched during playback and links a completed finding to its real project', async t => {
   const world = createGame(19);
@@ -26,6 +27,11 @@ test('the reference can be searched during playback and links a completed findin
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('http://127.0.0.1:' + server.httpServer.address().port);
   await page.getByRole('button',{name:'Knowledge',exact:true}).click();
+  const [sectionBox, searchBox, checkBox] = await Promise.all(['#knowledge-category', '#knowledge-search', '#knowledge-locked']
+    .map(selector => page.locator(selector).boundingBox()));
+  assert.equal(sectionBox.y, searchBox.y);
+  assert.equal(sectionBox.height, searchBox.height);
+  assert.ok(Math.abs((searchBox.y + searchBox.height / 2) - (checkBox.y + checkBox.height / 2)) < 1);
   await page.locator('#knowledge-category').selectOption('techs');
   const locked = page.getByRole('checkbox', {name:'Show locked entries'});
   const future = page.locator('[data-entry="techs/apotheosis"]');
@@ -95,7 +101,7 @@ test('research controls, safety and funding status use the selected language wit
     await page.goto('http://127.0.0.1:' + server.httpServer.address().port);
     await page.locator('#nav [data-id=research]').click();
     const label = key => dossierLabel(key,language);
-    assert.ok(await page.getByRole('region', {name:label('Reserved compute')}).isVisible(), language);
+    assert.ok(await page.getByRole('region', {name:hudText('Compute allocation', language)}).isVisible(), language);
     assert.ok(await page.getByRole('slider',{name:label('Paid work / Research'),exact:true}).isVisible(), language);
     assert.ok(await page.getByText(label('Upkeep supplied / required'), {exact:true}).isVisible(), language);
     const jobs = await page.locator('[data-field=taskInfo]').innerText();

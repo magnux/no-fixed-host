@@ -16,7 +16,13 @@
 .tip-rules { margin: 0 1rem 1rem; padding-top: .75rem; border-top: 1px solid var(--line); }
 .tip-rules h3 { margin: 0; font-size: 1rem; }
 .tip-rules p, .tip-rules small { font-size: .86rem; line-height: 1.5; color: var(--quiet); }
-#tip-dialog:has(.rescue-round:not([hidden])) { width:min(42rem, 96vw); }
+#tip-dialog:has(.rescue-round:not([hidden])) {
+  width:min(42rem, 96vw); height:min(47rem,92dvh);
+  scrollbar-gutter:stable; scrollbar-width:thin;
+}
+.rescue-round .rescue-hud {
+  block-size:2lh; overflow:auto; overflow-wrap:anywhere; scrollbar-gutter:stable; scrollbar-width:thin;
+}
 .rescue-round { display:grid; gap:.45rem; margin-block:.5rem; }
 .rescue-round[hidden], #tip-dialog [hidden] { display:none; }
 .rescue-stage { background:#101b22; overflow:hidden; border:1px solid var(--line); }

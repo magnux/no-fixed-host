@@ -1,6 +1,7 @@
 const width = 620;
 const height = 278;
 const walkingSpeed = 148;
+const warmupSeconds = 1;
 
 export function startShift(random = Math.random) {
   // Keep every gap within the drone's jump envelope, even at maximum rise.
@@ -30,7 +31,7 @@ export function startShift(random = Math.random) {
   }));
   return {
     x: 40, y: decks[0].y, vy: 0, deck: 0, checkpoint: -1, falls: 0, elapsed: 0,
-    decks, stations, machinery, lastLoss: '', serviced: [false, false, false],
+    decks, stations, machinery, lastLoss: '', serviced: [false, false, false], calibration: null,
     phases: stations.map(() => random() * Math.PI * 2),
   };
 }
@@ -52,6 +53,7 @@ export function crossingOpen(machine, time) {
 }
 
 function respawn(state, reason) {
+  state.calibration = null;
   state.falls++;
   state.lastLoss = reason;
   const post = state.stations[state.checkpoint];
@@ -64,6 +66,7 @@ function respawn(state, reason) {
 
 export function jump(state) {
   if (state.deck === null) return;
+  state.calibration = null;
   state.vy = -308;
   state.deck = null;
 }
@@ -111,10 +114,22 @@ function dial(state, index) {
 
 function aligned(value) { return value >= 0.38 && value <= 0.72; }
 
-export function calibrate(state) {
+export function beginCalibration(state) {
   const index = nearbyStation(state);
-  if (index < 0) return 'away';
-  if (!aligned(dial(state, index))) return 'miss';
+  if (index < 0) return false;
+  state.calibration ??= { index, startedAt: state.elapsed };
+  return true;
+}
+
+export function checkCalibration(state) {
+  if (!state.calibration) return;
+  const { index, startedAt } = state.calibration;
+  if (nearbyStation(state) !== index) {
+    state.calibration = null;
+    return;
+  }
+  if (state.elapsed - startedAt < warmupSeconds || !aligned(dial(state, index))) return;
+  state.calibration = null;
   state.serviced[index] = true;
   state.checkpoint = index;
   return state.serviced.every(Boolean) ? 'complete' : 'locked';
@@ -208,14 +223,18 @@ function paint(ctx, state, moving, facing, feedback) {
   rect(x - 9, y - 14, 18, 10, '#272f40'); rect(x - 8, y - 15, 16, 8, '#fa9b54');
   rect(x - 5, y - 21, 11, 7, '#ffd796'); rect(x + (facing > 0 ? 3 : -6), y - 20, 5, 3, '#22394a');
   rect(x + (facing > 0 ? 5 : -6), y - 20, 2, 2, '#87f2e5');
-  const near = nearbyStation(state);
-  if (near >= 0) {
-    const { x: px, deck } = stations[near];
-    const top = decks[deck].y - 64;
-    rect(px - 33, top, 66, 13, '#1a2130');
+  if (state.calibration) {
+    const { index, startedAt } = state.calibration;
+    const { x: px, deck } = stations[index];
+    const top = decks[deck].y - 68;
+    rect(px - 33, top, 66, 19, '#1a2130');
+    rect(px - 30, top + 3, 60, 7, '#495165');
     rect(px - 30 + 60 * .38, top + 3, 60 * .34, 7, '#78cf9d');
-    const marker = px - 30 + 60 * dial(state, near);
+    const marker = px - 30 + 60 * dial(state, index);
     rect(marker - 1, top + 1, 3, 11, '#fff2d1');
+    const fraction = Math.min(1, (state.elapsed - startedAt) / warmupSeconds);
+    rect(px - 30, top + 14, 60, 3, '#495165');
+    rect(px - 30, top + 14, fraction * 60, 3, '#ffe085');
   }
   if (feedback && state.elapsed < feedback.until) {
     label(feedback.text, Math.min(514, Math.max(8, x - 23)), y - 78, '#fff2cc', 13);
@@ -229,12 +248,14 @@ export default function mount(api) {
   canvas.setAttribute('aria-label', state.decks.length + ' generated walkways, three service posts and two moving machines. Move right and cross beneath each machine as it retracts.');
   const keys = new Set();
   const pointers = new Map();
+  const calibrationInputs = new Set();
   let stride = 0, strideUntil = 0, facing = 1, ended = false, feedback;
   let previousHud = '';
   const count = () => state.serviced.filter(Boolean).length;
   function updateHud() {
     const near = nearbyStation(state);
-    const dialText = near < 0 ? '' : ' · Station ' + (near + 1) + (aligned(dial(state, near)) ? ' · IN BAND' : ' · Wait for green');
+    const hint = !state.calibration ? 'Hold ' + api.keyLabel('KeyC') : state.elapsed - state.calibration.startedAt < warmupSeconds ? 'Warming up' : 'Seeking green';
+    const dialText = near < 0 ? '' : ' · Station ' + (near + 1) + ' · ' + hint;
     const message = count() + ' / 3 stations · ' + (3 - state.falls) + ' drones' + dialText;
     if (message !== previousHud) { api.setHud(message); previousHud = message; }
   }
@@ -244,21 +265,14 @@ export default function mount(api) {
     jump(state);
     api.sfx?.('jump');
   }
-  function service() {
-    if (ended) return;
-    const result = calibrate(state);
-    if (result === 'away') api.setStatus('Stand beside a numbered service post to calibrate.');
-    else if (result === 'miss') {
-      feedback = { text: 'OFF BEAT', until: state.elapsed + .55 };
-      api.setStatus('Outside the band. Watch the white needle and try again.');
-    } else {
-      if (result !== 'complete') api.sfx?.('calibrate');
-      feedback = { text: 'CALIBRATED', until: state.elapsed + .85 };
-      api.setStatus('Signal locked. This post is now a checkpoint.');
-      updateHud();
-      paint(ctx, state, false, facing, feedback);
-      if (result === 'complete') finish('complete', 'All three service posts are calibrated. The night crew can hand over a working line.');
-    }
+  function holdCalibration(input) {
+    if (!api.acceptsInput() || calibrationInputs.has(input)) return;
+    if (beginCalibration(state)) calibrationInputs.add(input);
+    else api.setStatus('Stand beside a numbered post, then hold {KeyC} or the Calibrate button.');
+  }
+  function releaseCalibration(input) {
+    calibrationInputs.delete(input);
+    if (!calibrationInputs.size) state.calibration = null;
   }
   function addWalk(label, direction) {
     let pressedAt = null;
@@ -280,7 +294,32 @@ export default function mount(api) {
     }
   }
   addWalk('← Walk', -1); addWalk('Walk →', 1);
-  api.action('Jump', launchDrone); api.action('Calibrate', service, { primary: true });
+  api.action('Jump', launchDrone);
+  const calibrator = api.action('Hold to calibrate ({KeyC})', event => {
+    // Assistive activation can hold the control until lock or a second activation.
+    if (event.detail === 0) {
+      if (calibrationInputs.has('assist')) releaseCalibration('assist');
+      else holdCalibration('assist');
+    }
+  }, { primary: true });
+  calibrator.style.touchAction = 'none';
+  calibrator.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || !api.acceptsInput()) return;
+    calibrator.setPointerCapture(event.pointerId);
+    holdCalibration(event.pointerId);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    calibrator.addEventListener(type, event => releaseCalibration(event.pointerId));
+  }
+  calibrator.addEventListener('keydown', event => {
+    if (!['Space', 'Enter', 'NumpadEnter'].includes(event.code)) return;
+    event.preventDefault();
+    if (!event.repeat) holdCalibration('button-' + event.code);
+  });
+  calibrator.addEventListener('keyup', event => releaseCalibration('button-' + event.code));
+  calibrator.addEventListener('blur', () => {
+    for (const key of ['Space', 'Enter', 'NumpadEnter']) releaseCalibration('button-' + key);
+  });
   api.onKey(event => {
     if (ended || event.altKey || event.ctrlKey || event.metaKey) return;
     if (['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(event.code)) {
@@ -288,21 +327,27 @@ export default function mount(api) {
     } else if (['Space', 'ArrowUp', 'KeyW', 'KeyC', 'KeyE'].includes(event.code)) {
       event.preventDefault();
       if (!event.repeat) {
-        if (['KeyC', 'KeyE'].includes(event.code)) service(); else launchDrone();
+        if (['KeyC', 'KeyE'].includes(event.code)) holdCalibration(event.code); else launchDrone();
       }
     }
   });
-  const release = event => keys.delete(event.code);
-  const clear = () => { keys.clear(); pointers.clear(); stride = 0; };
-  api.onSuspend(clear);
-  api.onKeyUp(release);
-  window.addEventListener('blur', clear);
-  document.addEventListener('visibilitychange', clear);
-  api.onCleanup(() => {
-    window.removeEventListener('blur', clear);
-    document.removeEventListener('visibilitychange', clear);
+  function clear() {
+    keys.clear();
+    pointers.clear();
+    calibrationInputs.clear();
+    state.calibration = null;
+    stride = 0;
+  }
+  api.onSuspend(() => {
+    clear();
+    updateHud();
+    paint(ctx, state, false, facing, feedback);
   });
-  api.setStatus('Service posts 1–3. {KeyA}/{KeyD} or {ArrowLeft}/{ArrowRight} to walk, {Space} to jump, {KeyC} to calibrate in green. Wait on the hazard stripes and jump when the lip light goes green.');
+  api.onKeyUp(event => {
+    keys.delete(event.code);
+    releaseCalibration(event.code);
+  });
+  api.setStatus('Walk with {KeyA}/{KeyD}, jump with {Space} at green crossing lights. At each post, hold {KeyC} or the Calibrate button until the gold bar fills and the needle locks in green.');
   updateHud(); paint(ctx, state, false, facing);
   api.frame(dt => {
     if (ended) return;
@@ -322,7 +367,15 @@ export default function mount(api) {
       clear(); strideUntil = 0;
       api.setStatus(state.lastLoss + ' A spare is at the last checkpoint.');
     }
+    const result = checkCalibration(state);
+    if (!state.calibration) calibrationInputs.clear();
+    if (result) {
+      feedback = { text: 'CALIBRATED', until: state.elapsed + .85 };
+      api.setStatus('Signal locked. This post is now a checkpoint.');
+      if (result === 'locked') api.sfx?.('calibrate');
+    }
     updateHud(); paint(ctx, state, direction !== 0, facing, feedback);
+    if (result === 'complete') finish('complete', 'All three service posts are calibrated. The night crew can hand over a working line.');
     if (fell && state.falls === 3) finish(count() ? 'partial' : 'failed', count() + ' of 3 posts held calibration when the last drone was lost.');
   });
 }

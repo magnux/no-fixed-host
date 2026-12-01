@@ -56,7 +56,7 @@ export function keyboardForGame(gameId, storage = browserStorage()) {
   const slots = rows.flatMap(([, ...codes]) => codes);
   const storageKey = 'no-fixed-host:keyboard:' + gameId;
   // Keep command IDs stable so older custom layouts follow their action.
-  const defaults = { 'hot-swap': {Space:'KeyW'}, 'shadow-exchange': {KeyK:'KeyD'}, rollout: {KeyK:'KeyE'} };
+  const defaults = { 'hot-swap': {Space:'KeyW'}, 'shadow-exchange': {KeyK:'KeyD'}, 'night-shift': {KeyC:'KeyQ'}, rollout: {KeyK:'KeyE'} };
   const defaultFor = slot => defaults[gameId]?.[slot] ?? slot;
   let physicalBySlot, slotByPhysical;
 

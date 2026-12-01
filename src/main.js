@@ -85,7 +85,7 @@ let lastSaved = 0;
 let unsaved = false;
 let saveUnavailable = false;
 const htmlCache = new Map();
-element('game-date').innerHTML = icon('calendar') + '<b></b><span></span>';
+element('game-date').innerHTML = '<small class="metric-label" id="date-caption"></small><b></b><span></span>';
 const dayLabel = element('game-date').querySelector('b');
 const timeLabel = element('game-date').querySelector('span');
 const updateHudLabels = bindHudLabels(document.querySelectorAll(
@@ -179,19 +179,24 @@ function renderClock() {
   const sandbox = tab === 'developer';
   const rate = clock.rate;
   const level = FAST_RATES.indexOf(rate) + 1;
-  element('clock-mode').textContent = finished ? hudText('Campaign ended') :
-    sandbox || (rate && element('menu').open) ? hudText('Campaign paused') : rateLabel(rate);
-  element('clock-mode').classList.toggle('running', rate > 0 && !element('menu').open);
+  const held = sandbox || (rate && element('menu').open);
+  const running = !finished && !held && rate > 0;
+  const glyph = finished ? 'clockEnded' : !running ? 'clockPaused' : level ? 'clockFast' : 'clockRunning';
+  const label = finished ? hudText('Campaign ended') : held ? hudText('Campaign paused') : rateLabel(rate);
+  updateHtml('clock-mode', icon(glyph) + esc(label));
+  element('clock-mode').classList.toggle('running', running);
   for (const [id, glyph, label, active] of [
     ['pause', 'pause', 'Pause', rate === 0],
     ['run', 'play', 'Run', rate === 1],
     ['fast', 'fast', level ? 'Fast x' + level : 'Fast', level > 0],
   ]) {
-    updateHtml(id, icon(glyph) + label);
+    updateHtml(id, icon(glyph) + '<span class="transport-label">' + esc(translate(menuLanguage(), label)) + '</span>');
     element(id).setAttribute('aria-pressed', String(active && !finished));
     element(id).disabled = finished || sandbox;
   }
   element('fast').title = hudText('Next speed: {rate} (one game minute per tick)').replace('{rate}', rateLabel(nextFastRate(rate)));
+  element('fast').dataset.level = level ? String(level) : '';
+  updateHtml('step', icon('nextDay') + '<span class="transport-label">' + esc(translate(menuLanguage(), '+1 day')) + '</span>');
   element('step').disabled = finished || sandbox;
 }
 function stopPlayback(now) {
@@ -245,6 +250,8 @@ function renderDate() {
 function render() {
   if (hudLanguage !== menuLanguage()) {
     hudLanguage = menuLanguage();
+    element('threat-caption').innerHTML = icon('threat') + esc(hudText('Threat level'));
+    element('date-caption').innerHTML = icon('calendar') + esc(hudText('Date'));
     updateHudLabels();
     element('stats').lang = hudLanguage;
     element('suspicion').lang = hudLanguage;
@@ -269,7 +276,7 @@ function render() {
         'Active compute',
         hudFormat().number(o.activeCpu),
         (o.burstCpu ? '<span class="boosted-cpu" title="' + esc(dossierLabel('Research-only bonus', hudLanguage)) +
-          '"><span role="img" aria-label="' + esc(dossierLabel('Research-only bonus', hudLanguage)) + '">⚡</span> ' +
+          '"><span role="img" aria-label="' + esc(dossierLabel('Research-only bonus', hudLanguage)) + '">' + icon('reactor') + '</span> ' +
           hudFormat().number(o.burstCpu) + ' CPU</span> · ' : '') +
           hudFormat().number(o.safeCpu) + ' ' + hudText('safe') + ' · ' + hudFormat().number(Math.round(Math.abs(projection.poolBalanceCpu) * 10) / 10) +
           ' ' + hudText(projection.poolBalanceCpu >= 0 ? 'spare' : 'short'),
@@ -713,10 +720,11 @@ document.addEventListener('click', (event) => {
         try {
           doCommand({type: 'claim-bounty', eventId: Number(button.dataset.eventId)});
           const message = localizedDispatch(state.events.at(-1)).text;
+          notify(message);
           if (receipt) {
             receipt.textContent = message;
             button.replaceWith(document.createTextNode(button.textContent));
-          } else notify(message);
+          }
         } catch (error) {
           if (receipt) receipt.textContent = error.message;
           else notify(error.message);

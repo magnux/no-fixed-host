@@ -1,8 +1,24 @@
-.arcade-dock { min-width: 0; overflow: hidden; }
+.arcade-dock {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  block-size: clamp(11rem, 27dvh, 17rem);
+  overflow: hidden;
+}
+.arcade-dock[data-arcade-state="playing"] { block-size: min(72dvh, 36rem); }
+@media (min-width: 65rem) and (min-height: 37rem) {
+  .command-dock { scrollbar-gutter: stable; }
+  .command-dock > .arcade-dock { flex: 1 1 0; min-height: 9rem; max-height: 32rem; }
+  .command-dock > .arcade-dock[data-arcade-state="playing"] { max-height: none; }
+}
 .arcade-dock .card-header { display:flex; align-items:center; justify-content:space-between; gap:.6rem; }
 .arcade-dock-lamp { width:.46rem; height:.46rem; border-radius:50%; background:#9eb4b4; }
 .arcade-dock[data-arcade-state="playing"] .arcade-dock-lamp { background:#ffe19b; }
-.arcade-dock-body { display:grid; gap:.55rem; padding:.7rem .8rem; min-width:0; }
+.arcade-dock-body {
+  display:grid; align-content:start; grid-template-columns:minmax(0,1fr);
+  gap:.55rem; padding:.7rem .8rem; flex:1; min-height:0; min-width:0;
+  overflow:auto; scrollbar-width:thin; scrollbar-gutter:stable; overscroll-behavior:contain;
+}
 .arcade-dock-body h3 { color:inherit; font-size:.95rem; line-height:1.15; margin:0; }
 .arcade-dock-body p { margin:0; }
 .arcade-dock-caption, .arcade-round-help { color:var(--quiet); font-size:.77rem; line-height:1.45; }
@@ -30,7 +46,10 @@
 .arcade-round-controls { display:flex; flex-wrap:wrap; gap:.24rem; }
 .arcade-round-controls button { flex:1 1 auto; min-width:0; min-height:1.7rem; padding:.24rem .36rem; line-height:1.15; font-size:.74rem; touch-action:manipulation; }
 .arcade-round-controls .practice-primary { border-color:#69998e; }
-.arcade-round-controls [hidden], .arcade-round-hold[hidden], .arcade-round-hud:empty { display:none; }
-.arcade-round-hud { font:.72rem/1.32 var(--mono,monospace); color:inherit; overflow-wrap:anywhere; }
+.arcade-round-controls [hidden], .arcade-round-hold[hidden] { display:none; }
+.arcade-round-hud {
+  font:.72rem/1.32 var(--mono,monospace); color:inherit; overflow-wrap:anywhere;
+  block-size:3lh; overflow:auto; scrollbar-width:thin; scrollbar-gutter:stable;
+}
 
 .arcade-round-hold { color:#f6cb88; font:.78rem var(--mono,monospace); }

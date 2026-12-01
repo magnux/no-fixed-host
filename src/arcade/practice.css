@@ -3,6 +3,7 @@
   --arcade-line: #394c53;
   box-sizing: border-box;
   width: min(46rem, calc(100% - 1.5rem));
+  height: min(50rem, calc(100dvh - 1.5rem));
   max-height: calc(100dvh - 1.5rem);
   margin: auto;
   border: 1px solid var(--arcade-line);
@@ -11,12 +12,13 @@
   color: #e8efed;
   background: #121c22;
   box-shadow: 0 1.4rem 5rem #000a;
-  overflow-y: auto;
+  overflow: hidden;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   color-scheme: dark;
 }
 .arcade-practice::backdrop { background: #03090dd9; }
+.arcade-practice[open] { display:grid; grid-template-rows:auto minmax(0,1fr); }
 .arcade-practice[data-practice-game="soundings"] { --arcade-accent: #8fe2f2; }
 .arcade-practice[data-practice-game="night-shift"],
 .arcade-practice[data-practice-game="orbital-insertion"] { --arcade-accent: #f0c48d; }
@@ -46,7 +48,11 @@
   line-height: 1.05;
   letter-spacing: -.04em;
 }
-.arcade-practice .practice-body { display: grid; gap: .75rem; padding: 1rem clamp(.8rem, 3vw, 1.4rem); }
+.arcade-practice .practice-body {
+  display:grid; grid-template-columns:minmax(0,1fr); align-content:start;
+  gap:.75rem; padding:1rem clamp(.8rem, 3vw, 1.4rem); min-height:0;
+  overflow:auto; scrollbar-width:thin; scrollbar-gutter:stable; overscroll-behavior:contain;
+}
 .arcade-practice #practice-brief { font-size: .9rem; line-height: 1.45; color: #c0d0d1; }
 .arcade-practice .practice-hud {
   font: 550 .81rem/1.55 var(--mono, monospace);
@@ -54,6 +60,8 @@
   overflow-wrap: anywhere;
   border-inline-start: .2rem solid var(--arcade-accent);
   padding-inline-start: .65rem;
+  block-size: 2lh;
+  overflow:auto; scrollbar-width:thin; scrollbar-gutter:stable;
 }
 .arcade-practice .practice-stage, .arcade-practice .practice-controls { min-width: 0; }
 .arcade-practice .practice-stage {
@@ -97,7 +105,7 @@
 .arcade-practice[data-outcome="partial"] [data-result] { color: #f1c78c; }
 .arcade-practice [data-retry],
 .arcade-practice [data-practice-back] { flex-shrink: 0; }
-.arcade-practice :is(.practice-hud, .practice-controls, [data-result]):empty { display: none; }
+.arcade-practice :is(.practice-controls, [data-result]):empty { display: none; }
 .arcade-practice [hidden] { display: none; }
 .arcade-practice button:focus-visible { outline: 2px solid var(--arcade-accent); outline-offset: 2px; }
 @media (max-width: 30rem) {

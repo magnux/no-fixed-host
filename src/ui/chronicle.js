@@ -79,6 +79,7 @@ function openPages(title, pages, options, { start = 0, story = false } = {}) {
     h.textContent = page.title;
     description.innerHTML = articleHtml(page.event, page.text, language, esc, page.title);
     receipt.textContent = '';
+    receipt.hidden = !description.querySelector('.news-keyword');
     where.textContent = page.meta || '';
     where.hidden = !where.textContent;
     jump.hidden = !page.region || !options.onRegion;
