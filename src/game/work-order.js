@@ -18,7 +18,7 @@ function nearest(amount) {
 // Calculate all three balances from the same fraction, then carry the integer
 // amounts already invested forward. Extending a processor batch can leave
 // more cash or CPU invested than its restarted assembly clock.
-export function orderInterval(order, targetWork, targetHours, cpu, cash, elapsedMinutes) {
+export function orderInterval(order, targetWork, targetHours, cpu, cash, elapsedMinutes, ticksPerMinute = 1) {
   // Hiring a crew starts a fresh payment schedule for the remaining labor.
   // Money and CPU invested before hiring stay credited at their original rates.
   if (order.crew) {
@@ -33,22 +33,34 @@ export function orderInterval(order, targetWork, targetHours, cpu, cash, elapsed
       hours: Math.round((progress.hours + start.hours) * 60) / 60 };
   }
   const work = Math.round(order.work * WORK_UNITS);
-  const minutes = Math.round(order.hours * 60);
+  const ticksPerHour = 60 * ticksPerMinute;
+  const clock = Math.round(order.hours * ticksPerHour);
   const required = Math.round(targetWork * WORK_UNITS);
-  const duration = Math.round(targetHours * 60);
+  const duration = Math.round(targetHours * ticksPerHour);
   const price = order.cashRequired;
   const paid = order.cashPaid;
   const workLimit = Math.min(required, work + cpu);
-  const timeLimit = Math.min(duration, minutes + elapsedMinutes);
+  const timeLimit = Math.min(duration, clock + elapsedMinutes * ticksPerMinute);
   const cashLimit = paid + Math.min(cash, price - paid);
   const fraction = Math.min(1, required ? workLimit / required : 1,
     duration ? timeLimit / duration : 1, price ? cashLimit / price : 1);
   // Clamp rounded balances to their actual supply and preserve previous payment.
   const newWork = Math.max(work, Math.min(workLimit, nearest(fraction * required)));
-  const elapsed = Math.max(minutes, Math.min(timeLimit, nearest(fraction * duration)));
+  const elapsed = Math.max(clock, Math.min(timeLimit, nearest(fraction * duration)));
   const newPaid = Math.max(paid, Math.min(cashLimit, nearest(fraction * price)));
-  return { used: newWork - work, spent: newPaid - paid, work: newWork / WORK_UNITS, hours: elapsed / 60,
+  return { used: newWork - work, spent: newPaid - paid, work: newWork / WORK_UNITS, hours: elapsed / ticksPerHour,
     done: newWork >= required && elapsed >= duration && newPaid >= price };
+}
+
+// One delivered work unit earns an exact fraction of a field minute. Retaining
+// that fraction prevents a CPU-limited experiment from rounding away capacity
+// on the next tick. A license or fragment can prepay work but cannot advance time.
+export function researchTicksPerMinute(tech) {
+  return tech.hours && tech.work ? Math.round(tech.work * WORK_UNITS) : 1;
+}
+
+export function researchInterval(project, tech, cpu, cash, elapsedMinutes = 1) {
+  return orderInterval(project, tech.work, tech.hours, cpu, cash, elapsedMinutes, researchTicksPerMinute(tech));
 }
 
 export function nextOrderMinute(order, targetWork, targetHours, cpu, cash = 0) {

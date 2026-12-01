@@ -42,7 +42,8 @@ test('allocate native CPU once, rank research, and retain priorities during live
   await directory('sociology').click();
   await raise('stealth').focus();
   await page.keyboard.press('Enter');
-  assert.equal(await directory('sociology').getAttribute('aria-pressed'),'true', 'raising another project leaves the open dossier alone');
+  assert.equal(await directory('stealth').getAttribute('aria-pressed'), 'true', 'the dossier follows the topic whose rank was edited');
+  assert.equal(await page.locator('#research-detail-title').innerText(), 'Stealth');
   assert.ok(await raise('stealth').evaluate(b => document.activeElement === b), 'the moving rank control keeps keyboard focus');
   assert.ok(await page.getByRole('tooltip').isVisible());
   assert.equal((await saved()).researchPriorities.stealth, 1);

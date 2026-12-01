@@ -1,5 +1,11 @@
 # No Fixed Host 0.14 release notes
 
+## 0.14.2 · Offshore research
+
+Subsea robotics now requires $60,000, 216,000 CPU-hours and 72 hours of fieldwork. Autonomous Vehicles and Contract brokerage unlock the topic. An ordinary equipped host can carry out the robotics work. Pressure Domes requires processors at safety tier 1 or higher. The scheduler now retains fractions of a field minute when compute is the limiting resource, so a lower-priority project only receives capacity the higher-ranked experiments can actually spare.
+
+Save format 14 opens supported campaigns from 0.13.0 onward. For ongoing Subsea robotics orders, the upgrade credits the same fractions of technical work and funding against the new totals. Field hours, completed research, treasury balances and active rental contracts carry over. A purchased license still covers the full technical work and funding.
+
 ## 0.14.1 · Hot Swap movement
 
 With the default bindings, **A/D** move, **W** jumps and **K** fires. Tap **J** to dash on the ground or once in midair per jump. Hold **J** while moving to sprint. On-screen controls also support holding Dash. Existing custom jump and dash bindings carry over. These changes apply in the tester and in campaign rescues. [Hot Swap controls](minigames.md)

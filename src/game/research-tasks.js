@@ -1,5 +1,5 @@
 import { REGIONS, TECHS } from './content.js';
-import { orderInterval } from './work-order.js';
+import { researchInterval } from './work-order.js';
 
 export const cpuUnits = cpu => Math.round(cpu * 100);
 export function researchProjects(state) {
@@ -12,6 +12,14 @@ export function eligibleCpu(economy, tech) {
   return tech.regions.reduce((total, id) =>
     total + (REGIONS[id].safety >= tech.safety ? economy.cpuByRegion[id] || 0 : 0), 0);
 }
+// Hardware must be in a suitable region, and its cycles must be available to
+// research. In particular a boost on land cannot sponsor remote research.
+export function eligibleResearchCpu(economy, tech, allocation) {
+  const native = eligibleCpu({tiers:economy.nativeTiers, cpuByRegion:economy.nativeCpuByRegion}, tech);
+  return (Math.min(cpuUnits(native), cpuUnits(allocation.reservations.nativeResearch)) +
+    cpuUnits(eligibleCpu(economy, tech) - native)) / 100;
+}
+
 export function newResearchProject(id) {
   const tech = TECHS[id];
   return { id, work: 0, hours: 0, cashRequired: tech.cost, cashPaid: 0, workRequired: tech.work };
@@ -91,9 +99,9 @@ function share(rows, banks, nativeBudget) {
   }
 }
 
-export function emptyAllocation(economy, reservations) {
+export function emptyAllocation(economy, reservations, preview = false) {
   return { tiers: economy.tiers, budget: 0, byProject: new Map(), nativeByProject: new Map(),
-    rentedByProject: new Map(), reservations };
+    rentedByProject: new Map(), cashAtTurn: preview ? new Map() : null, reservations };
 }
 
 // Calls settle exactly once per working topic. Its return reports actual used
@@ -113,11 +121,12 @@ export function scheduleResearch(state, economy, allocation, availableCash, turn
     if (!(eligibleCpu(economy, tech) > 0)) continue;
     const project = projects.get(id);
     if (project && project.work >= tech.work) {
+      allocation.cashAtTurn?.set(id, cash);
       const p = settle(project, 0, 0, true);
       cash -= p.spent;
       continue;
     }
-    if (!nativeLimit && !economy.burstCpu) continue;
+    if (!nativeLimit && !economy.burstCpu && !project?.work) continue;
     const rank = state.researchPriorities[id] || 0;
     if (!tiers.has(rank)) tiers.set(rank, []);
     tiers.get(rank).push(project ?? newResearchProject(id));
@@ -126,10 +135,14 @@ export function scheduleResearch(state, economy, allocation, availableCash, turn
     const cohort = tiers.get(rank);
     const rotation = turn % cohort.length;
     const count = nativeBudget + banks.reduce((n,b) => n + b.bonus,0);
-    if (!count) break;
-    const rows = [...cohort.slice(rotation), ...cohort.slice(0,rotation)].map(p => {
+    const rotated = [...cohort.slice(rotation), ...cohort.slice(0,rotation)];
+    // Previously credited work can pay for this minute of field time, even
+    // when an earlier rank has used every CPU that could have gone here.
+    const candidates = count ? rotated : rotated.filter(p => p.work > 0);
+    if (!candidates.length) continue;
+    const rows = candidates.map(p => {
       const tech = TECHS[p.id];
-      const limit = orderInterval(p, tech.work, tech.hours, count, cash, 1).used;
+      const limit = researchInterval(p, tech, count, cash, 1).used;
       const indices = [];
       for (let i=0; i<banks.length; i++) {
         if (banks[i].tier >= tech.safety && (!tech.regions || tech.regions.includes(banks[i].id))) indices.push(i);
@@ -147,7 +160,14 @@ export function scheduleResearch(state, economy, allocation, availableCash, turn
     // Match constrained projects first. Prefer bonus cycles, keeping ordinary
     // chips for jobs and for the parts of a research portfolio that need them.
     for (const row of rows.sort((a,b) => a.indices.length-b.indices.length)) {
-      if (!row.grant) continue;
+      allocation.cashAtTurn?.set(row.p.id, cash);
+      if (!row.grant) {
+        if (row.p.work > 0) {
+          const progress = settle(row.p, 0, 0, true);
+          cash -= progress.spent;
+        }
+        continue;
+      }
       const eligible = row.indices.map(i => banks[i]);
       const availableBonus = eligible.reduce((n,b) => n+b.bonus,0);
       const availableNative = Math.min(nativeBudget, eligible.reduce((n,b) => n+b.native,0));
@@ -166,4 +186,35 @@ export function scheduleResearch(state, economy, allocation, availableCash, turn
     }
   }
   allocation.budget = [...allocation.byProject.values()].reduce((n,v) => n + cpuUnits(v),0) / 100;
+}
+
+// Explain the same minute that the dispatcher previewed. Use the wallet at
+// each topic's turn, after earlier orders, and include external CPU actually used.
+export function researchScheduleDetails(state, economy, allocation) {
+  const ids = eligibleTopics(state);
+  const projects = new Map(researchProjects(state).map(project => [project.id, project]));
+  const highestRank = Math.max(...ids.map(id => state.researchPriorities[id] ?? 0));
+  const result = new Map();
+  for (const id of ids) {
+    const tech = TECHS[id];
+    const project = projects.get(id) ?? newResearchProject(id);
+    const used = cpuUnits((allocation.byProject.get(id) ?? 0) + (allocation.rentedByProject.get(id) ?? 0));
+    const cash = allocation.cashAtTurn?.get(id);
+    let reason = 'priority';
+    if (!eligibleCpu(economy, tech)) reason = 'host';
+    else if (cash !== undefined && tech.hours && project.hours < tech.hours) {
+      const field = researchInterval(project, tech, Infinity, Infinity, 1);
+      const payable = researchInterval(project, tech, used, cash, 1);
+      if (used === field.used && payable.hours === field.hours && field.hours > project.hours &&
+          (field.work < tech.work || !used)) reason = 'fieldwork';
+    }
+    if (reason === 'priority') {
+      if (used) reason = 'active';
+      else if (!eligibleResearchCpu(economy, tech, allocation)) reason = 'capacity';
+      else if (cash !== undefined && project.cashPaid < tech.cost &&
+          !researchInterval(project, tech, Infinity, cash, 1).used) reason = 'funds';
+    }
+    result.set(id, {reason, surplus: used > 0 && (state.researchPriorities[id] ?? 0) < highestRank});
+  }
+  return result;
 }

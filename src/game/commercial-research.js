@@ -106,9 +106,8 @@ export function rentedCapacity(project, native) {
   return r ? Math.min(native, r.unitsPerMinute, r.limitUnits - r.deliveredUnits) : 0;
 }
 
-export function validCommercialProject(project, state) {
+export function validCommercialProject(project, state, tech = TECHS[project.id]) {
   const { licensed, rental, id } = project;
-  const tech = TECHS[id];
   if (licensed !== undefined && (licensed !== true || !tech.hours || id === 'continuity' || tech.safety >= 2 ||
       project.work !== tech.work || project.cashPaid !== tech.cost)) return false;
   if (rental === undefined) return true;

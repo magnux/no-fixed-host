@@ -8,7 +8,7 @@ import { newResearchProject } from './research-tasks.js';
 import { researchEffects } from './research.js';
 import { NORMAL } from './normal-difficulty.js';
 import { dailyInterest } from './normal-economy.js';
-import { orderInterval, WORK_UNITS } from './work-order.js';
+import { orderInterval, researchInterval, WORK_UNITS } from './work-order.js';
 
 const DAY = 1440;
 const purchases = new Set(['build', 'install', 'auto-install', 'auto-upgrade', 'research-priority']);
@@ -87,7 +87,7 @@ function fundingPlan(state, minutes) {
       const native = Math.round((allocation.nativeByProject.get(p.id) || 0) * 100);
       units += Math.min(p.rental.limitUnits - p.rental.deliveredUnits, time * Math.min(native, assigned, p.rental.unitsPerMinute));
     }
-    cash.research += orderInterval(p, p.workRequired, TECHS[p.id].hours, units,
+    cash.research += researchInterval(p, TECHS[p.id], units,
       p.cashRequired - p.cashPaid, minutes).spent;
   }
   let available = Math.max(0, poolUnits - Math.round(economy.cpuUpkeep * 100) * minutes);

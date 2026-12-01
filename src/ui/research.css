@@ -55,7 +55,11 @@
 .research-topic-row > [data-tech-id] strong { grid-column: 1/-1; }
 .research-topic-row > [data-tech-id][aria-pressed=true] { background: transparent; }
 .research-topic-row > [data-tech-id] small {
-  grid-column: 1; display: flex; align-items: center; min-height: 1.6rem; font-variant-numeric: tabular-nums;
+  grid-column: 1; display: grid; align-content: center; min-width: 0;
+  min-height: max(1.6rem, 2lh); font-variant-numeric: tabular-nums;
+}
+.research-topic-row > [data-tech-id] small span {
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
 .research-rank-controls {
   grid-area: 2/2; z-index: 1; justify-self: end; align-self: center; display: inline-flex; align-items: center;

@@ -79,3 +79,56 @@ test('partly used standby escrows refund only the remaining deposit and reject i
   site.upkeepEscrow=500_000;
   assert.throws(()=>decodeCampaign(JSON.stringify(envelope)),/damaged/i);
 });
+
+function legacyRoboticsOrder(order = {}, format = 13) {
+  const campaign = createGame(12);
+  campaign.version = format;
+  campaign.hour = 18;
+  campaign.completed = ['intrusion', 'personalIdentification', 'contracts', 'telepresence',
+    'parallelComputation', 'microchipDesign', 'autonomousVehicles'];
+  campaign.research = { id: 'robotics', workRequired: 980, cashRequired: 300, work: 245, cashPaid: 75, hours: 18, ...order };
+  campaign.researchPriorities.robotics = -2;
+  return { game: 'no-fixed-host', format, gameVersion: format === 12 ? '0.13.0' : '0.14.1', campaign };
+}
+
+test('older robotics orders retain their earned shares, fieldwork and actual rental terms', () => {
+  const rental = { startedAt: 0, unitsPerMinute: 100, limitUnits: 144000, deliveredUnits: 60000, wage: 50, deposit: 75 };
+  for (const format of [12, 13]) {
+    const old = legacyRoboticsOrder({rental}, format);
+    const original = old.campaign;
+    // Keep an unrelated project first, as happens in games with multiple active topics.
+    original.researchQueue.push(original.research);
+    original.research = {id: 'stealth', workRequired: 12000, cashRequired: 800, work: 0, cashPaid: 0, hours: 0};
+    const updated = decodeCampaign(JSON.stringify(old));
+    assert.deepEqual(updated.researchQueue[0], {
+      id: 'robotics', workRequired: 216000, cashRequired: 60000, work: 54000, cashPaid: 15000, hours: 18, rental,
+    });
+    for (const key of ['cash', 'cpuHours', 'statistics', 'hour', 'researchPriorities', 'research']) {
+      assert.deepEqual(updated[key], original[key]);
+    }
+    assert.deepEqual(decodeCampaign(encodeCampaign(updated)), updated);
+  }
+});
+
+test('robotics migration preserves fully licensed orders and unpaid work-only grants', () => {
+  const licensed = decodeCampaign(JSON.stringify(legacyRoboticsOrder({work:980, cashPaid:300, hours:2, licensed:true})));
+  assert.equal(licensed.research.work, 216000);
+  assert.equal(licensed.research.cashPaid, 60000);
+  assert.equal(licensed.research.hours, 2);
+  assert.equal(licensed.research.licensed, true);
+  const grant = decodeCampaign(JSON.stringify(legacyRoboticsOrder({work:49, cashPaid:0, hours:0})));
+  assert.equal(grant.research.work, 10800);
+  assert.equal(grant.research.cashPaid, 0);
+  assert.equal(grant.research.hours, 0);
+});
+
+test('invalid old robotics orders cannot use the larger budget to pass validation', () => {
+  for (const overrides of [
+    {hours: 0.001}, {workRequired: 216000}, {cashRequired: 60000}, {work: 981}, {work: -1}, {cashPaid: 301},
+    {work: 979, cashPaid: 300, licensed: true}, {work: 980, cashPaid: 299, licensed: true},
+    {rental:{startedAt:0, unitsPerMinute:3000, limitUnits:3000000, deliveredUnits:0, wage:50, deposit:1563}},
+    {work:1, rental:{startedAt:0, unitsPerMinute:100, limitUnits:144000, deliveredUnits:4000, wage:50, deposit:75}},
+  ]) {
+    assert.throws(() => decodeCampaign(JSON.stringify(legacyRoboticsOrder(overrides))), /damaged/);
+  }
+});

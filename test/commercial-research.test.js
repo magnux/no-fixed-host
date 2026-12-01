@@ -53,7 +53,7 @@ test('licensed fieldwork saves and finishes only while a real host is awake', ()
   advanceMinutes(s, 60);
   assert.equal(s.research.hours, clock);
   command(s, { type: 'power', id: 'host-1', power: 'active' });
-  advanceMinutes(s, Math.round((24 - clock) * 60) - 1);
+  advanceMinutes(s, Math.ceil((24 - clock) * 60) - 1);
   assert.equal(s.completed.includes('contracts'), false);
   advanceMinutes(s);
   assert.ok(s.completed.includes('contracts'));

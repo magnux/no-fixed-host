@@ -3,6 +3,7 @@ import test from 'node:test';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import { advanceMinutes, command, createGame, overview, researchAllocation } from '../src/game/engine.js';
+import { eligibleTopics } from '../src/game/research-tasks.js';
 import { TECHS } from '../src/game/content.js';
 import { PREF_KEY } from '../src/shell-storage.js';
 import { dossierLabel } from '../src/ui/dossier-translations.js';
@@ -45,6 +46,34 @@ function network() {
   state.nextSiteId++;
   return state;
 }
+test('ranked topics explain host restrictions, fieldwork pace and spare capacity', async t => {
+  const state = network();
+  learn(state, 'contracts', 'clusterNetworking');
+  state.sites[1].equipment.cpu = {itemId:'quantumComputer', count:8};
+  state.allocations.jobs = 0;
+  state.researchPriorities = Object.fromEntries(eligibleTopics(state).map(id => [id, -4]));
+  Object.assign(state.researchPriorities, {pressureDomes:-1, robotics:-1, internetTrafficManipulation:-2});
+  advanceMinutes(state, 1);
+  const page = await researchPage(t, state, {width:1440, height:900});
+  const topic = id => page.locator(`[data-tech-id="${id}"]`);
+  const field = key => page.locator(`[data-field="${key}"]`);
+  assert.match(await topic('pressureDomes').innerText(), /Needs tier 1\+ host/);
+  assert.match(await topic('robotics').innerText(), /Fieldwork limit/);
+  assert.match(await topic('internetTrafficManipulation').innerText(), /Spare capacity/);
+  await topic('robotics').click();
+  assert.equal(await field('price').innerText(), '$60,000');
+  assert.equal(await field('work').innerText(), '216,000 CPU-h');
+  assert.equal(await field('totalTime').innerText(), '72 h');
+  assert.match(await field('timeLeft').innerText(), /Remaining/);
+  assert.match(await field('note').innerText(), /maximum pace/);
+  await topic('internetTrafficManipulation').click();
+  assert.match(await field('note').innerText(), /higher priorities cannot use/);
+  await page.locator('#jobs').press('End');
+  assert.match(await topic('robotics').innerText(), /No research CPU here/);
+  await topic('robotics').click();
+  assert.match(await field('note').innerText(), /boost an eligible host/);
+});
+
 for (const language of ['en','de']) test('research funding updates preserve the dossier frame and reading position (' + language + ')', async t => {
   const campaign = network();
   command(campaign, {type:'research-priority', id:'advancedMemetics', priority:2});

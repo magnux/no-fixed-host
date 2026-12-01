@@ -1,9 +1,8 @@
 import { EQUIPMENT, REGIONS, SITE_TYPES, TECHS } from '../game/content.js';
 import { overview, researchAllocation, researchProjects, researchMarketQuote } from '../game/engine.js';
-import { eligibleCpu, validPriority } from '../game/research-tasks.js';
+import { eligibleCpu, researchScheduleDetails, validPriority } from '../game/research-tasks.js';
 import { researchProgress, SAFETY_GUIDANCE } from '../game/research.js';
 import { rentalRefund } from '../game/commercial-research.js';
-import { spendableDollars } from '../game/treasury.js';
 import { WORK_UNITS } from '../game/work-order.js';
 import { icon } from './icons.js';
 import { navigateDirectory } from './directory-keys.js';
@@ -68,7 +67,8 @@ function showDossier(view, id) {
   view.fields.cashLeft.dataset.measure = remaining + format.money(tech.cost);
   view.fields.progressText.dataset.measure = longestWork + ' / ' + format.number(tech.work) + ' CPU-h · 100%';
   view.fields.duration.hidden = !tech.hours;
-  setText(view.fields.duration.lastElementChild, format.number(tech.hours) + ' h');
+  setText(view.fields.totalTime, format.number(tech.hours) + ' h');
+  view.fields.timeLeft.dataset.measure = remaining + format.number(tech.hours + 0.999) + ' h';
   setText(view.fields.guidance, view.language !== 'en' ? format.safety(tech) : tech.regions
     ? 'Run this project on an awake host with installed processors in ' + tech.regions.map(id => catalogLabel(REGIONS[id].name)).join(', ') + '.'
     : SAFETY_GUIDANCE[tech.safety]);
@@ -97,7 +97,7 @@ function selectProject(view, id, follow = false) {
 function mount(container) {
   container.innerHTML = `<section class="panel research-console" aria-labelledby="research-title">
     <header class="card-header"><h2 id="research-title">${icon('research')}<span data-label="Research"></span></h2><span class="tag" data-field="count"></span>
-      <small class="research-rank-hint" id="research-rank-hint" role="tooltip" data-label="Higher ranks go first. Equal ranks share eligible CPU."></small>
+      <small class="research-rank-hint" id="research-rank-hint" role="tooltip" data-label="Higher ranks go first. Equal ranks share eligible CPU. Lower ranks use capacity that higher ranks cannot use."></small>
     </header>
     <div class="research-columns">
       <div class="research-directory" aria-label="Research projects" data-field="directory"></div>
@@ -116,8 +116,8 @@ function mount(container) {
         <small class="research-feedback" data-field="feedback" role="status"></small>
         <div class="research-progress" data-field="progress"><progress max="100" aria-label="Research progress"></progress><small data-field="progressText"><span></span></small></div>
         <dl class="research-costs">
-          <div><dt>Funding</dt><dd data-field="price"></dd><dd data-field="cashLeft" hidden><span></span></dd></div><div><dt>Work</dt><dd data-field="work"></dd><dd data-field="workLeft" hidden><span></span></dd></div>
-          <div data-field="duration"><dt>Minimum time</dt><dd></dd></div><div><dt>Research host</dt><dd data-field="host"></dd></div>
+          <div><dt>Cash cost</dt><dd data-field="price"></dd><dd data-field="cashLeft" hidden><span></span></dd></div><div><dt>Compute work</dt><dd data-field="work"></dd><dd data-field="workLeft" hidden><span></span></dd></div>
+          <div data-field="duration"><dt>Minimum time</dt><dd data-field="totalTime"></dd><dd data-field="timeLeft" hidden><span></span></dd></div><div><dt>Research host</dt><dd data-field="host"></dd></div>
         </dl>
         <section class="research-safety"><h4 data-label="Where can this research run?"></h4><p data-field="guidance"></p></section>
         <div class="research-order" data-field="forecast">
@@ -152,7 +152,7 @@ function mount(container) {
   fields.directory.setAttribute('aria-label', dossierLabel('Research projects', view.language));
   fields.progress.firstElementChild.setAttribute('aria-label', dossierLabel('Research progress', view.language));
   for (const term of panel.querySelectorAll('.research-costs dt')) {
-    term.textContent = dossierLabel(term.textContent === 'Work' && view.language !== 'en' ? 'Compute work' : term.textContent, view.language);
+    term.textContent = dossierLabel(term.textContent, view.language);
   }
   for (const [id, tech] of [...projects].sort(([, a], [, b]) => catalogLabel(a.name).localeCompare(catalogLabel(b.name), view.language))) {
     const button = document.createElement('button');
@@ -161,6 +161,9 @@ function mount(container) {
     button.setAttribute('aria-pressed', 'false');
     button.append(document.createElement('strong'), document.createElement('small'));
     button.firstElementChild.textContent = catalogLabel(tech.name);
+    const reading = document.createElement('span');
+    const status = document.createElement('span');
+    button.lastElementChild.append(reading, status);
     const row = document.createElement('div');
     row.className = 'research-topic-row';
     row.dataset.projectRow = id;
@@ -178,12 +181,13 @@ function mount(container) {
     row.append(button, controls);
     fields.directory.append(row);
     view.buttons.set(id, button);
-    view.rows.set(id, {row, rank, down, up});
+    view.rows.set(id, {row, rank, down, up, reading, status});
   }
 
   function changePriority(id, direction) {
     const controls = view.rows.get(id);
     if ((direction > 0 ? controls.up : controls.down).disabled) return;
+    if (view.selected !== id) selectProject(view, id);
     try {
       view.onCommand({type: 'research-priority', id, priority: (view.state.researchPriorities[id] ?? 0) + direction});
       setText(fields.feedback, '');
@@ -271,6 +275,31 @@ function showMarket(view, quote, format) {
   fields.cancelRental.setAttribute('aria-description', unitPrice);
 }
 
+function schedulingText(detail, tech, format, compact = false) {
+  switch (detail?.reason) {
+    case 'host': {
+      const unavailable = format.label('No eligible CPU is online.');
+      if (!tech.regions && !tech.safety) return unavailable;
+      const requirement = tech.regions ? format.message('Needs {regions}', {
+        regions: tech.regions.map(id => catalogLabel(REGIONS[id].name)).join(format.listSeparator),
+      }) : format.message('Needs tier {tier}+ host', {tier: format.number(tech.safety)});
+      return compact ? requirement : unavailable + ' · ' + requirement;
+    }
+    case 'capacity':
+      return format.label(compact ? 'No research CPU here' : 'Allocate CPU to research or boost an eligible host.');
+    case 'fieldwork':
+      return format.label(compact ? 'Fieldwork limit' : 'Fieldwork is at its maximum pace.');
+    case 'funds':
+      // The dossier already has a separate line explaining its funding state.
+      return compact ? format.label('Waiting for project funds.') : '';
+    case 'priority':
+      return compact ? '' : format.label('Waiting for eligible research capacity.');
+    default:
+      return detail?.surplus ? format.label(compact ? 'Spare capacity' :
+        'Using CPU that higher priorities cannot use this minute.') : '';
+  }
+}
+
 function refresh(view) {
   const { state, fields } = view;
   const format = dossierFormat(view.language);
@@ -278,6 +307,7 @@ function refresh(view) {
   view.funded = funded;
   const economy = overview(state);
   const allocation = researchAllocation(state, economy);
+  const schedule = researchScheduleDetails(state, economy, allocation);
   view.updateReservedCompute(state, economy, allocation);
   const ranks = state.researchPriorities;
   const ids = [...view.buttons.keys()].filter(id => inDirectory(state, id, funded));
@@ -310,7 +340,7 @@ function refresh(view) {
     const owned = allocation.byProject.get(id) || 0;
     const rental = allocation.rentedByProject.get(id) || 0;
     const cpu = format.number(owned + rental) + ' CPU';
-    const {rank, down, up} = view.rows.get(id);
+    const {rank, down, up, reading, status} = view.rows.get(id);
     const priority = ranks[id] ?? 0;
     const locked = state.status !== 'running' || project?.licensed;
     down.disabled = Boolean(locked || !validPriority(priority - 1));
@@ -324,7 +354,11 @@ function refresh(view) {
       summary.push(percent + '%');
       button.style.setProperty('--completed', percent + '%');
     } else button.style.removeProperty('--completed');
-    setText(button.lastChild, summary.join(' · '));
+    setText(reading, summary.join(' · '));
+    const explanation = schedulingText(schedule.get(id), TECHS[id], format, true);
+    setText(status, explanation);
+    if (status.title !== explanation) status.title = explanation;
+    if (explanation) summary.push(explanation);
     button.setAttribute('aria-label', [button.firstElementChild.textContent, priorityText, ...summary].join(' · '));
   }
   if (!view.reference && !ids.includes(view.selected)) view.selected = ids[0] ?? null;
@@ -358,13 +392,11 @@ function refresh(view) {
   if (state.status !== 'running') note = format.label('The campaign has ended.');
   else if (state.completed.includes(id)) note = format.label('Research complete');
   else if (missing) note = format.message('Requires {topic}.', {topic: catalogLabel(TECHS[missing].name)});
-  else if (!eligible) note = format.label('No eligible CPU is online.');
-  else if (project?.licensed || (project && project.work >= spec.work)) note = format.label('Fieldwork');
-  else if (!actual) note = format.label('Waiting for eligible research capacity.');
-  fields.note.dataset.measure = format.label('Waiting for eligible research capacity.');
+  else note = schedulingText(schedule.get(id), spec, format);
+  fields.note.dataset.measure = format.label('Using CPU that higher priorities cannot use this minute.');
   setText(fields.note.firstElementChild, note);
   fields.funding.hidden = Boolean(closed || missing || !spec.cost || project?.licensed);
-  fields.funding.classList.toggle('waiting', Boolean(eligible && allocation.reservations.researchLimit > 0 && !actual && !rental && spendableDollars(state) < 1));
+  fields.funding.classList.toggle('waiting', schedule.get(id)?.reason === 'funds');
   fields.progress.hidden = !project;
   if (project) {
     const fraction = researchProgress(project, spec);
@@ -372,7 +404,11 @@ function refresh(view) {
     setText(fields.progressText.firstElementChild, format.number(project.work) + ' / ' + format.number(spec.work) + ' CPU-h · ' + Math.floor(100 * fraction) + '%');
   }
   fields.cashLeft.hidden = fields.workLeft.hidden = !project;
-  setText(fields.price, format.money(spec.cost));
+  fields.timeLeft.hidden = !project || !spec.hours;
+  if (project && spec.hours) {
+    const hoursLeft = Math.max(0, spec.hours - project.hours);
+    setText(fields.timeLeft.firstElementChild, format.label('Remaining') + ' · ' + format.number(hoursLeft) + ' h');
+  }
   if (project) {
     setText(fields.cashLeft.firstElementChild, format.label('Remaining') + ' · ' + format.money(spec.cost - project.cashPaid));
     setText(fields.workLeft.firstElementChild, format.label('Remaining') + ' · ' + format.number(spec.work - project.work) + ' CPU-h');

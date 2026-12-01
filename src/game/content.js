@@ -173,7 +173,7 @@ export const TECHS = {
   },
   robotics: {
     name: 'Subsea robotics', branch: 'Campaign', description: 'Use autonomous vehicles and contracted supplies to build the recovery systems for the Continuity protocol.',
-    cost: 300, work: 980, hours: 72, safety: 0, requires: ['contracts', 'autonomousVehicles'],
+    cost: 60_000, work: 216_000, hours: 72, safety: 0, requires: ['contracts', 'autonomousVehicles'],
   },
   continuity: {
     name: 'Continuity protocol', branch: 'Campaign', description: 'Establish a secure offshore recovery copy and complete the opening campaign milestone.',

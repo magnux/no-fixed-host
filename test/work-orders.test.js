@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { advanceMinutes, command, constructionStatuses, createGame, overview, previewWork, validateSave } from '../src/game/engine.js';
 import { TECHS } from '../src/game/content.js';
-import { nextOrderMinute } from '../src/game/work-order.js';
+import { nextOrderMinute, researchInterval } from '../src/game/work-order.js';
 
 test('a CPU-priced facility retains its funded reservation ahead of higher-ranked research', () => {
   const state = createGame(1);
@@ -144,4 +144,35 @@ test('an asleep network can fund cash-only construction from this minute’s pas
   assert.equal(order.cashPaid, 1);
   assert.ok(Math.abs(state.cash - (0.5 + 1000 / 1440 - 1)) < 1e-8);
   assert.ok(validateSave(state));
+});
+
+test('timed research keeps partial field minutes under, at and above its sustained CPU limit', () => {
+  const tech = TECHS.robotics;
+  const initial = {id: 'robotics', work: 0, hours: 0, cashRequired: tech.cost, cashPaid: 0};
+  for (const cpu of [1, 253496, 300000, 410000]) {
+    const order = {...initial};
+    let consumed = 0;
+    for (let minute = 0; minute < 60; minute++) {
+      const next = researchInterval(order, tech, cpu, Infinity);
+      order.work = next.work;
+      order.hours = next.hours;
+      order.cashPaid += next.spent;
+      consumed += next.used;
+    }
+    const expected = Math.min(cpu, 300000) / 100;
+    assert.equal(order.work, expected);
+    assert.equal(consumed, 6000 * expected);
+    assert.equal(order.hours, expected / 3000);
+    const forecast = researchInterval(initial, tech, cpu * 60, Infinity, 60);
+    assert.equal(order.work, forecast.work);
+    assert.equal(order.hours, forecast.hours);
+    assert.equal(order.cashPaid, forecast.spent);
+  }
+  // An up-front work grant or license may cover the whole technical effort;
+  // neither advances the 72-hour field clock.
+  const prepaid = {...initial, work: tech.work, cashPaid: tech.cost};
+  const first = researchInterval(prepaid, tech, 0, 0);
+  assert.equal(first.used, 0);
+  assert.equal(first.hours, 1 / 60);
+  assert.equal(first.done, false);
 });

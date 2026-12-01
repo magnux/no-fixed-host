@@ -3,7 +3,8 @@ import test from 'node:test';
 import { EQUIPMENT, REGIONS, SITE_TYPES, TECHS } from '../src/game/content.js';
 import { ORIGINAL_TECHS } from '../src/game/research-tree.js';
 import { laborHours, researchEffects } from '../src/game/research.js';
-import { advance, advanceMinutes, overview, buildReason, command, createGame, installReason, researchReason } from '../src/game/engine.js';
+import { eligibleTopics, newResearchProject, researchScheduleDetails } from '../src/game/research-tasks.js';
+import { advance, advanceMinutes, overview, buildReason, command, createGame, installReason, researchAllocation, researchProjects, researchReason } from '../src/game/engine.js';
 
 test('all research can be reached from starting regions and eventually provides the four safety tiers', () => {
   assert.equal(Object.keys(ORIGINAL_TECHS).length, 57);
@@ -97,4 +98,79 @@ test('the campaign joins identity and vehicle research while the basic ocean lab
   assert.match(researchReason(s, 'continuity'), /Subsea robotics/);
   s.completed.push('robotics');
   assert.match(researchReason(s, 'continuity'), /subsea lab/i);
+});
+
+function rankedCampaign(processor = 'quantumComputer2') {
+  const state = createGame(12);
+  state.completed.push('contracts', 'autonomousVehicles', 'clusterNetworking');
+  state.cash = 2_000_000;
+  state.allocations.jobs = 0;
+  Object.assign(state.sites[0], {type:'storageUnit', equipment:{cpu:{itemId:processor, count:1}}});
+  for (const id of eligibleTopics(state)) state.researchPriorities[id] = -4;
+  Object.assign(state.researchPriorities, {pressureDomes:-1, robotics:-2, internetTrafficManipulation:-3});
+  return state;
+}
+
+function researchPlan(state) {
+  const economy = overview(state);
+  const allocation = researchAllocation(state, economy);
+  return {allocation, details:researchScheduleDetails(state, economy, allocation)};
+}
+
+test('negative ranks distinguish a blocked host, a field-time cap, and actual lower-rank surplus', () => {
+  const state = rankedCampaign('quantumComputer3');
+  const {allocation, details} = researchPlan(state);
+  const cap = TECHS.robotics.work / TECHS.robotics.hours;
+  assert.deepEqual(details.get('pressureDomes'), {reason:'host', surplus:false});
+  assert.equal(details.get('robotics').reason, 'fieldwork');
+  assert.equal(allocation.byProject.get('robotics'), cap);
+  assert.deepEqual(details.get('internetTrafficManipulation'), {reason:'active', surplus:true});
+  assert.equal(allocation.byProject.get('internetTrafficManipulation'), allocation.budget - cap);
+
+  // The new lab supplies eligible hardware, but only land is boosted and the
+  // player has assigned every ordinary processor to jobs.
+  state.hour = 7 * 24;
+  command(state, {type:'boost-site',id:'host-1',active:true});
+  state.sites.push({id:'lab',type:'lab',region:'atlantic',power:'active',startedAt:0,
+    equipment:{cpu:{itemId:'mainframe',count:2}}});
+  state.allocations.jobs = 100;
+  const paidOnly = researchPlan(state);
+  assert.equal(paidOnly.details.get('pressureDomes').reason, 'capacity');
+  assert.ok(!paidOnly.allocation.byProject.has('pressureDomes'));
+  state.allocations.jobs = 0;
+  const equipped = researchPlan(state);
+  assert.equal(equipped.details.get('pressureDomes').reason, 'active');
+  assert.ok(equipped.allocation.byProject.get('pressureDomes') > 0);
+});
+
+test('a below-cap timed project receives every minute before any lower signed rank', () => {
+  const state = rankedCampaign();
+  const cpu = researchAllocation(state).reservations.nativeResearch;
+  assert.ok(cpu > 0 && cpu < TECHS.robotics.work / TECHS.robotics.hours);
+  for (let minute = 0; minute < 60; minute++) {
+    const {allocation, details} = researchPlan(state);
+    assert.equal(allocation.byProject.get('robotics'), cpu);
+    assert.equal(details.get('robotics').reason, 'active');
+    assert.equal(details.get('internetTrafficManipulation').reason, 'priority');
+    advanceMinutes(state, 1);
+  }
+  assert.equal(researchProjects(state).find(p => p.id === 'robotics').work, cpu);
+  assert.ok(!researchProjects(state).some(p => p.id === 'internetTrafficManipulation'));
+});
+
+test('precredited CPU advances field time when a peer, a higher rank or jobs takes the CPU', () => {
+  for (const [rank, paidShare] of [[-2,0],[-1,0],[-1,100]]) {
+    const state = rankedCampaign();
+    state.allocations.jobs = paidShare;
+    state.researchPriorities.internetTrafficManipulation = rank;
+    const project = state.research = newResearchProject('robotics');
+    project.work = TECHS.robotics.work * .01;
+    const {allocation, details} = researchPlan(state);
+    assert.equal(allocation.byProject.get('robotics') ?? 0, 0);
+    assert.equal(details.get('robotics').reason, 'fieldwork');
+    advanceMinutes(state, 1);
+    assert.equal(project.hours, 1 / 60);
+    assert.equal(project.work, TECHS.robotics.work * .01);
+    assert.ok(project.cashPaid > 0);
+  }
 });

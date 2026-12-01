@@ -8,7 +8,7 @@ import { publishOpeningDispatch } from './news-desk.js';
 import { marketQuote, startResearchRental, endResearchRental, rentedCapacity, validCommercialProject } from './commercial-research.js';
 import { applyRecoveryCommand, noteFrontier, recoverAfterRemovals, validRecovery } from './recovery.js';
 import { campaignDate, utcMinuteOfDay } from './calendar.js';
-import { cpuUnits, emptyAllocation, eligibleCpu, eligibleTopics, newResearchProject, researchProjects, scheduleResearch, trackResearch, validPriority } from './research-tasks.js';
+import { cpuUnits, emptyAllocation, eligibleCpu, eligibleResearchCpu, eligibleTopics, newResearchProject, researchProjects, scheduleResearch, trackResearch, validPriority } from './research-tasks.js';
 export { researchProjects } from './research-tasks.js';
 import { settleTreasury, spendTreasury, spendableDollars, validTreasury } from './treasury.js';
 import { recordCommercialFlow, initializeStatistics, recordCreated, recordEarnings, validStatistics } from './report-accounting.js';
@@ -23,7 +23,7 @@ export { hasGrace } from './normal-difficulty.js';
 import { NORMAL, dailyEvidenceDecay, hasGrace, siteHasGrace } from './normal-difficulty.js';
 import { hireCrew, hostHazardMultiplier, hostServiceCommand, startCrewTrails, validHostServices } from './host-services.js';
 import { laborHours, researchEffects } from './research.js';
-import { orderInterval, orderStatus, validOrderFunding, WORK_UNITS } from './work-order.js';
+import { orderInterval, orderStatus, researchInterval, researchTicksPerMinute, validOrderFunding, WORK_UNITS } from './work-order.js';
 export { laborHours } from './research.js';
 import { EQUIPMENT, GROUPS, REGIONS, SITE_TYPES, TECHS } from './content.js';
 
@@ -34,7 +34,7 @@ const HOURS_PER_DAY = 24;
 const UNITS = 10_000;
 const MINUTES_PER_HOUR = 60;
 const MINUTES_PER_DAY = HOURS_PER_DAY * MINUTES_PER_HOUR;
-export const CAMPAIGN_VERSION = 13;
+export const CAMPAIGN_VERSION = 14;
 const CASH_UNITS = WORK_UNITS * HOURS_PER_DAY;
 const GROUP_IDS = Object.keys(GROUPS);
 const EVENT_LIMIT = 1000;
@@ -142,10 +142,7 @@ export function researchMarketQuote(state, id, economy = overview(state), alloca
 
 export function researchCpuLimit(state, id, economy = overview(state), allocation = researchAllocation(state, economy)) {
   if (!known(TECHS, id) || state.status !== 'running') return 0;
-  const tech = TECHS[id];
-  const native = eligibleCpu({ tiers:economy.nativeTiers, cpuByRegion:economy.nativeCpuByRegion }, tech);
-  return (Math.min(cpuUnits(native), cpuUnits(allocation.reservations.nativeResearch)) +
-    cpuUnits(eligibleCpu(economy, tech) - native)) / 100;
+  return eligibleResearchCpu(economy, TECHS[id], allocation);
 }
 
 export function buildReason(state, type, region) {
@@ -412,7 +409,8 @@ function dispatchWork(state, economy, effects, upkeepDue, statuses) {
     const cpuRate = 1 + bonuses.reduce((best,b) => Math.max(best,b.cpu),0);
     const creditedCpu = available + bonusUnits(campaignMinutes(state), 1, available * (cpuRate - 1));
     const extra = bonusUnits(campaignMinutes(state),1,assembly);
-    const next = orderInterval(order, work, hours, creditedCpu, cash, 1 + extra);
+    const next = region ? orderInterval(order, work, hours, creditedCpu, cash, 1 + extra) :
+      researchInterval(order, TECHS[order.id], available, cash);
     if (cpuRate > 1) next.used = Math.min(available, Math.ceil(next.used / cpuRate - 1e-9));
     if (!statuses) {
       order.work = next.work;
@@ -491,7 +489,7 @@ function dispatchWork(state, economy, effects, upkeepDue, statuses) {
     jobs:jobUnits/100, pool:(maintenancePaid + buildUnits + equipmentUnits)/100,
     production:(buildUnits + equipmentUnits)/100, maintenance:maintenancePaid/100, maintenanceShort:cpuShortUnits/100,
     nativeResearch:pool/100, bonus:burstUnits/100, researchLimit:(pool + burstUnits)/100, idleSales:0,
-  }) : null;
+  }, Boolean(statuses)) : null;
   const finished = [];
   let rentedUnits = 0, researchUnits = 0, researchCash = 0, unusedBurst = burstUnits;
   if (hasResearch) scheduleResearch(state, economy, allocation, cash, researchTurn, (project, native, bonus, tracked) => {
@@ -784,15 +782,18 @@ export function advance(state, hours = 1) {
 
 const whole = value => Number.isSafeInteger(value) && value >= 0;
 const quantity = value => Number.isFinite(value) && value >= 0;
-const minuteAmount = hours => quantity(hours) && Number.isSafeInteger(Math.round(hours * MINUTES_PER_HOUR)) &&
-  Math.round(hours * MINUTES_PER_HOUR) / MINUTES_PER_HOUR === hours;
+function minuteAmount(hours, ticksPerMinute = 1) {
+  const scale = MINUTES_PER_HOUR * ticksPerMinute;
+  const ticks = Math.round(hours * scale);
+  return quantity(hours) && Number.isSafeInteger(ticks) && ticks / scale === hours;
+}
 const validCpuHours = hours => quantity(hours) && Number.isSafeInteger(Math.round(hours * WORK_UNITS)) &&
   Math.round(hours * WORK_UNITS) / WORK_UNITS === hours;
 const validMinute = value => whole(value) && value < MINUTES_PER_HOUR;
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-function validProgress(row, spec) {
-  return quantity(row.work) && row.work <= spec.work && minuteAmount(row.hours) && row.hours <= spec.hours;
+function validProgress(row, spec, ticksPerMinute = 1) {
+  return quantity(row.work) && row.work <= spec.work && minuteAmount(row.hours, ticksPerMinute) && row.hours <= spec.hours;
 }
 
 export function validateSave(state) {
@@ -824,7 +825,7 @@ export function validateSave(state) {
   const techIds = new Set();
   for (const p of funded) {
     if (!record(p) || !known(TECHS, p.id) || techIds.has(p.id) || state.completed.includes(p.id) ||
-        !hasParents(p.id) || !validProgress(p, TECHS[p.id]) || p.cashRequired !== TECHS[p.id].cost ||
+        !hasParents(p.id) || !validProgress(p, TECHS[p.id], researchTicksPerMinute(TECHS[p.id])) || p.cashRequired !== TECHS[p.id].cost ||
         p.workRequired !== TECHS[p.id].work || !validOrderFunding(p) ||
         !validCommercialProject(p, state)) return false;
     techIds.add(p.id);
