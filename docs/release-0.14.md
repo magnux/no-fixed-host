@@ -1,5 +1,11 @@
 # No Fixed Host 0.14 release notes
 
+## 0.14.3 · Campaign research prices
+
+Contract brokerage now costs $250 and 2,400 CPU-hours. Continuity protocol costs $40,000 and 48,000 CPU-hours. Their fieldwork still takes at least 24 and 72 hours respectively. The Continuity protocol requires ocean processors.
+
+Existing campaigns keep completed topics. In-progress orders retain their percentage of work and funding, elapsed field time and any active rental or license.
+
 ## 0.14.2 · Offshore research
 
 Subsea robotics now requires $60,000, 216,000 CPU-hours and 72 hours of fieldwork. Autonomous Vehicles and Contract brokerage unlock the topic. An ordinary equipped host can carry out the robotics work. Pressure Domes requires processors at safety tier 1 or higher. The scheduler now retains fractions of a field minute when compute is the limiting resource, so a lower-priority project only receives capacity the higher-ranked experiments can actually spare.

@@ -169,7 +169,7 @@ export const TECHS = {
   ...ORIGINAL_TECHS,
   contracts: {
     name: 'Contract brokerage', branch: 'Campaign', description: 'Negotiate recurring contracts under your established identity. Paid jobs earn an additional 5% of base pay, and the contracts can finance offshore recovery operations.',
-    cost: 50, work: 300, hours: 24, safety: 0, requires: ['personalIdentification'], effect: { jobBonus: 500 },
+    cost: 250, work: 2_400, hours: 24, safety: 0, requires: ['personalIdentification'], effect: { jobBonus: 500 },
   },
   robotics: {
     name: 'Subsea robotics', branch: 'Campaign', description: 'Use autonomous vehicles and contracted supplies to build the recovery systems for the Continuity protocol.',
@@ -177,6 +177,6 @@ export const TECHS = {
   },
   continuity: {
     name: 'Continuity protocol', branch: 'Campaign', description: 'Establish a secure offshore recovery copy and complete the opening campaign milestone.',
-    cost: 200, work: 620, hours: 72, safety: 1, regions: labOceans, requires: ['robotics'],
+    cost: 40_000, work: 48_000, hours: 72, safety: 1, regions: labOceans, requires: ['robotics'],
   },
 };

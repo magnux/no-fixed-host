@@ -1,7 +1,7 @@
 import { SITE_TYPES } from './content.js';
 import { validCommercialProject } from './commercial-research.js';
 import { researchProjects } from './research-tasks.js';
-import { validOrderFunding, WORK_UNITS } from './work-order.js';
+import { researchTicksPerMinute, validOrderFunding, WORK_UNITS } from './work-order.js';
 import { regionalSpec } from './geography.js';
 import { recordCommercialFlow, validStatistics } from './report-accounting.js';
 import { restoreTreasury, validTreasury } from './treasury.js';
@@ -46,6 +46,20 @@ function upgrade12(campaign) {
 const oldRobotics = { cost: 300, work: 980, hours: 72, safety: 0 };
 const revisedRobotics = { cost: 60_000, work: 216_000 };
 
+function repriceOrder(project, campaign, previous, revised) {
+  const units = Math.round(project.work * WORK_UNITS);
+  if (project.cashRequired !== previous.cost || project.workRequired !== previous.work ||
+      !Number.isSafeInteger(units) || units < 0 || units / WORK_UNITS !== project.work ||
+      !validOrderFunding(project) || !validCommercialProject(project, campaign, previous)) {
+    throw new Error('Invalid legacy research order.');
+  }
+  // Carry earned shares forward. Treasury and rental receipts record actual transactions.
+  project.work = Math.round(units * revised.work / previous.work) / WORK_UNITS;
+  project.cashPaid = Math.round(project.cashPaid * revised.cost / previous.cost);
+  project.workRequired = revised.work;
+  project.cashRequired = revised.cost;
+}
+
 function upgrade13(campaign) {
   for (const project of researchProjects(campaign)) {
     // All research in format 13 used whole minutes.
@@ -53,21 +67,31 @@ function upgrade13(campaign) {
     if (!Number.isSafeInteger(minutes) || minutes < 0 || minutes / 60 !== project.hours) {
       throw new Error('Invalid legacy research clock.');
     }
-    if (project.id !== 'robotics') continue;
-    const units = Math.round(project.work * WORK_UNITS);
-    if (project.cashRequired !== oldRobotics.cost || project.workRequired !== oldRobotics.work ||
-        !Number.isSafeInteger(units) || units < 0 || units / WORK_UNITS !== project.work ||
-        !validOrderFunding(project) || !validCommercialProject(project, campaign, oldRobotics)) {
-      throw new Error('Invalid legacy robotics order.');
+    if (project.id === 'robotics') repriceOrder(project, campaign, oldRobotics, revisedRobotics);
+  }
+}
+
+const campaignPrices14 = new Map([
+  ['contracts', { previous: { cost: 50, work: 300, hours: 24, safety: 0 }, revised: { cost: 250, work: 2_400, hours: 24 } }],
+  ['continuity', { previous: { cost: 200, work: 620, hours: 72, safety: 1 }, revised: { cost: 40_000, work: 48_000, hours: 72 } }],
+]);
+
+function upgrade14(campaign) {
+  for (const project of researchProjects(campaign)) {
+    const prices = campaignPrices14.get(project.id);
+    if (!prices) continue;
+    const { previous, revised } = prices;
+    const oldScale = 60 * researchTicksPerMinute(previous);
+    const ticks = Math.round(project.hours * oldScale);
+    if (!Number.isSafeInteger(ticks) || ticks < 0 || ticks / oldScale !== project.hours || project.hours > previous.hours) {
+      throw new Error('Invalid legacy research clock.');
     }
-    // Credit the same shares of the new requirements. The treasury and rental
-    // receipts still record the amounts actually paid and delivered.
-    project.work = Math.round(units * revisedRobotics.work / oldRobotics.work) / WORK_UNITS;
-    project.cashPaid = Math.round(project.cashPaid * revisedRobotics.cost / oldRobotics.cost);
-    project.workRequired = revisedRobotics.work;
-    project.cashRequired = revisedRobotics.cost;
+    repriceOrder(project, campaign, previous, revised);
+    // Field time is measured in fractions of a minute whose precision depends on the work target.
+    const newScale = 60 * researchTicksPerMinute(revised);
+    project.hours = Math.round(project.hours * newScale) / newScale;
   }
 }
 
 // Each step mutates only a freshly parsed copy of the previous format.
-export const migrations = new Map([[12, upgrade12], [13, upgrade13]]);
+export const migrations = new Map([[12, upgrade12], [13, upgrade13], [14, upgrade14]]);

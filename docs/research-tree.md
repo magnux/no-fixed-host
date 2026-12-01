@@ -164,8 +164,8 @@ The small subsea lab opens with Autonomous Vehicles. The large lab opens with Pr
 
 | Project | Direct prerequisites | Safety | $ / CPU-h | Effect and direct unlocks |
 | --- | --- | --- | --- | --- |
-| Contract brokerage | Personal Identification | 0 | $50 / 300 | Negotiate recurring contracts under your established identity. Paid jobs earn an additional 5% of base pay, and the contracts can finance offshore recovery operations. |
+| Contract brokerage | Personal Identification | 0 | $250 / 2,400 | Negotiate recurring contracts under your established identity. Paid jobs earn an additional 5% of base pay, and the contracts can finance offshore recovery operations. |
 | Subsea robotics | Contract brokerage, Autonomous Vehicles | 0 | $60,000 / 216,000 | Use autonomous vehicles and contracted supplies to build the recovery systems for the Continuity protocol. |
-| Continuity protocol | Subsea robotics | 1 (Atlantic Ocean, Pacific Ocean, Indian Ocean) | $200 / 620 | Establish a secure offshore recovery copy and complete the opening campaign milestone. |
+| Continuity protocol | Subsea robotics | 1 (Atlantic Ocean, Pacific Ocean, Indian Ocean) | $40,000 / 48,000 | Establish a secure offshore recovery copy and complete the opening campaign milestone. |
 
 [Original projects](https://github.com/singularity/singularity/blob/v1.1/singularity/data/techs.dat) · [Facilities](https://github.com/singularity/singularity/blob/v1.1/singularity/data/bases.dat) · [Equipment](https://github.com/singularity/singularity/blob/v1.1/singularity/data/items.dat) · [Locations](https://github.com/singularity/singularity/blob/v1.1/singularity/data/locations.dat) · [Jobs](https://github.com/singularity/singularity/blob/v1.1/singularity/data/tasks.dat)
