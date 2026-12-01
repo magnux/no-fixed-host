@@ -49,7 +49,7 @@ test('a live discovery changes the dashboard immediately, survives reload, and r
   assert.match(await page.locator('#loss-announcement').textContent(), /Égide/);
   assert.equal(await page.locator('dialog[open]').count(), 0);
   assert.equal(await page.locator('html').getAttribute('data-threat'), 'high');
-  assert.match(await label.innerText(), /High/i);
+  assert.equal(await label.innerText(), 'Exposed / High');
   await page.reload();
   await page.locator('html[data-threat="high"]').waitFor();
   assert.equal(await page.locator('dialog[open]').count(), 0);
@@ -61,7 +61,8 @@ test('a live discovery changes the dashboard immediately, survives reload, and r
   await page.getByRole('button', {name: 'New campaign', exact: true}).click();
   await page.locator('[data-action="confirm-reset"]').click();
   await page.locator('html[data-threat="protected"]').waitFor();
-  assert.match(await label.innerText(), /protected/i);
+  assert.equal(await label.innerText(), 'Protected / None');
+  assert.equal(await page.locator('#stats .metric').count(), 3);
 });
 
 test('threat levels change dashboard surfaces and the menu and transport fit desktop and phone layouts', async t => {

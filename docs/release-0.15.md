@@ -1,5 +1,9 @@
 # No Fixed Host 0.15
 
+## 0.15.2 · Discovery and threat
+
+One status-bar indicator now shows both discovery eligibility and threat level. Hover over the pair for the cause of the current alert.
+
 ## 0.15.1 · Operator controls and arcade updates
 
 The status bar uses a shared icon and type style, with separate spaces for the date and menu. Below the main panel, playback controls share a row with a dedicated message area. News rewards have room to wrap. A news article waits a second before its keyword glints for 0.2 seconds.

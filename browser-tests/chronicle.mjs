@@ -273,7 +273,8 @@ test('the victory screen offers a skippable final chapter and explicit continued
   await reader.getByRole('button',{name:'Skip / close story'}).click();
   await page.getByRole('button',{name:'Enter free play'}).click();
   assert.equal(await page.locator('#ending').isVisible(), false);
-  assert.match(await page.locator('#stats').innerText(), /Free play/);
+  assert.equal(await page.locator('.threat-label').innerText(), 'Protected / None');
+  assert.match(await page.locator('#threat-indicator').getAttribute('title'), /Free play/);
   await page.locator('#step').click();
   const state = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).campaign, CAMPAIGN_STORAGE_KEY);
   assert.equal(state.status, 'running');
@@ -306,7 +307,7 @@ test('HUD and sandbox switch languages without losing the selected investigation
     const shell = page.locator('#campaign-shell');
     await shell.locator('[data-pref=language]').selectOption(language);
     await shell.locator('[data-shell-action=close]').first().click();
-    assert.equal(await page.locator('.metric-label').first().textContent(), cash, language);
+    assert.equal(await page.locator('#stats .metric-label').first().textContent(), cash, language);
     assert.equal(await panel.locator('[data-dev=funds]').innerText(), grant, language);
     if (language === 'es') {
       assert.equal(await page.locator('#suspicion [data-group=covert] .sus-value').textContent(), 'Alto');

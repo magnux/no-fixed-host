@@ -112,7 +112,7 @@ const updateAvatar = createAvatarPanel(element('ai-avatar'), name => doCommand({
 const threatIndicator = element('threat-indicator');
 const threatLabel = threatIndicator.querySelector('.threat-label');
 const threatLabels = {
-  protected: 'Protected', quiet: 'Low threat', guarded: 'Elevated threat', high: 'High threat', critical: 'Critical threat',
+  protected: 'None', quiet: 'Low', guarded: 'Elevated', high: 'High', critical: 'Critical',
 };
 const threatDetails = {
   protection: 'Opening protection is active.',
@@ -126,10 +126,13 @@ const threatDetails = {
 
 function renderThreat({ level, cause, sourceGroup }) {
   const language = shell?.getPreferences().language ?? 'en';
-  const label = hudText(threatLabels[level], language);
+  const exposure = level === 'protected' ? 'Protected' : 'Exposed';
+  const label = hudText(exposure, language) + ' / ' + hudText(threatLabels[level], language);
   const groupName = GROUPS[sourceGroup]?.name;
   const detail = hudText(threatDetails[cause], language) +
-    (groupName ? ' · ' + hudText(groupName, language) : '');
+    (groupName ? ' · ' + hudText(groupName, language) : '') +
+    (cause === 'protection' ? ' ' + hudText('Opening protection ends by day 24', language) : '') +
+    (state.freePlay ? ' · ' + hudText('Free play', language) : '');
   if (document.documentElement.dataset.threat !== level) document.documentElement.dataset.threat = level;
   if (threatLabel.textContent !== label) threatLabel.textContent = label;
   if (threatIndicator.title !== detail) {
@@ -250,7 +253,7 @@ function renderDate() {
 function render() {
   if (hudLanguage !== menuLanguage()) {
     hudLanguage = menuLanguage();
-    element('threat-caption').innerHTML = icon('threat') + esc(hudText('Threat level'));
+    element('threat-caption').innerHTML = icon('threat') + esc(hudText('Discovery') + ' / ' + hudText('Threat level'));
     element('date-caption').innerHTML = icon('calendar') + esc(hudText('Date'));
     updateHudLabels();
     element('stats').lang = hudLanguage;
@@ -290,12 +293,6 @@ function render() {
           (projection.empty && projection.hostCondition !== 'empty' ? ' · ' + hudFormat().number(projection.empty) + ' ' + hudText('idle') : '') +
           ' · ' + hudFormat().number(state.builds.length) + ' ' + hudText('building'),
         '', projection.hostCondition,
-      ) +
-      metric(
-        'shield',
-        'Discovery',
-        hudText(state.freePlay ? 'Free play' : state.completed.includes('apotheosis') || o.grace ? 'Protected' : 'Exposed'),
-        hudText(state.completed.includes('apotheosis') ? 'Beyond Apotheosis' : o.grace ? 'Opening protection ends by day 24' : 'Site risks are live'),
       ),
   );
   updateHtml(

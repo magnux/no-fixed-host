@@ -4,6 +4,8 @@ import { menuLanguage } from './localization.js';
 const languages = ['es','de','fr','gd','it','pt-BR','ru','sv', 'ja', 'ko', 'zh-Hans', 'yue-HK', 'ar-SA'];
 const rows = [
   ["Threat level", "Amenaza", "Bedrohung", "Menace", "Cunnart", "Minaccia", "Ameaça", "Угроза", "Hotnivå", "脅威度", "위협 수준", "威胁等级", "威脅程度", "مستوى التهديد"],
+  ["None", "Ninguna", "Keine", "Aucune", "Gun chunnart", "Nessuna", "Nenhuma", "Нет", "Ingen", "なし", "없음", "无", "無", "لا يوجد"],
+  ["Elevated", "Elevada", "Erhöht", "Accrue", "Àrdaichte", "Elevata", "Elevada", "Повышенная", "Förhöjd", "警戒", "경계", "偏高", "偏高", "متزايد"],
   ["Date", "Fecha", "Datum", "Date", "Ceann-latha", "Data", "Data", "Дата", "Datum", "日付", "날짜", "日期", "日期", "التاريخ"],
   ["Cash reserves", "Reservas de efectivo", "Geldreserven", "Trésorerie", "Stòras airgid", "Riserve di cassa", "Reservas em dinheiro", "Денежные резервы", "Kassa", "手元資金", "보유 자금", "现金储备", "現金儲備", "الاحتياطي النقدي"],
   ["Active compute", "Cómputo activo", "Aktive Rechenleistung", "Calcul actif", "Cumhachd àireamhachaidh ghnìomhach", "Calcolo attivo", "Computação ativa", "Активные мощности", "Aktiv beräkningskraft", "稼働中の計算力", "가동 중인 연산력", "活跃算力", "運作中嘅算力", "قدرة المعالجة النشطة"],
