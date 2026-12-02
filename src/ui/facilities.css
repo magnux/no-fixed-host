@@ -185,7 +185,7 @@
 .facility-comparison, .facility-identity { min-width: 0; font-size: .8rem; }
 .facility-comparison { overflow-x: auto; }
 .facility-table-scroll { max-height: 14rem; overflow: auto; scrollbar-gutter: stable; }
-.facility-comparison h4, .facility-offer h4 { margin: .3rem 0; }
+.facility-comparison h4 { margin: .3rem 0; }
 .facility-comparison thead { position: sticky; top: 0; z-index: 1; background: var(--panel, #11232b); }
 .facility-comparison th button { font: inherit; padding: .3rem; color: inherit; white-space: nowrap; }
 .facility-comparison [aria-sort="ascending"] button::after { content: ' ↑'; }
@@ -216,13 +216,9 @@
 .facility-risk dt { color: var(--quiet); font-size: .7rem; }
 .facility-risk dd { margin: .1rem 0 0; font: .78rem var(--mono); }
 
-.facility-offer { min-width: 0; border: 1px solid var(--line); border-radius: .32rem; padding: .5rem .65rem; }
-.facility-offer summary { cursor: pointer; color: var(--mint); font-size: .84rem; }
-.facility-offer-body, .facility-crew { display: grid; gap: .4rem; }
-.facility-offer-body { padding-top: .45rem; }
-.facility-offer label, .facility-crew label { font-size: .82rem; }
-.facility-offer label select { display: block; margin-top: .2rem; }
-.facility-offer small, .facility-crew small { color: var(--quiet); line-height: 1.4; }
+.facility-crew { display: grid; gap: .4rem; }
+.facility-crew label { font-size: .82rem; }
+.facility-crew small { color: var(--quiet); line-height: 1.4; }
 .facility-host-action[data-host-action="boost"] { position: relative; }
 .facility-host-action[data-host-action="boost"]::after {
   content: "";

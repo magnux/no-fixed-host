@@ -21,7 +21,7 @@ export function rescueTerms(state, site, group) {
     for (const [slot, item] of Object.entries(installedEquipment(site))) {
       if (item && !(slot === 'cpu' && spec.fixedCpu)) value += EQUIPMENT[item.itemId].cost * item.count;
     }
-    terms.price = site.vendorCenter ? 30_000_000 : Math.max(1000, Math.ceil(value / 10));
+    terms.price = Math.max(1000, Math.ceil(value / 10));
   } else if (route === 'hot-swap') {
     // A community has a stable plant. This incident has its own layout and immutable result draw.
     terms.stage = plants[geographyRoll(state.regionSeed, 'rescue-stage/' + (site.placeId || site.region)) % plants.length];

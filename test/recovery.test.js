@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TECHS } from '../src/game/content.js';
-import { createGame, advanceMinutes, command, validateSave, siteHardware, siteExposure, installReason } from '../src/game/engine.js';
-import { datacenterQuote, retainerQuote } from '../src/game/recovery.js';
+import { createGame, advanceMinutes, command, validateSave, siteHardware, installReason } from '../src/game/engine.js';
+import { decodeCampaign, encodeCampaign } from '../src/persistence.js';
 import { creditTreasury, restoreTreasury, treasuryBalance, MAX_TREASURY } from '../src/game/treasury.js';
-import { hostBoostQuote, WEEK } from '../src/game/host-services.js';
 
 function learn(state, id) {
   if (state.completed.includes(id)) return;
@@ -22,16 +21,6 @@ function frontier() {
   state.nextSiteId = 3;
   return state;
 }
-function acquire(state, replacementRegion = '') {
-  command(state, { type: 'acquire-datacenter', region: 'africaSouth', replacementRegion });
-  return state.sites.at(-1);
-}
-function discoverFirst(state, site) {
-  state.sites = [site, ...state.sites.filter(s => s !== site)];
-  state.rng = 634785765;
-  advanceMinutes(state, 1, {tipPolicy:'decline'});
-  assert.equal(state.lastDiscovery?.siteId, site.id);
-}
 function starterRelay() {
   const state = createGame(113);
   command(state, { type: 'build', siteType: 'relay', region: 'europe' });
@@ -39,67 +28,25 @@ function starterRelay() {
   return state;
 }
 
-test('frontier ownership persists after host loss and the sealed bank is a cash-only mature urban acquisition', () => {
+test('a purchased warehouse from 0.15 keeps its hardware and receives one refund for unused coverage', () => {
   const state = frontier();
-  assert.ok(!state.completed.includes('quantumComputing'));
-  assert.equal(datacenterQuote(createGame(), 'africaSouth').unlocked, false);
-  command(state, { type: 'dismantle', id: 'host-2' });
-  const before = treasuryBalance(state);
-  assert.throws(() => command(state, { type: 'acquire-datacenter', region: 'moon' }));
-  assert.throws(() => acquire(state, 'africaSouth'));
-  assert.equal(treasuryBalance(state), before);
-  const q = datacenterQuote(state, 'africaSouth');
-  assert.equal(q.cpu, 48_000);
-  const site = acquire(state);
-  assert.equal(validateSave(state), true);
-  assert.equal(siteHardware(state, site).rawCpu, 48_000);
-  assert.equal(hostBoostQuote(state, site).recharge, 0);
-  assert.equal(hostBoostQuote(state, site).nextMinute, Math.round(site.startedAt * 60) + WEEK);
-  assert.ok(siteExposure(state, site).perDay > 0);
-  assert.equal(before - treasuryBalance(state), 300_000_000);
-  assert.ok(installReason(state, site.id, 'pc').includes('sealed'));
-  command(state, { type: 'power', id: site.id, power: 'sleep' });
-  assert.throws(() => acquire(state));
-  command(state, { type: 'buy-retainer', siteId: site.id, region: 'southAmerica' });
-  assert.equal(before - treasuryBalance(state), 450_000_000);
-  assert.ok(retainerQuote(state, site.id, 'southAmerica').reason);
-  const bad = structuredClone(state);
-  bad.sites.at(-1).equipment.cpu.count++;
-  assert.equal(validateSave(bad), false);
-});
-
-test('insured loss hands over a single mature center in another city without rolling back evidence', () => {
-  const state = frontier();
-  const site = acquire(state, 'southAmerica');
-  discoverFirst(state, site);
-  const next = state.sites.find(s => s.vendorCenter);
-  assert.equal(state.status, 'running');
-  assert.equal(next.region, 'southAmerica');
-  assert.equal(next.vendorReplacement, true);
-  assert.equal(hostBoostQuote(state, next).recharge, 0);
-  assert.notEqual(next.id, site.id);
-  assert.equal(state.suspicion[state.lastDiscovery.group], 1000);
-  assert.ok(siteExposure(state, next).perDay);
-  assert.throws(() => command(state, { type: 'buy-retainer', siteId: next.id, region: 'africa' }));
-  discoverFirst(state, next);
-  assert.ok(!state.sites.some(s => s.vendorCenter));
-  assert.equal(validateSave(state), true);
-});
-
-test('a retainer cannot restore a lost campaign or pay out on voluntary dismantling', () => {
-  for (const reason of ['last-site', 'evidence', 'dismantle']) {
-    const state = frontier();
-    const site = acquire(state, 'southAmerica');
-    if (reason === 'dismantle') command(state, { type: 'dismantle', id: site.id });
-    else {
-      if (reason === 'last-site') state.sites = [site];
-      if (reason === 'evidence') state.suspicion.news = 9_990;
-      discoverFirst(state, site);
-      assert.equal(state.status, 'lost', reason);
-    }
-    assert.ok(!state.sites.some(s => s.vendorCenter), reason);
-    assert.equal(validateSave(state), true, reason);
-  }
+  state.version = 16;
+  state.frontierOperated = true;
+  const old = { id: 'host-3', type: 'largeWarehouse', region: 'africaSouth', startedAt: 0, power: 'sleep',
+    vendorCenter: true, replacementRegion: 'europeEast',
+    equipment: { cpu: { itemId: 'quantumComputer', count: 64 }, network: null, reactor: null, security: null } };
+  state.sites.push(old);
+  state.nextSiteId++;
+  state.statistics.commercial.retainer = { paid: 150_000_000, returned: 0 };
+  const migrated = decodeCampaign(JSON.stringify({game:'no-fixed-host', gameVersion:'0.15.2', format:16, campaign:state}));
+  const site = migrated.sites.at(-1);
+  assert.equal(site.power, 'sleep');
+  assert.equal(siteHardware(migrated, site).rawCpu, 48_000);
+  assert.equal(installReason(migrated, site.id, 'pc'), '');
+  assert.equal(treasuryBalance(migrated) - treasuryBalance(state), 150_000_000);
+  assert.deepEqual(decodeCampaign(encodeCampaign(migrated)), migrated);
+  assert.throws(() => command(migrated, { type:'acquire-datacenter', region:'africaSouth' }));
+  assert.throws(() => command(migrated, { type:'buy-retainer', siteId:site.id, region:'europeEast' }));
 });
 
 test('a sleeping backup survives loss of the primary and wakes on the player’s command', () => {

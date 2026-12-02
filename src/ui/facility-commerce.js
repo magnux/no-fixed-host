@@ -1,12 +1,9 @@
-import { placeById } from '../game/places.js';
 import { campaignStamp } from '../game/calendar.js';
 import { REGIONS, SITE_TYPES } from '../game/content.js';
 import { campaignMinutes, siteExposure } from '../game/engine.js';
 import { hostBoostQuote, contractorQuote } from '../game/host-services.js';
-import { datacenterQuote, retainerQuote, RETAINER_PRICE } from '../game/recovery.js';
-import { treasuryBalance } from '../game/treasury.js';
 import { dossierFormat } from './dossier-translations.js';
-import { duration, formatPrice, quantity, setOptions, setText } from './facility-controls.js';
+import { duration, formatPrice, quantity, setText } from './facility-controls.js';
 import { facilityText as t } from './facility-language.js';
 import { riskLabel } from './facility-risk.js';
 import { catalogLabel, menuLanguage } from './localization.js';
@@ -15,28 +12,10 @@ export const crewMarkup = `<div class="facility-crew" data-ref="crewPanel" hidde
   <label><input data-ref="useCrew" type="checkbox"> Hire ground contractors</label>
   <small data-ref="crewTerms"></small></div>`;
 
-export const acquisitionMarkup = `<section class="facility-offer" data-ref="acquisition" hidden>
-  <h4>Acquire an operating datacenter</h4>
-  <div class="facility-offer-body">
-    <small data-ref="acquireTerms"></small>
-    <section class="facility-risk"><h4>Discovery risk on handover</h4><dl data-ref="acquireRisk"></dl></section>
-    <label>Replacement district<select aria-label="Replacement district" data-ref="acquireDistrict"></select></label>
-    <small data-ref="acquireRetainer"></small>
-    <div class="facility-command"><button type="button" data-ref="acquire" class="accent-button">Acquire datacenter</button>
-      <small data-ref="acquirePrice"></small></div>
-  </div></section>`;
-
-export const hostServicesMarkup = `<small data-ref="boostTerms"></small>
-  <section class="facility-offer" data-ref="retainerPanel" hidden><h4>Datacenter replacement</h4>
-    <div class="facility-offer-body">
-      <label data-ref="retainerField">Replacement district<select aria-label="Replacement district" data-ref="retainerDistrict"></select></label>
-      <small data-ref="retainerTerms"></small>
-      <div class="facility-command"><button type="button" data-ref="buyRetainer">Prepay replacement</button></div>
-    </div></section>`;
+export const hostServicesMarkup = `<small data-ref="boostTerms"></small>`;
 
 const stamp = minute => campaignStamp(minute, menuLanguage());
 const nameOf = site => site.name || catalogLabel(SITE_TYPES[site.type].name);
-const regionOptions = ids => ids.map(id => [id, catalogLabel(REGIONS[id].name)]);
 const until = hours => Number.isFinite(hours) ? duration(hours) : t('Waiting for funds or CPU');
 
 function crewTerms(quote) {
@@ -127,28 +106,6 @@ export function boostAction(session, id, perform, confirm) {
     t('Activate boost'), t('Host boost activated.'));
 }
 
-export function updateAcquisition(session, renderRisk) {
-  const { state, region, elements: e } = session;
-  if (REGIONS[region].terrain !== 'urban') { e.acquisition.hidden = true; return; }
-  let quote = datacenterQuote(state, region);
-  e.acquisition.hidden = !quote.unlocked;
-  if (!quote.unlocked) return;
-  if (e.acquisition.dataset.region !== region) {
-    e.acquireDistrict.value = '';
-    e.acquisition.dataset.region = region;
-  }
-  setOptions(e.acquireDistrict, [['', t('Skip replacement')], ...regionOptions(quote.regions)]);
-  if (e.acquireDistrict.value) quote = datacenterQuote(state, region, e.acquireDistrict.value);
-  setText(e.acquireTerms, t('{cpu} CPU on handover · {daily} daily upkeep · Seven-day operating budget {week}.', {
-    cpu: quantity(quote.cpu), daily: formatPrice(quote.upkeep), week: formatPrice(quote.weekUpkeep),
-  }));
-  if (quote.design) renderRisk(e.acquireRisk, state, siteExposure(state, quote.design), 'host');
-  setText(e.acquireRetainer, t('Optional replacement {fee}. One handover in another district after discovery if a viable copy survives.', {fee: formatPrice(RETAINER_PRICE)}));
-  const after = treasuryBalance(state) - quote.cost;
-  setText(e.acquirePrice, [formatPrice(quote.cost), after >= 0 ? t('{cash} left', {cash: formatPrice(after)}) : '', t(quote.reason)].filter(Boolean).join(' · '));
-  e.acquire.disabled = Boolean(quote.reason);
-}
-
 export function updateHostServices(session, site) {
   const { state, elements: e } = session;
   const boost = hostBoostQuote(state, site);
@@ -156,29 +113,11 @@ export function updateHostServices(session, site) {
   if (site.crewTrailEnd === null) services.push(t('Crew paper trail begins after protection.'));
   else if (site.crewTrailEnd > campaignMinutes(state)) services.push(t('Crew paper trail through {end}.', {end: stamp(site.crewTrailEnd)}));
   setText(e.boostTerms, services.join(' '));
-  if (e.retainerPanel.dataset.siteId !== site.id) {
-    e.retainerPanel.dataset.siteId = site.id;
-    e.retainerDistrict.value = '';
-  }
-  e.retainerPanel.hidden = !site.vendorCenter;
-  if (site.vendorCenter) {
-    const covered = Boolean(site.replacementRegion);
-    const mayBuy = !covered && !site.vendorReplacement;
-    e.retainerField.hidden = e.buyRetainer.hidden = !mayBuy;
-    if (mayBuy) {
-      let retainer = retainerQuote(state, site.id, e.retainerDistrict.value);
-      setOptions(e.retainerDistrict, regionOptions(retainer.regions));
-      if (!e.retainerDistrict.value && e.retainerDistrict.options.length) e.retainerDistrict.selectedIndex = 0;
-      retainer = retainerQuote(state, site.id, e.retainerDistrict.value);
-      setText(e.retainerTerms, [formatPrice(retainer.cost), t('One replacement after discovery while a viable copy survives.'), t(retainer.reason)].filter(Boolean).join(' · '));
-      e.buyRetainer.disabled = Boolean(retainer.reason);
-    } else setText(e.retainerTerms, covered ? t('Covered in {region}.', {region: [placeById(site.replacementPlaceId)?.name, catalogLabel(REGIONS[site.replacementRegion].name)].filter(Boolean).join(', ')}) : t('The prepaid replacement has been used.'));
-  }
 }
 
-export function bindFacilityCommerce(session, perform, refresh, confirm) {
+export function bindFacilityCommerce(session, refresh, confirm) {
   const e = session.elements;
-  for (const node of [e.useCrew, e.acquireDistrict, e.retainerDistrict]) node.addEventListener('change', refresh);
+  e.useCrew.addEventListener('change', refresh);
   e.queue.addEventListener('click', event => {
     const id = event.target.closest('[data-hire-crew]')?.dataset.hireCrew;
     if (!id) return;
@@ -187,8 +126,4 @@ export function bindFacilityCommerce(session, perform, refresh, confirm) {
     const quote = contractorQuote(session.state, build.type, build.region, build);
     if (!quote.reason) confirm({ type: 'hire-contractors', id }, t('Hire ground contractors'), crewTerms(quote), t('Hire crew'), t('Crew hired'));
   });
-  e.acquire.addEventListener('click', () => perform({type: 'acquire-datacenter', region: session.region, placeId: session.place.id,
-    replacementRegion: e.acquireDistrict.value}, t('Datacenter acquired.')));
-  e.buyRetainer.addEventListener('click', () => perform({type: 'buy-retainer', siteId: session.expandedId,
-    region: e.retainerDistrict.value}, t('Replacement secured.')));
 }

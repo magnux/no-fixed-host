@@ -1,3 +1,4 @@
+import { researchOrder } from '../src/game/research-tasks.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { creditTreasury } from '../src/game/treasury.js';
@@ -22,7 +23,7 @@ function build(game, siteType, region) {
 }
 
 function research(game, id) {
-  command(game, {type:'research-priority', id, priority:2});
+  command(game, {type:'move-research', id, before:researchOrder(game)[0]});
 }
 
 function until(game, predicate, hours = 24 * 90) {

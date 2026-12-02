@@ -32,7 +32,7 @@ export default function mount(api) {
     tickJump(packet, dt);
     if (packet.outcome !== 'active') {
       api.finish(packet.outcome === 'complete' ? 'complete' : packet.hop ? 'partial' : 'failed',
-        packet.reason || 'All links crossed. Haven answers.');
+        packet.reason || 'All links crossed. Haven answers.', {gameOver: packet.outcome !== 'complete'});
       return;
     }
     const available = candidates(packet);

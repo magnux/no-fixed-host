@@ -482,7 +482,7 @@ test('research opens a locked facility, and its accordion preserves equipment ch
   await page.locator('[data-research-id="personalIdentification"]:visible').click();
   const topic = page.locator('[data-tech-id="personalIdentification"]');
   await topic.click();
-  await page.locator('[data-project-row=personalIdentification]').getByRole('button',{name:'Raise priority'}).click();
+  await page.locator('[data-project-row=personalIdentification]').locator('[data-reorder]').press('Home');
   await page.locator('#jobs').press('End');
   await selectStorage();
   const lockedTile = await page.getByRole('radio', {name:'Storage unit', exact:true}).elementHandle();
@@ -748,7 +748,7 @@ test('a saved portfolio restores ranks, paid-work share and earned research', as
   assert.equal(saved.cash, campaign.cash);
   for (const p of [saved.research,...saved.researchQueue]) {
     await page.locator('[data-tech-id="' + p.id + '"]').click();
-    assert.equal(await page.locator('[data-project-row="' + p.id + '"] .research-rank-controls strong').innerText(), '3');
+    assert.equal(await page.locator('[data-tech-id]:visible').first().getAttribute('data-tech-id'), p.id);
     assert.ok(parseFloat(await page.locator('[data-field=assigned]').innerText()) > 0 && p.work > 0);
   }
 });
@@ -790,7 +790,7 @@ test('finishing each analytics project reveals the next level of investigator in
   async function finish(id) {
     const topic = page.locator('[data-tech-id="' + id + '"]');
     await topic.click();
-    await page.locator('[data-project-row="' + id + '"]').getByRole('button',{name:'Raise priority'}).click();
+    await page.locator('[data-project-row="' + id + '"]').locator('[data-reorder]').press('Home');
     await page.locator('#jobs').press('End');
     const rate = parseFloat((await page.locator('[data-field=assigned]').innerText()).replaceAll(',',''));
     const minutes = Math.ceil(TECHS[id].work * 60 / rate);

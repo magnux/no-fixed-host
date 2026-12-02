@@ -1,6 +1,7 @@
 import { candidates, pulseJump, selectRelay, startJump, tickJump } from '../migration.js';
 import { createMigrationView } from './migration-scene.js';
 import { keyboardForGame } from './keyboard.js';
+import { clearRoundFeedback, showRoundFeedback } from './feedback.js';
 import { holdKeysAfterRound, beginArcadeKeyboard } from './keyboard-handoff.js';
 import { mountKeyboardEditor } from './keyboard-editor.js';
 import { menuLanguage } from '../ui/localization.js';
@@ -88,6 +89,7 @@ export async function openFirstJump({ closeLabel = 'Close drill', sfx = () => {}
     statusKey = key;
     if (!active) {
       holdKeysAfterRound();
+      showRoundFeedback(stage, state.outcome === 'complete' ? 'complete' : 'failed', menuLanguage());
       set(status, state.reason || 'A second copy of you is awake on Haven.');
       restart.focus();
     } else if (!docked) set(status, 'Packet airborne. Tap to rise, coast to fall. Dock inside the mint receiver.');
@@ -98,7 +100,7 @@ export async function openFirstJump({ closeLabel = 'Close drill', sfx = () => {}
     previousTime = time;
     const oldHop = state.hop, oldOutcome = state.outcome;
     if (viewReady) tickJump(state, dt);
-    if (oldOutcome !== state.outcome) sfx({ complete: 'complete', traced: 'failed', expired: 'partial' }[state.outcome]);
+    if (oldOutcome !== state.outcome) sfx(state.outcome === 'complete' ? 'complete' : 'failed');
     else if (oldHop !== state.hop) sfx('hold');
     render();
     if (dialog.open && !editingKeys && !document.hidden && state.outcome === 'active') frameId = requestAnimationFrame(update);
@@ -136,6 +138,7 @@ export async function openFirstJump({ closeLabel = 'Close drill', sfx = () => {}
   });
   function restartFlight() {
     beginArcadeKeyboard();
+    clearRoundFeedback(stage);
     resetAudioRound();
     const timing = select('[data-patrol]').value;
     state = startJump(timing === 'new' ? Math.random : undefined);

@@ -4,7 +4,7 @@ No Fixed Host has one campaign baseline. It takes its opening grace, evidence an
 
 ## When a host is exposed
 
-The whole network receives opening protection until 23 elapsed days have passed or it exceeds 5,000 cumulative CPU-days. Awake capacity counts even if it is left to earn wages. Individual hosts also remain protected through twice their quoted assembly time, measured from ordering. Construction can still be underway when the protection expires. An acquired turnkey center is already mature.
+The whole network receives opening protection until 23 elapsed days have passed or it exceeds 5,000 cumulative CPU-days. Awake capacity counts even if it is left to earn wages. Individual hosts also remain protected through twice their quoted assembly time, measured from ordering. Construction can still be underway when the protection expires.
 
 Each exposed host or construction site receives a separate chance of discovery each game minute. A group’s intensity depends on the design’s base exposure, that group’s existing evidence, research and active news, installed concealment, regional stealth and recent filed losses. Sleeping, unequipped or unfinished hosts receive one quarter of their otherwise applicable intensity. Crew trails and host boosts add exposure. Arcade rewards, an independent study and the two diversions can modify particular groups or sites. Fractional rates are retained.
 

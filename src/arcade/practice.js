@@ -8,7 +8,9 @@ const resultLabels = { complete: 'Completed', partial: 'Partial result', failed:
 let currentSession;
 // These layouts exercise specific recoveries and perfect routes in the arcade regression suite.
 const practiceSeeds = {
-  hide: [[1982, 'Close call at C3', 'Encuentro en C3']],
+  hide: [[1, 'Close call at A3', 'Encuentro en A3']],
+  'black-start': [[0, 'Tidal Works', 'Central mareomotriz'], [500, 'Induction Coil', 'Bobina de inducción'],
+    [1000, 'Switchyard', 'Subestación'], [1500, 'Solar Array', 'Parque solar']],
   soundings: [[0, 'Western wrecks', 'Pecios occidentales'], [1000, 'Central shelf', 'Plataforma central'], [1500, 'Eastern trench', 'Fosa oriental']],
   rollout: [[61309, 'Polar delivery', 'Entrega polar'], [777777, 'Rain exchange', 'Cruce bajo la lluvia']],
   'toll-skimmer': [[0, 'Golden Port · Sunset', 'Puerto Dorado · Atardecer'], [500, 'Glass Mile · Monsoon', 'Milla de Cristal · Monzón'], [1000, 'Alpine Ring · Snow', 'Anillo Alpino · Nevada'], [1500, 'Copper Mesa · Dust', 'Meseta Cobre · Polvo']],

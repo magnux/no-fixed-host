@@ -8,6 +8,7 @@ import { arcadeEffectLabel, localizedDispatch } from './dispatch-translations.js
 import { categoryIcon, rankGlyph, rankLabel } from './arcade-badges.js';
 import { datelineText } from './news-copy.js';
 import { catalogLabel, menuLanguage, translate } from './localization.js';
+import '../arcade/feedback.css';
 import './arcade-dock.css';
 
 const catalog = new Map(minigames.map(game => [game.id, game]));
@@ -54,7 +55,42 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
   const indicator = make('span', 'arcade-dock-lamp');
   indicator.setAttribute('aria-hidden', 'true');
   header.append(title, indicator);
-  root.replaceChildren(header, main);
+  const popout = make('dialog', 'arcade-popout');
+  popout.setAttribute('aria-labelledby', 'arcade-round-title');
+  root.replaceChildren(header, main, popout);
+  const compactScreen = matchMedia('(max-width: 47.99rem), (max-height: 31rem)');
+
+  function centerStage(local) {
+    requestAnimationFrame(() => {
+      if (session !== local) return;
+      const stageBox = local.stage.getBoundingClientRect();
+      const pane = main.getBoundingClientRect();
+      main.scrollTop += stageBox.top + stageBox.height / 2 - pane.top - main.clientHeight / 2;
+    });
+  }
+
+  function placeRound(expanded) {
+    const local = session;
+    if (!local?.stage || expanded === popout.open) return;
+    local.round?.clearInputs();
+    if (expanded) {
+      popout.append(main);
+      popout.showModal();
+    } else {
+      popout.close();
+      root.insertBefore(main, popout);
+    }
+    local.toggle.textContent = expanded ? text('Dock in', 'Acoplar') : text('Pop out', 'Ampliar');
+    local.toggle.setAttribute('aria-expanded', String(expanded));
+    focusStage();
+    centerStage(local);
+  }
+
+  const adaptLayout = () => {
+    if (compactScreen.matches && session && !blocked() && !session.round?.finished) placeRound(true);
+  };
+  compactScreen.addEventListener('change', adaptLayout);
+  popout.addEventListener('cancel', event => { event.preventDefault(); placeRound(false); });
 
   function activeIdentity() {
     const state = getState();
@@ -63,6 +99,8 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
   function disposeRound() {
     const old = session;
     session = null;
+    if (popout.open) popout.close();
+    if (main.parentNode !== root) root.insertBefore(main, popout);
     old?.round?.dispose();
     old?.audio?.close();
     signature = null;
@@ -70,6 +108,10 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
   function settle(outcome, performance) {
     const current = session;
     if (!current || current.id !== activeIdentity()) { update(); return; }
+    if (getState().interventions.tip) {
+      current.pendingResult = {outcome, performance};
+      return;
+    }
     if (receipt() === current.id) receipt(null);
     disposeRound();
     onCommand({ type: 'end-dispatch', eventId: current.eventId, outcome, performance });
@@ -79,7 +121,7 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
     }
   }
   function blocked() {
-    return document.hidden || !windowAwake || Boolean(document.querySelector('dialog[open],#menu[open]'));
+    return document.hidden || !windowAwake || Boolean(document.querySelector('dialog[open]:not(.arcade-popout),#menu[open]'));
   }
   function focusStage() {
     if (session?.stage && !blocked() && !document.activeElement?.closest(editable)) {
@@ -119,11 +161,19 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
     main.replaceChildren();
     const bar = make('div', 'arcade-round-head');
     const gameName = make('h3', '', local.game.title);
+    gameName.id = 'arcade-round-title';
+    const toggle = make('button', 'arcade-toggle', text('Pop out', 'Ampliar'));
+    toggle.type = 'button';
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.addEventListener('click', () => placeRound(!popout.open));
+    local.toggle = toggle;
     const leave = make('button', 'arcade-leave', text('Leave', 'Salir'));
     leave.type = 'button';
     leave.dataset.dispatchLeave = '';
-    leave.addEventListener('click', () => settle('abandoned', local.round?.getScore() || 0));
-    bar.append(gameName, leave);
+    leave.addEventListener('click', () => {
+      if (!local.round?.finished) settle('abandoned', local.round?.getScore() || 0);
+    });
+    bar.append(gameName, toggle, leave);
     const area = make('div', 'arcade-round-area');
     area.dataset.dispatchControls = '';
     const hud = make('p', 'arcade-round-hud');
@@ -137,6 +187,7 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
     controls.dataset.controls = '';
     const status = make('p', 'arcade-round-help');
     status.dataset.status = '';
+    status.setAttribute('role', 'status');
     const heldLabel = make('p', 'arcade-round-hold', text('Round paused', 'Partida en pausa'));
     heldLabel.hidden = true;
     area.append(hud, stage, controls, status);
@@ -191,9 +242,12 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
     syncPause();
     mount(round.api);
     if (session !== local) return;
+    if (compactScreen.matches) placeRound(true);
+    else {
+      root.scrollIntoView({ block:'nearest', inline:'nearest' });
+      centerStage(local);
+    }
     if (!local.held) stage.focus({ preventScroll: true });
-    // On phones the dock follows the central campaign panel.
-    root.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   async function start(eventId) {
@@ -248,6 +302,11 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
     if (title.textContent !== heading) {
       title.textContent = heading;
       root.setAttribute('aria-label', heading);
+    }
+    if (session?.pendingResult && !state.interventions.tip) {
+      const result = session.pendingResult;
+      settle(result.outcome, result.performance);
+      return;
     }
     if (session) { syncPause(); return; }
     const dispatch = state.dispatch;
@@ -371,6 +430,7 @@ export function createArcadeDock(root, { getState, onCommand, onCheckpoint, open
     window.removeEventListener('click', afterCampaignClick);
     window.removeEventListener('blur', blur);
     window.removeEventListener('focus', focus);
+    compactScreen.removeEventListener('change', adaptLayout);
     document.removeEventListener('visibilitychange', syncPause);
   } };
 }

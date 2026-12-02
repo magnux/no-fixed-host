@@ -106,7 +106,6 @@ function makeLayout(random) {
     sentries.push(guard);
     return guard;
   }
-  skimmer(1,2+pick(3),1,0,'skimmer');
   const upper = post('iris','Iris turret',2,gates[0],3);
   const lower = post('prism','Prism lookout',3,gates[1]-1,3);
   const shutters = [
@@ -114,9 +113,12 @@ function makeLayout(random) {
     { point:[4,gates[1]], offset:(lower.offset+1)%cycle },
   ];
   post('echo','Echo probe',key[0],key[1] === 1 ? 3 : 4,2);
-  post('cross','Cross scanner',8,ferry.y+2,2);
-  skimmer(11,lowerCrossing-2,0,1,'rail');
-  post('iris','Iris turret',12,ferry.y,4);
+  // One rotating patrol assignment for the freight district leaves room to scout.
+  switch (pick(3)) {
+    case 0: post('cross','Cross scanner',8,ferry.y+2,2); break;
+    case 1: skimmer(11,lowerCrossing-2,0,1,'rail'); break;
+    default: skimmer(11,ferry.y,1,0,'skimmer'); break;
+  }
   // Preserve the actual lanes the sentries watch, including both shutter
   // thresholds, the vault key and the approaches on either side of the river.
   const protectedCells = [start,key,...hosts.map(h=>h.point), ...sentries.flatMap(g=>g.path || [g.pos]),

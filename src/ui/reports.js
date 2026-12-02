@@ -57,7 +57,7 @@ function feedback(message, candidate) {
   const max = /^At most ([\d.]+) CPU are available for this project\.$/.exec(message);
   if (max) return format.message('Choose an amount between 0 and {max} CPU in steps of {step}.',
     { max: format.number(Number(max[1])), step: format.number(.01) });
-  const topic = candidate?.type === 'research-priority' && TECHS[candidate.id];
+  const topic = ['research-priority','move-research'].includes(candidate?.type) && TECHS[candidate.id];
   if (topic && message.startsWith('Requires an active ')) {
     return format.label('No eligible CPU is online.') + ' ' + format.safety(topic);
   }
@@ -69,6 +69,7 @@ function feedback(message, candidate) {
 }
 
 function nameOrder(state, action) {
+  if (action.type === 'move-research') return catalogLabel(TECHS[action.id].name) + ' · ' + dossierLabel('First in queue', menuLanguage());
   if (action.type === 'research-priority') {
     return catalogLabel(TECHS[action.id]?.name ?? 'Research') + ' · ' + dossierLabel('Priority', menuLanguage()) + ' ' + reportFormats().number.format(action.priority);
   }
@@ -271,7 +272,7 @@ function refresh(view) {
     'Orders draw funds as work advances. This forecast assumes no discoveries, failures or random news.'));
   fields.candidate.hidden = !candidate;
   if (candidate) {
-    const research = candidate.type === 'research-priority';
+    const research = ['research-priority','move-research'].includes(candidate.type);
     const kind = t(research ? 'Proposed assignment' : 'Proposed order');
     text(fields.kind, kind);
     text(fields.place, research ? dossierLabel('Apply priority', menuLanguage()) : t('Place order'));

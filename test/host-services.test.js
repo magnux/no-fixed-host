@@ -120,7 +120,13 @@ test('boosts inherit a ground host’s safety, and an external rental requires r
   const a=researchAllocation(state);
   assert.ok(a.nativeByProject.get('fusionPower')>0);
   assert.equal(a.nativeByProject.get('fusionPower'),a.byProject.get('fusionPower'));
-  assert.ok(researchMarketQuote(state,'sociology').rental.capacity > 0);
+  assert.equal(researchMarketQuote(state,'sociology').rental.capacity,0, 'a topic waiting behind Fusion has no sponsor');
+  command(state,{type:'move-research',id:'sociology',before:'fusionPower'});
+  const quote = researchMarketQuote(state,'sociology');
+  assert.ok(quote.rental.capacity > 0, 'native compute on the focused topic can sponsor the rental');
+  command(state,{type:'rent-research',id:'sociology',maxPrice:quote.rental.deposit});
+  advanceMinutes(state);
+  assert.ok(state.research.rental.deliveredUnits > 0);
 });
 
 test('hiring mid-build preserves sunk cash, CPU, and work; surcharge pays with remaining labor and trail waits for grace', () => {

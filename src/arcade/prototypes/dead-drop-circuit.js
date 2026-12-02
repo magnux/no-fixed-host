@@ -990,9 +990,11 @@ export default function mount(api) {
     inputs.service = held('service');
     if (inputs.service) inputs.brake = true;
     const oldGate = race.gate,
-      hits = race.collisions;
+      hits = race.collisions,
+      lives = race.lives;
     stepRace(race, inputs, dt);
-    if (race.gate > oldGate) api.sfx?.(race.gate % 2 ? 'pickup' : 'quay');
+    if (lives > race.lives && race.lives) api.sfx?.('lifeLost');
+    else if (race.gate > oldGate) api.sfx?.(race.gate % 2 ? 'pickup' : 'quay');
     else if (hits !== race.collisions) api.sfx?.('scrape');
     draw();
     if (['complete', 'partial', 'failed'].includes(race.phase)) {
@@ -1006,6 +1008,7 @@ export default function mount(api) {
           (race.gate === 4
             ? 'Retry and choose Repeat last district to race your ghost.'
             : race.lives ? 'The contact window closed.' : 'Out of lives. The patrol recovered the cartridge.'),
+        { gameOver: !race.lives },
       );
     }
   });

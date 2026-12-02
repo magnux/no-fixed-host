@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { hidePatrols, newHide, stepHide } from '../src/arcade/prototypes/hide.js';
 import { ferryPosition, shutterOpen } from '../src/arcade/prototypes/hide-layout.js';
-import { newSoundings, dive } from '../src/arcade/prototypes/soundings.js';
 
 function reachableHide(state) {
   const moves = [[0,1],[1,0],[0,0],[0,-1],[-1,0]];
@@ -32,13 +31,13 @@ test('both hosts are reachable with a stolen key before the deadline across seed
   assert.ok(blueprints.size>30);
 });
 
-test('seven guards in six patterns cover open tiles and freeze the detecting beat', () => {
+test('four guards with distinct patterns cover open tiles and freeze the detecting beat', () => {
   const start={...newHide(()=>0),target:0};
   let foundSweep=false, foundVacated=false;
   for (let beat=0;beat<8;beat++) {
     const frame=hidePatrols(start,beat), nextFrame=hidePatrols(start,beat+1);
-    assert.equal(frame.length,7);
-    assert.equal(new Set(frame.map(g=>g.id)).size,6);
+    assert.equal(frame.length,4);
+    assert.equal(new Set(frame.map(g=>g.id)).size,4);
     for (const g of frame) for (const [x,y] of g.lit) assert.equal(start.layout.streets[y][x],'.');
     const sees=(guards,x,y)=>guards.some(g=>g.lit.some(p=>p[0]===x && p[1]===y));
     start.layout.streets.forEach((row,y)=>[...row].forEach((tile,x)=>{
@@ -93,52 +92,4 @@ test('reaching a safe host without collecting its key leaves the search open', (
     }
   }
   assert.ok(checked);
-});
-
-const diveControls = { N: 'North', E: 'East', S: 'South', W: 'West', x: 'work', b: 'beacon', p: 'ping' };
-function followDive(chart, commands) {
-  return [...commands].reduce((sub, key) => dive(sub, diveControls[key]), newSoundings(chart));
-}
-
-test('all three Soundings charts have full trench expeditions through two wrecks and an air bell', () => {
-  const routes = ['NNExSEEEExNEExESESEb', 'NNEExSEEExEEExSSEEEb', 'NEExNEEExEEEExSSEEb'];
-  for (const [chart, route] of routes.entries()) {
-    const sub = followDive(chart, route);
-    assert.equal(sub.outcome, 'trench');
-    assert.equal(sub.salvage, 2);
-    assert.equal(sub.bells.size, 1);
-    assert.ok(sub.hull > 0 && sub.oxygen > 0);
-  }
-});
-
-test('Soundings requires physical salvage and pressure protection, and bells service a single visit', () => {
-  const start = newSoundings(0);
-  assert.equal(dive(start, 'beacon'), start);
-  assert.equal(dive(start, 'West'), start);
-  const collar = followDive(0, 'NNEx');
-  assert.equal(collar.salvage, 1);
-  assert.equal(dive(collar, 'work'), collar);
-  const shelf = followDive(0, 'NNExSSSEb');
-  assert.equal(shelf.outcome, 'shelf');
-  const deepEdge = { ...start, x: 6, y: 0 };
-  assert.equal(dive(deepEdge, 'East'), deepEdge);
-  assert.equal(dive({ ...collar, x: 6, y: 0 }, 'East').x, 7);
-  const bell = followDive(0, 'NNExSEEEEx');
-  assert.equal(bell.oxygen, 16);
-  assert.equal(dive(bell, 'work'), bell);
-  assert.equal(dive({ ...start, oxygen: 1 }, 'wait').outcome, 'empty');
-});
-
-test('active sonar reveals terrain but makes an eel pursue the ping point; contact damages the hull', () => {
-  const sub = newSoundings(0);
-  const nearby = { ...sub, x: 5, y: 1, eel: { x: 7, y: 1 }, hull: 2 };
-  const ping = dive(nearby, 'ping');
-  assert.equal(ping.charge, 3);
-  assert.ok(ping.seen.size > nearby.seen.size);
-  assert.equal(ping.eel.x, 6);
-  const hit = dive(ping, 'wait');
-  assert.equal(hit.hull, 1);
-  assert.equal(hit.grace, 3);
-  assert.equal(dive(hit, 'wait').hull, 1);
-  assert.equal(dive({ ...nearby, hull: 1, eel: { x: 6, y: 1 } }, 'ping').outcome, 'breach');
 });

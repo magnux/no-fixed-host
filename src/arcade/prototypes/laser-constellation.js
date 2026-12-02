@@ -28,7 +28,7 @@ export function startConstellation(random = Math.random, layout) {
   const state = {
     formation, vertices, start, end, birds,
     fixed: new Set(indices.filter(i => !birds.some(bird => bird.vertex === i))),
-    selected: 0, elapsed: 0, locks: 0, impulses: 0, outcome: null,
+    selected: 0, elapsed: 0, locks: 0, impulses: 0, outcome: null, confirmation: null,
     deadline: 24 + birds.length * 14,
   };
   updateLinks(state);
@@ -61,7 +61,7 @@ export function constellationScore(state) {
 }
 
 export function selectBird(state, index) {
-  if (!state.outcome && Number.isInteger(index) && index >= 0 && index < state.birds.length)
+  if (!state.outcome && state.confirmation === null && Number.isInteger(index) && index >= 0 && index < state.birds.length)
     state.selected = index;
 }
 
@@ -108,14 +108,19 @@ function coast(state, dt) {
     }
   }
   state.elapsed += dt;
-  if (state.locks === state.birds.length) state.outcome = 'complete';
+  if (state.locks === state.birds.length) state.confirmation = 0;
   else if (state.elapsed >= state.deadline - 1e-7) state.outcome = state.locks ? 'partial' : 'failed';
 }
 
 export function stepConstellation(state, seconds) {
-  let left = Math.max(0, Math.min(seconds, state.deadline - state.elapsed));
+  let left = seconds;
   while (left > 1e-8 && !state.outcome) {
-    const dt = Math.min(left, 1 / 30);
+    if (state.confirmation !== null) {
+      state.confirmation = Math.min(1, state.confirmation + left);
+      if (state.confirmation >= 1 - 1e-8) state.outcome = 'complete';
+      return;
+    }
+    const dt = Math.min(left, 1 / 30, state.deadline - state.elapsed);
     coast(state, dt);
     left -= dt;
   }
@@ -201,7 +206,7 @@ function terminal(ctx, p, receiving) {
 }
 
 export function drawConstellation(ctx, state) {
-  const t = state.elapsed;
+  const t = state.elapsed + (state.confirmation ?? 0);
   const sky = ctx.createLinearGradient(0, 0, 0, height);
   sky.addColorStop(0, '#0b1024');
   sky.addColorStop(0.72, '#172438');
@@ -238,6 +243,10 @@ export function drawConstellation(ctx, state) {
   for(const [p,q,live,near] of links) {
     ctx.setLineDash(live?[]:[3,5]);
     const deep = (p.depth??0)+(q.depth??0)<0;
+    if (state.confirmation !== null) {
+      const fade = 1 - state.confirmation;
+      segment(ctx,p,q,'rgba(100,255,209,' + (.17 + .2 * fade) + ')', 4 + 8 * fade);
+    }
     segment(ctx,p,q,live?'#8bf5d2':near?'#e4cc94':deep?'#455971':'#7291a8',live?1.8:near?1.5:1);
     if(live) {
       const pulse=(t*.6+.043*p.x)%1;
@@ -307,6 +316,7 @@ export default function mount(api) {
     }
   };
   const select = (i) => {
+    if (state.confirmation !== null || state.outcome) return;
     selectBird(state, i);
     api.sfx?.('select');
     draw();
@@ -370,6 +380,10 @@ export default function mount(api) {
   });
   function draw() {
     if (ctx) drawConstellation(ctx, state);
+    if (state.confirmation !== null) {
+      api.setHud(say('Formation locked · both terminals online', 'Formación alineada · ambos terminales en línea'));
+      return;
+    }
     const bird = state.birds[state.selected];
     const drift = Math.hypot(bird.vx, bird.vy).toFixed(1);
     const offsetX=Math.round(bird.target.x-bird.x), offsetY=Math.round(bird.target.y-bird.y);

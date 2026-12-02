@@ -2,16 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { launchBall, newTable, pullPlunger, stepTable, tableTouchControl } from '../src/arcade/prototypes/black-start.js';
 
-function play(chargeTime, flip) {
-  const table = newTable();
+function play(chargeTime, flip, pick = .5) {
+  const table = newTable(() => pick);
   let result;
-  for (let frame = 0; frame < 4800 && !result; frame++) {
+  for (let frame = 0; frame < 8000 && !result; frame++) {
     if (table.phase === 'ready') {
       pullPlunger(table);
       stepTable(table, chargeTime);
       launchBall(table);
     }
-    if (flip && table.ball.y > 316 && table.ball.vy > 0) table.held.fill(true);
+    if (flip && table.ball.y > 310 && table.ball.vy > 0) table.held.fill(true);
     if (table.ball.y < 300) table.held.fill(false);
     result = stepTable(table, 1 / 60);
   }
@@ -19,16 +19,17 @@ function play(chargeTime, flip) {
 }
 
 test('plunger power and flipper timing can reach each pinball ending from the waiting table', () => {
-  const win = play(0, true);
-  assert.equal(win.result, 'complete');
-  assert.deepEqual(win.table.lit, [true, true, true]);
-  assert.equal(win.table.rampShot, true);
-
-  const loss = play(0, false);
+  for (const pick of [0,.25,.5,.75]) {
+    const win = play(0, true, pick);
+    assert.equal(win.result, 'complete', win.table.design.name);
+    assert.deepEqual(win.table.lit, [true, true, true]);
+    assert.equal(win.table.rampShot, true);
+  }
+  const loss = play(.56, false, .75);
   assert.equal(loss.result, 'failed');
   assert.equal(loss.table.balls, 0);
 
-  const partial = play(0.45, false);
+  const partial = play(0, false);
   assert.equal(partial.result, 'partial');
   assert.equal(partial.table.balls, 0);
   assert.ok(partial.table.lit.some(Boolean));
@@ -119,5 +120,26 @@ test('the full right half flips during flight and the shooter lane only plunges 
   for (const phase of ['ready', 'charging']) {
     assert.equal(tableTouchControl(phase, 0.8), 1);
     assert.equal(tableTouchControl(phase, 0.99), 2);
+  }
+});
+
+test('four cabinets expose different playable wires, bank placements, and powered pop bumpers', () => {
+  const layouts = [0,.25,.5,.75].map(pick => newTable(()=>pick));
+  assert.equal(new Set(layouts.map(t=>t.design.name)).size,4);
+  assert.equal(new Set(layouts.map(t=>JSON.stringify(t.banks))).size,4);
+  for (const t of layouts) {
+    t.phase='play';
+    const [ex,ey] = t.design.wire[0];
+    Object.assign(t.ball,{x:ex,y:ey+1,vx:0,vy:-180});
+    stepTable(t,1/60);
+    assert.equal(t.phase,'wire');
+    stepTable(t,.9);
+    assert.equal(t.phase,'play');
+    assert.equal(t.wireRuns,1);
+    const b=t.bumpers[0];
+    Object.assign(t.ball,{x:b.x,y:b.y+b.r+6,vx:0,vy:-150});
+    stepTable(t,1/60);
+    assert.equal(t.pops,1);
+    assert.ok(t.ball.vy>0);
   }
 });

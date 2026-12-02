@@ -154,6 +154,11 @@ test('all movable relays in every star and Platonic solid can be locked by obser
       assert.ok(bird.locked);
       assert.equal(thrust(orbit, -1, 0), false);
     }
+    assert.equal(orbit.outcome, null);
+    assert.ok(orbit.confirmation >= 0 && orbit.confirmation < .21);
+    stepConstellation(orbit, .95 - orbit.confirmation);
+    assert.equal(orbit.outcome, null, 'the completed shape stays lit for a full second');
+    stepConstellation(orbit, .051);
     assert.equal(orbit.outcome, 'complete');
     assert.ok(orbit.elapsed < orbit.deadline);
     assert.equal(orbit.liveLinks, orbit.formation.edges.length);

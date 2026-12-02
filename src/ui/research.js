@@ -1,10 +1,10 @@
 import { EQUIPMENT, REGIONS, SITE_TYPES, TECHS } from '../game/content.js';
 import { overview, researchAllocation, researchProjects, researchMarketQuote } from '../game/engine.js';
-import { eligibleCpu, researchScheduleDetails, validPriority } from '../game/research-tasks.js';
+import { eligibleCpu, researchScheduleDetails, researchOrder } from '../game/research-tasks.js';
 import { researchProgress, SAFETY_GUIDANCE } from '../game/research.js';
 import { rentalRefund } from '../game/commercial-research.js';
 import { WORK_UNITS } from '../game/work-order.js';
-import { navigateDirectory } from './directory-keys.js';
+import { mountQueueInput } from './research-queue-input.js';
 import { catalogLabel, menuLanguage } from './localization.js';
 import { dossierFormat, dossierLabel, localizedResearchText } from './dossier-translations.js';
 import { mountReservedCompute } from './research-reservations.js';
@@ -95,7 +95,7 @@ function selectProject(view, id, follow = false) {
 
 function mount(container) {
   container.innerHTML = `<section class="panel research-console" aria-label="${catalogLabel('Research')}">
-    <small class="research-rank-hint" id="research-rank-hint" role="tooltip" data-label="Higher ranks go first. Equal ranks share eligible CPU. Lower ranks use capacity that higher ranks cannot use."></small>
+    <small class="research-queue-hint" id="research-queue-hint" role="tooltip" data-label="Drag to reorder, or select a handle and then a destination. Use ↑, ↓, Home or End on a handle."></small>
     <div class="research-columns">
       <div class="research-priorities">
         <div class="research-directory" aria-label="Research projects" data-field="directory">
@@ -123,7 +123,7 @@ function mount(container) {
         </dl>
         <section class="research-safety"><h4 data-label="Where can this research run?"></h4><p data-field="guidance"></p></section>
         <div class="research-order" data-field="forecast">
-          <button type="button" data-field="preview" data-research-preview data-label="Forecast higher priority"></button>
+          <button type="button" data-field="preview" data-research-preview data-label="Forecast first in queue"></button>
         </div>
         <section class="research-market" data-field="market" aria-labelledby="research-market-title">
           <h4 id="research-market-title" data-label="Research market"></h4>
@@ -155,7 +155,7 @@ function mount(container) {
   for (const term of panel.querySelectorAll('.research-costs dt')) {
     term.textContent = dossierLabel(term.textContent, view.language);
   }
-  for (const [id, tech] of [...projects].sort(([, a], [, b]) => catalogLabel(a.name).localeCompare(catalogLabel(b.name), view.language))) {
+  for (const [id, tech] of projects) {
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.techId = id;
@@ -170,41 +170,35 @@ function mount(container) {
     row.dataset.projectRow = id;
     row.setAttribute('role', 'group');
     row.setAttribute('aria-label', catalogLabel(tech.name));
-    const controls = document.createElement('div');
-    controls.className = 'research-rank-controls';
-    controls.innerHTML = '<button type="button" data-rank-step="-1">−</button><strong></strong><button type="button" data-rank-step="1">+</button>';
-    const [down, up] = controls.querySelectorAll('button');
-    const rank = controls.querySelector('strong');
-    for (const [control, label] of [[down,'Lower priority'],[up,'Raise priority']]) {
-      control.setAttribute('aria-label', dossierLabel(label, view.language));
-      control.setAttribute('aria-describedby', 'research-rank-hint');
-    }
-    row.append(button, controls);
+    const handle = document.createElement('button');
+    handle.type = 'button';
+    handle.dataset.reorder = '';
+    handle.setAttribute('aria-pressed', 'false');
+    handle.textContent = '⠿';
+    handle.setAttribute('aria-label', dossierLabel('Reorder research', view.language) + ' · ' + catalogLabel(tech.name));
+    handle.setAttribute('aria-describedby', 'research-queue-hint');
+    handle.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown Home End');
+    row.append(button, handle);
     fields.directory.append(row);
     view.buttons.set(id, button);
-    view.rows.set(id, {row, rank, down, up, reading, status});
+    view.rows.set(id, {row, handle, reading, status});
   }
 
-  function changePriority(id, direction) {
-    const controls = view.rows.get(id);
-    if ((direction > 0 ? controls.up : controls.down).disabled) return;
-    if (view.selected !== id) selectProject(view, id);
+  mountQueueInput(fields.directory, (id, before) => {
+    if (view.state.status !== 'running') return;
     try {
-      view.onCommand({type: 'research-priority', id, priority: (view.state.researchPriorities[id] ?? 0) + direction});
-      setText(fields.feedback, '');
+      selectProject(view, id);
+      view.onCommand({type: 'move-research', id, before});
+      const order = researchOrder(view.state);
+      const next = order[order.indexOf(id) + 1];
+      const format = dossierFormat(view.language);
+      setText(fields.feedback, next ? format.message('{topic} before {next}', {
+        topic:catalogLabel(TECHS[id].name), next:catalogLabel(TECHS[next].name),
+      }) : format.message('{topic} last in queue', {topic:catalogLabel(TECHS[id].name)}));
     } catch (error) {
       setText(fields.feedback, dossierLabel(error.message, view.language));
     }
     refresh(view);
-  }
-  fields.directory.addEventListener('keydown', event => {
-    const row = event.target.closest('[data-project-row]');
-    if (!row) return;
-    if (navigateDirectory(event, fields.directory, '[data-tech-id]')) return;
-    const direction = {ArrowLeft: -1, ArrowRight: 1, '+': 1, '-': -1}[event.key];
-    if (!direction || event.metaKey || event.altKey || event.ctrlKey) return;
-    event.preventDefault();
-    changePriority(row.dataset.projectRow, direction);
   });
   panel.addEventListener('click', event => {
     const button = event.target.closest('button');
@@ -220,12 +214,11 @@ function mount(container) {
         setText(fields.feedback, dossierLabel(error.message, view.language));
       }
       refresh(view);
-    } else if (button.dataset.rankStep) changePriority(button.closest('[data-project-row]').dataset.projectRow, Number(button.dataset.rankStep));
-    else if (button.dataset.techId) selectProject(view, button.dataset.techId);
+    } else if (button.dataset.techId) selectProject(view, button.dataset.techId);
     else if (button.dataset.techLink) selectProject(view, button.dataset.techLink, true);
     else if (button === fields.preview) {
       const id = view.selected;
-      view.onPreviewOrder?.({ type: 'research-priority', id, priority: (view.state.researchPriorities[id] ?? 0) + 1 });
+      view.onPreviewOrder?.({ type:'move-research', id, before:researchOrder(view.state)[0] });
     }
   });
   view.updateReservedCompute = mountReservedCompute(panel, view.language, order => view.onCommand(order));
@@ -296,8 +289,7 @@ function schedulingText(detail, tech, format, compact = false) {
     case 'priority':
       return compact ? '' : format.label('Waiting for eligible research capacity.');
     default:
-      return detail?.surplus ? format.label(compact ? 'Spare capacity' :
-        'Using CPU that higher priorities cannot use this minute.') : '';
+      return '';
   }
 }
 
@@ -310,10 +302,7 @@ function refresh(view) {
   const allocation = researchAllocation(state, economy);
   const schedule = researchScheduleDetails(state, economy, allocation);
   view.updateReservedCompute(state, economy, allocation);
-  const ranks = state.researchPriorities;
-  const ids = [...view.buttons.keys()].filter(id => inDirectory(state, id, funded));
-  // Map insertion order is alphabetical in the current language; stable sort preserves tied ranks.
-  ids.sort((a,b) => (ranks[b] ?? 0) - (ranks[a] ?? 0));
+  const ids = researchOrder(state);
   const order = ids.join('|');
   if (order !== view.order) {
     const visible = new Set(ids);
@@ -341,14 +330,8 @@ function refresh(view) {
     const owned = allocation.byProject.get(id) || 0;
     const rental = allocation.rentedByProject.get(id) || 0;
     const cpu = format.number(owned + rental) + ' CPU';
-    const {rank, down, up, reading, status} = view.rows.get(id);
-    const priority = ranks[id] ?? 0;
-    const locked = state.status !== 'running' || project?.licensed;
-    down.disabled = Boolean(locked || !validPriority(priority - 1));
-    up.disabled = Boolean(locked || !validPriority(priority + 1));
-    setText(rank, String(priority));
-    const priorityText = format.label('Priority') + ' ' + priority;
-    rank.setAttribute('aria-label', priorityText);
+    const {handle, reading, status} = view.rows.get(id);
+    handle.disabled = state.status !== 'running';
     const summary = [project?.licensed ? format.label('Fieldwork') : cpu];
     if (project) {
       const percent = Math.floor(100 * researchProgress(project, TECHS[id]));
@@ -360,7 +343,7 @@ function refresh(view) {
     setText(status, explanation);
     if (status.title !== explanation) status.title = explanation;
     if (explanation) summary.push(explanation);
-    button.setAttribute('aria-label', [button.firstElementChild.textContent, priorityText, ...summary].join(' · '));
+    button.setAttribute('aria-label', [button.firstElementChild.textContent, ...summary].join(' · '));
   }
   if (!view.reference && !ids.includes(view.selected)) view.selected = ids[0] ?? null;
   if (view.selected !== view.shown) {
@@ -386,7 +369,6 @@ function refresh(view) {
   const missing = spec.requires.find(parent => !state.completed.includes(parent));
   const closed = state.status !== 'running' || state.completed.includes(id);
   const fixed = Boolean(closed || missing || project?.licensed);
-  const rank = ranks[id] ?? 0;
   const rental = allocation.rentedByProject.get(id) || 0;
   setText(fields.assigned, format.number(actual + rental) + ' CPU');
   let note = '';
@@ -394,7 +376,7 @@ function refresh(view) {
   else if (state.completed.includes(id)) note = format.label('Research complete');
   else if (missing) note = format.message('Requires {topic}.', {topic: catalogLabel(TECHS[missing].name)});
   else note = schedulingText(schedule.get(id), spec, format);
-  fields.note.dataset.measure = format.label('Using CPU that higher priorities cannot use this minute.');
+  fields.note.dataset.measure = format.label('Allocate CPU to research or boost an eligible host.');
   setText(fields.note.firstElementChild, note);
   fields.funding.hidden = Boolean(closed || missing || !spec.cost || project?.licensed);
   fields.funding.classList.toggle('waiting', schedule.get(id)?.reason === 'funds');
@@ -414,7 +396,7 @@ function refresh(view) {
     setText(fields.cashLeft.firstElementChild, format.label('Remaining') + ' · ' + format.money(spec.cost - project.cashPaid));
     setText(fields.workLeft.firstElementChild, format.label('Remaining') + ' · ' + format.number(spec.work - project.work) + ' CPU-h');
   }
-  fields.forecast.hidden = fixed || !validPriority(rank + 1) || !view.onPreviewOrder;
+  fields.forecast.hidden = fixed || ids[0] === id || !view.onPreviewOrder;
 }
 
 export function renderResearch(container, state, { onCommand, onPreviewOrder }) {

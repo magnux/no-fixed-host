@@ -333,15 +333,15 @@ function render() {
     );
   rescueDialog.update();
   arcadeDock.update();
-  if (graceChapterPending && !document.querySelector('dialog[open]')) {
+  if (graceChapterPending && !document.querySelector('dialog[open]:not(.arcade-popout)')) {
     graceChapterPending = false;
     openStory('grace', readerOptions(interruptedRate));
-  } else if (pendingDispatch && !document.querySelector('dialog[open]')) {
+  } else if (pendingDispatch && !document.querySelector('dialog[open]:not(.arcade-popout)')) {
     const event = pendingDispatch;
     pendingDispatch = null;
     const records = reportsAt(state.events, event);
     openDispatches(state, records, readerOptions(interruptedRate), records.indexOf(event));
-  } else if (endingChapterPending && !document.querySelector('dialog[open]')) {
+  } else if (endingChapterPending && !document.querySelector('dialog[open]:not(.arcade-popout)')) {
     const chapter = endingChapterPending;
     endingChapterPending = null;
     openStory(chapter, readerOptions());
@@ -400,7 +400,7 @@ function respondToRescue(action) {
     }
   }
   render();
-  if (resume && state.status === 'running' && !document.querySelector('dialog[open]')) setSpeed(resume, true);
+  if (resume && state.status === 'running' && !document.querySelector('dialog[open]:not(.arcade-popout)')) setSpeed(resume, true);
 }
 
 function openRegion(id) {

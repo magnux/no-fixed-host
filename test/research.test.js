@@ -117,15 +117,16 @@ function researchPlan(state) {
   return {allocation, details:researchScheduleDetails(state, economy, allocation)};
 }
 
-test('negative ranks distinguish a blocked host, a field-time cap, and actual lower-rank surplus', () => {
+test('a legacy negative queue skips blocked hosts and focuses a field-time-limited topic', () => {
   const state = rankedCampaign('quantumComputer3');
   const {allocation, details} = researchPlan(state);
   const cap = TECHS.robotics.work / TECHS.robotics.hours;
-  assert.deepEqual(details.get('pressureDomes'), {reason:'host', surplus:false});
+  assert.deepEqual(details.get('pressureDomes'), {reason:'host'});
   assert.equal(details.get('robotics').reason, 'fieldwork');
   assert.equal(allocation.byProject.get('robotics'), cap);
-  assert.deepEqual(details.get('internetTrafficManipulation'), {reason:'active', surplus:true});
-  assert.equal(allocation.byProject.get('internetTrafficManipulation'), allocation.budget - cap);
+  assert.deepEqual(details.get('internetTrafficManipulation'), {reason:'priority'});
+  assert.equal(allocation.budget, cap);
+  assert.ok(!allocation.byProject.has('internetTrafficManipulation'));
 
   // The new lab supplies eligible hardware, but only land is boosted and the
   // player has assigned every ordinary processor to jobs.

@@ -13,11 +13,25 @@
       html[data-booting] { background: #0c1115; }
       html[data-booting] body { visibility: hidden; }
       html[data-booting] noscript { visibility: visible; position: fixed; top: 2rem; left: 2rem; }
+      #offline-install { visibility: visible; position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; padding: 1rem; background: #0c1115; color: #e5eeec; font: 1rem/1.5 system-ui, sans-serif; }
+      #offline-install[hidden], #offline-install [hidden] { display: none; }
+      #offline-install section { width: min(100%, 28rem); box-sizing: border-box; padding: 1.5rem; border: 1px solid #47645e; border-radius: .6rem; background: #162124; }
+      #offline-install h1 { margin: 0; font-size: 1.4rem; }
+      #offline-install progress { width: 78%; accent-color: #9af4ce; vertical-align: middle; }
+      #offline-install output { margin-inline-start: .5rem; }
+      #offline-install button { color: #c0f1df; border: 1px solid #586f6b; border-radius: .3rem; padding: .5rem .75rem; background: #202e30; font: inherit; }
     </style>
     <link rel="icon" type="image/svg+xml" href="./src/ui/mark.svg" />
-    <link rel="stylesheet" href="./src/style.css" />
+    <link rel="manifest" href="./game.webmanifest" />
   </head>
   <body>
+    <div id="offline-install" hidden><section aria-labelledby="install-title">
+      <h1 id="install-title">Installing No Fixed Host</h1>
+      <p role="status">Preparing the offline download…</p>
+      <progress aria-label="Download progress"></progress><output></output>
+      <div><button type="button" data-install-retry hidden>Resume download</button>
+      <button type="button" data-install-online>Play online instead</button></div>
+    </section></div>
     <a class="skip" href="#workspace">Skip to game</a>
     <main id="workspace" tabindex="-1">
       <header class="status-bar">
@@ -105,6 +119,6 @@
         </button>
       </div>
     </dialog>
-    <script type="module" src="./src/main.js"></script>
+    <script type="module" src="./src/boot.js"></script>
   </body>
 </html>

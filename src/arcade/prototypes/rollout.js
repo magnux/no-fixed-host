@@ -308,6 +308,6 @@ export default function mount(api) {
     stepRollout(s,dt); if(s.hits>hits) api.sfx?.('damage');
     drawRollout(ctx,s,api.keyLabel?.('KeyK') ?? 'E');
     api.setHud(`${courses[s.theme].name} · ${Math.round(s.speed/3)} km/h · ${Math.floor(s.x/10)}/${Math.ceil(s.length/10)} m · ${Math.round(rolloutScore(s)*100)}% · ${es ? 'Vidas' : 'Lives'} ${s.lives}/3`);
-    if(!['ready','run'].includes(s.phase)) api.finish(s.phase,s.message);
+    if(!['ready','run'].includes(s.phase)) api.finish(s.phase,s.message,{gameOver: !s.lives});
   });
 }

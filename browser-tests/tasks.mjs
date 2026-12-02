@@ -5,7 +5,7 @@ import { createServer } from 'vite';
 import { createGame } from '../src/game/engine.js';
 import { CAMPAIGN_STORAGE_KEY, encodeCampaign } from '../src/persistence.js';
 
-test('allocate native CPU once, rank research, and retain priorities during live playback and reload', async t => {
+test('allocate native CPU once, reorder research with a pointer and keyboard, and retain the queue during live playback and reload', async t => {
   const server = await createServer({ logLevel: 'error', server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } });
   await server.listen();
   t.after(() => server.close());
@@ -31,8 +31,7 @@ test('allocate native CPU once, rank research, and retain priorities during live
   const split = page.locator('#jobs');
   const saved = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)).campaign, CAMPAIGN_STORAGE_KEY);
   const row = id => page.locator('[data-project-row="' + id + '"]');
-  const raise = id => row(id).getByRole('button', {name:'Raise priority'});
-  const lower = id => row(id).getByRole('button', {name:'Lower priority'});
+  const handle = id => row(id).locator('[data-reorder]');
   await tab.click();
   assert.equal(await page.locator('.research-console input[type=range]').count(), 1);
   assert.equal(await page.locator('.research-console input[type=number]').count(), 0);
@@ -40,27 +39,22 @@ test('allocate native CPU once, rank research, and retain priorities during live
   assert.equal(await page.locator('[data-reading=research]').innerText(), '0 CPU');
   assert.ok(await directory('apotheosis').isHidden());
   await directory('sociology').click();
-  await raise('stealth').focus();
-  await page.keyboard.press('Enter');
-  assert.equal(await directory('stealth').getAttribute('aria-pressed'), 'true', 'the dossier follows the topic whose rank was edited');
+  await handle('stealth').press('Home');
+  assert.equal(await directory('stealth').getAttribute('aria-pressed'), 'true');
   assert.equal(await page.locator('#research-detail-title').innerText(), 'Stealth');
-  assert.ok(await raise('stealth').evaluate(b => document.activeElement === b), 'the moving rank control keeps keyboard focus');
-  assert.ok(await page.getByRole('tooltip').isVisible());
-  assert.equal((await saved()).researchPriorities.stealth, 1);
+  assert.ok(await handle('stealth').evaluate(b => document.activeElement === b));
   assert.equal(await page.locator('[data-tech-id]:visible').first().getAttribute('data-tech-id'), 'stealth');
   await split.press('End');
-  await directory('sociology').click();
-  await raise('sociology').click();
+  await handle('sociology').dragTo(row('stealth'), {targetPosition:{x:12,y:3}});
   const cpu = async id => {
     await directory(id).click();
     return parseFloat(await page.locator('[data-field=assigned]').innerText());
   };
-  const first = await cpu('stealth'), second = await cpu('sociology');
-  assert.ok(first > 0 && Math.abs(first - second) <= .011);
-  await lower('sociology').click();
-  await lower('sociology').click();
+  assert.ok(await cpu('sociology') > 0);
+  assert.equal(await cpu('stealth'), 0);
+  await handle('sociology').press('End');
   assert.equal(await cpu('sociology'), 0);
-  assert.ok(await cpu('stealth') > first);
+  assert.ok(await cpu('stealth') > 0);
   await page.locator('#run').click();
   await page.clock.runFor(5100);
   await page.locator('#pause').click();
@@ -69,7 +63,7 @@ test('allocate native CPU once, rank research, and retain priorities during live
   await page.reload();
   await tab.click();
   await directory('sociology').click();
-  assert.equal(await row('sociology').locator('.research-rank-controls strong').innerText(), '-1');
+  assert.equal(await page.locator('[data-tech-id]:visible').last().getAttribute('data-tech-id'), 'sociology');
   await split.press('Home');
   assert.equal(await page.locator('[data-reading=research]').innerText(), '0 CPU');
   assert.deepEqual(errors, []);

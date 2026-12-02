@@ -113,11 +113,10 @@ for (let seed=1;seed<=samples;seed++) {
   }
 }
 
-function sleepingBackupAndRetainer(seed, type, region) {
+function sleepingBackup(seed, type, region) {
   const s = mature(seed);
   const primary = host(s,type,region,8);
-  command(s, {type:'acquire-datacenter',region:'africaSouth',replacementRegion:'europeEast'});
-  const backup = s.sites.at(-1);
+  const backup = host(s,'largeWarehouse','africaSouth',8);
   command(s, {type:'power',id:backup.id,power:'sleep'});
   const before = overview(s).activeCpu;
   forceFinding(s,primary,'science');
@@ -129,11 +128,8 @@ function sleepingBackupAndRetainer(seed, type, region) {
   forceFinding(s,backup,'news');
   advanceMinutes(s,1,{tipPolicy:'decline'});
   assert.equal(s.lastDiscovery.siteId,backup.id);
-  const replacement = s.sites.find(site=>site.vendorReplacement);
-  assert.equal(replacement.region,'europeEast');
   assert.ok(validateSave(s));
-  return {region,primaryCpu:before,awakenedBackupCpu:after,retainedReplacementCpu:overview(s).activeCpu,
-    replacementSite:replacement.region,status:s.status};
+  return {region,primaryCpu:before,awakenedBackupCpu:after,remainingCpu:overview(s).activeCpu,status:s.status};
 }
 
 const measures = {secure:[],wide:[]};
@@ -158,5 +154,5 @@ const footprint = Object.fromEntries(Object.entries(measures).map(([key,table]) 
     return [name,{p10:q(.1), median:q(.5),p90:q(.9)}];
   }))]));
 console.log(JSON.stringify({samples,regions:profiles.length,communities:communities.size,stages:[...stages].sort(),
-  policies:policyResults,perGroup,footprint,recovery:[sleepingBackupAndRetainer(91,'lunarFacility','moon'),
-    sleepingBackupAndRetainer(144,'scientificOutpost','farReaches')]},null,2));
+  policies:policyResults,perGroup,footprint,recovery:[sleepingBackup(91,'lunarFacility','moon'),
+    sleepingBackup(144,'scientificOutpost','farReaches')]},null,2));

@@ -46,7 +46,7 @@ function network() {
   state.nextSiteId++;
   return state;
 }
-test('ranked topics explain host restrictions, fieldwork pace and spare capacity', async t => {
+test('ranked topics explain host restrictions, fieldwork pace and queued topics', async t => {
   const state = network();
   learn(state, 'contracts', 'clusterNetworking');
   state.sites[1].equipment.cpu = {itemId:'quantumComputer', count:8};
@@ -59,7 +59,7 @@ test('ranked topics explain host restrictions, fieldwork pace and spare capacity
   const field = key => page.locator(`[data-field="${key}"]`);
   assert.match(await topic('pressureDomes').innerText(), /Needs tier 1\+ host/);
   assert.match(await topic('robotics').innerText(), /Fieldwork limit/);
-  assert.match(await topic('internetTrafficManipulation').innerText(), /Spare capacity/);
+  assert.match(await topic('internetTrafficManipulation').innerText(), /0 CPU/);
   await topic('robotics').click();
   assert.equal(await field('price').innerText(), '$60,000');
   assert.equal(await field('work').innerText(), '216,000 CPU-h');
@@ -67,7 +67,7 @@ test('ranked topics explain host restrictions, fieldwork pace and spare capacity
   assert.match(await field('timeLeft').innerText(), /Remaining/);
   assert.match(await field('note').innerText(), /maximum pace/);
   await topic('internetTrafficManipulation').click();
-  assert.match(await field('note').innerText(), /higher priorities cannot use/);
+  assert.match(await field('note').innerText(), /Waiting for eligible research capacity/);
   await page.locator('#jobs').press('Home');
   assert.match(await topic('robotics').innerText(), /No research CPU here/);
   await topic('robotics').click();

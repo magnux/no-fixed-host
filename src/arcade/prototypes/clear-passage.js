@@ -292,62 +292,54 @@ function drawFreighter(ctx, game) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(roll);
-  // Exposed truss, dual drive bells and a tracking survey dish identify the cargo vessel.
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = '#9c9f98';
-  ctx.strokeRect(-34, -10, 53, 19);
-  for (let i = -32; i < 14; i += 10) {
-    ctx.beginPath();
-    ctx.moveTo(i, -10);
-    ctx.lineTo(i + 9, 9);
-    ctx.stroke();
-  }
-  for (const side of [-1, 1]) {
-    ctx.fillStyle = '#687883';
-    ctx.fillRect(-42, side * 9 - 3, 19, 6);
-    ctx.fillStyle = '#f1a570';
-    ctx.fillRect(-45, side * 9 - 2, 5, 4);
-  }
-  ctx.strokeStyle = '#ceba99';
+  // A streamlined courier hull with a glass bridge, swept fins and three cargo lights.
+  const metal = ctx.createLinearGradient(0, -14, 0, 15);
+  metal.addColorStop(0, '#dbffcf');
+  metal.addColorStop(.38, '#88d5a5');
+  metal.addColorStop(.74, '#529b8c');
+  metal.addColorStop(1, '#285766');
+
+  ctx.fillStyle = '#d9694d';
   ctx.beginPath();
-  ctx.moveTo(9, -6);
-  ctx.lineTo(12, -18);
-  ctx.stroke();
-  ctx.save();
-  ctx.translate(12, -18);
-  ctx.rotate(Math.sin(game.time * 1.4) * 0.65);
-  ctx.beginPath();
-  ctx.arc(0, -3, 7, 0, Math.PI);
-  ctx.stroke();
-  ctx.restore();
-  ctx.fillStyle = '#bc9978';
-  ctx.beginPath();
-  ctx.moveTo(-35, -7);
-  ctx.lineTo(16, -7);
-  ctx.lineTo(24, -13);
-  ctx.lineTo(35, -8);
-  ctx.lineTo(40, 1);
-  ctx.lineTo(29, 10);
-  ctx.lineTo(-34, 10);
+  ctx.moveTo(-27, -5);
+  ctx.quadraticCurveTo(-31, -15, -28, -24);
+  ctx.quadraticCurveTo(-15, -22, -9, -9);
+  ctx.lineTo(-8, 8);
+  ctx.quadraticCurveTo(-16, 20, -30, 21);
+  ctx.lineTo(-24, 6);
   ctx.fill();
-  ctx.fillStyle = '#8bcdd1';
-  ctx.fillRect(20, -8, 8, 5);
-  for (let i = 0; i < 3; i++) {
-    ctx.fillStyle = i < game.cargo-game.delivered ? '#7cb6a4' : '#3d535a';
-    ctx.fillRect(-31 + i * 16, -11, 13, 14);
-    ctx.strokeStyle = '#263e46';
-    ctx.strokeRect(-30 + i * 16, -10, 11, 12);
-    ctx.beginPath();
-    ctx.moveTo(-30 + i * 16, 1);
-    ctx.lineTo(-20 + i * 16, -8);
-    ctx.stroke();
-  }
-  ctx.fillStyle = '#e58c62';
+
+  const exhaust = 4 * Math.sin(game.time * 17);
+  ctx.fillStyle = '#ed9c65';
   ctx.beginPath();
-  ctx.moveTo(-34, -4);
-  ctx.lineTo(-47 - Math.sin(game.time * 14) * 4, 1);
-  ctx.lineTo(-34, 5);
+  ctx.moveTo(-32, -5);
+  ctx.quadraticCurveTo(-43, -4, -48 + exhaust, 1);
+  ctx.quadraticCurveTo(-39, 6, -32, 5);
   ctx.fill();
+  ctx.fillStyle = '#ffe3a3';
+  ctx.beginPath(); ctx.ellipse(-35, 0, 8, 2.8, 0, 0, tau); ctx.fill();
+
+  ctx.fillStyle = metal;
+  ctx.strokeStyle = '#264c50';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(-32, -7);
+  ctx.bezierCurveTo(-12, -19, 16, -17, 33, -8);
+  ctx.bezierCurveTo(43, -3, 43, 2, 33, 7);
+  ctx.bezierCurveTo(15, 17, -15, 18, -32, 8);
+  ctx.quadraticCurveTo(-36, 1, -32, -7);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = '#d9f9e9';
+  ctx.beginPath();
+  ctx.moveTo(7,-13); ctx.quadraticCurveTo(19,-22,29,-10);
+  ctx.quadraticCurveTo(18,-7,7,-11); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = '#fcce8d';
+  ctx.beginPath(); ctx.moveTo(-27,2); ctx.quadraticCurveTo(5,9,36,0); ctx.stroke();
+  for (let i=0; i<3; i++) {
+    ctx.fillStyle = i < game.cargo - game.delivered ? '#f5e490' : '#39565a';
+    ctx.beginPath(); ctx.arc(-18 + i * 10, -3, 2.8, 0, tau); ctx.fill();
+  }
   if (game.shield > 0) {
     ctx.strokeStyle = '#ffc08a';
     ctx.lineWidth = 2;
@@ -573,10 +565,11 @@ export default function mount(api) {
   render();
   api.frame((dt) => {
     if (game.phase !== 'flight' || document.hidden) return;
-    const oldCargo = game.cargo;
+    const oldCargo = game.cargo, oldHull = game.hull;
     const result = stepConvoy(game, Math.min(dt, 0.05));
     render();
-    if (game.cargo < oldCargo && !result) api.sfx?.('cargo');
+    if (!result && game.hull < oldHull) api.sfx?.('lifeLost');
+    else if (!result && game.cargo < oldCargo) api.sfx?.('cargo');
     if (game.message) {
       api.setStatus(game.message);
       game.message = '';

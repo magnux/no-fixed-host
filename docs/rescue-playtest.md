@@ -8,7 +8,7 @@
 | Hot Swap extraction | 1 in 6 | Play one assigned stage. The score is the chance of saving the host, so 75% gives a three-in-four chance and 100% guarantees recovery. A successful extraction adds 3 evidence points. Declining or failing costs the host and adds 10 points. |
 | Immediate discovery | 2 in 3 | The investigator gains 10 evidence points and the host is lost. |
 
-For most hosts, add the regional purchase price to the value of installed equipment. A built-in processor is already part of the host price. The contact charges 10% of that total, rounded up to a whole dollar, with a $1,000 minimum. A turnkey datacenter has a fixed $30 million quote. The game pauses on the discovery minute while you resolve any offers. [Rescue rules](../src/game/rescues.js)
+Add the regional purchase price to the value of installed equipment. A built-in processor is already part of the host price. The contact charges 10% of that total, rounded up to a whole dollar, with a $1,000 minimum. The game pauses on the discovery minute while you resolve any offers. [Rescue rules](../src/game/rescues.js)
 
 Each community has a fixed Hot Swap stage. The incident determines its layout and recovery draw. Reloading a started extraction lets you resolve the recorded score. Reaching the Foundry gate unlocks the reactive shield for future campaign rescues, including when that extraction ends in a loss. [Rescue dialog](../src/ui/interventions.js) · [Hot Swap controls](minigames.md)
 
@@ -47,11 +47,4 @@ These are fixed-footprint probabilities for an initially unexposed, fully mature
 
 ## Losing a frontier primary, then the sleeping backup
 
-The current fixtures buy a $300 million turnkey datacenter in Southern Africa and a $150 million replacement retainer in Eastern Europe. Each frontier primary starts with eight logical-qubit arrays and a surviving university terminal. The script puts the datacenter to sleep, forces a Scientists discovery of the primary, wakes the datacenter, then forces a Press discovery of it one minute later. The script automatically declines any rescue offers.
-
-| Primary and seed | Active CPU before discovery | After waking the backup | After retained replacement | Campaign |
-| --- | ---: | ---: | ---: | --- |
-| Moon, 91 | 38,400.42 | 48,000.42 | 57,600.42 | Running |
-| Far Reaches, 144 | 40,000.50 | 48,000.50 | 57,600.50 | Running |
-
-In 0.14.1 a sleeping backup stays asleep until the player wakes it. A retained replacement arrives after a confirmed discovery of the insured datacenter if another viable copy survives and investigator evidence allows the campaign to continue. The replacement arrives awake in its reserved urban district and can receive no further retainer. Space-restricted research still needs qualifying capacity. [Recovery rules](../src/game/recovery.js) · [Handover cases](../test/recovery.test.js)
+Each fixture starts with a working frontier primary, an equipped warehouse in Southern Africa and a university terminal. A Scientists discovery removes the primary. The warehouse stays asleep until the player wakes it. A subsequent Press discovery removes the backup, leaving the surviving terminal. The test declines each rescue offer. [Sleeping backup cases](../test/recovery.test.js)

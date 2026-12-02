@@ -22,14 +22,15 @@ const unit = (x, y) => {
   return { x: x / r, y: y / r };
 };
 
-export function startOrbit() {
+export function startOrbit(startTime = 0) {
   return {
     phase: 'orbit',
+    retries: 3, startTime, descentCheckpoint: null, captured: false, crossedGate: false, landing: 0,
     px: parkingRadius,
     py: 0,
     dx: 0,
     dy: circularSpeed - 2.4,
-    time: 0,
+    time: startTime,
     coast: 0,
     trim: 16,
     x: pad,
@@ -111,6 +112,17 @@ function finishFlight(c, outcome, detail) {
   return { outcome, detail };
 }
 
+// Transfer failures return to the original parking orbit. Once captured, retries start above the landing pad.
+export function retryFlight(c) {
+  if (c.phase !== 'wreck' || !c.retries) return false;
+  const { retries, startTime, descentCheckpoint, crossedGate } = c;
+  Object.assign(c, startOrbit(startTime), { retries: retries - 1 });
+  if (descentCheckpoint) {
+    Object.assign(c, descentCheckpoint, { phase: 'descent', captured: true, crossedGate, descentCheckpoint });
+  }
+  return true;
+}
+
 export function nudgeLander(c, direction) {
   if (c.phase === 'descent') c.vx = clamp(c.vx + direction * 2.5, -22, 22);
 }
@@ -160,6 +172,7 @@ export function stepFlight(c, dt) {
         c.vx = clamp((relativeX * moon.x + relativeY * moon.y) / lunarRadius, -7, 7);
         c.x = pad + (3 * ((c.px - moon.x) * moon.x + (c.py - moon.y) * moon.y)) / lunarRadius;
         c.fall = 12 + Math.hypot(relativeX, relativeY) * 0.45;
+        c.descentCheckpoint = { x: c.x, fall: c.fall, vx: c.vx, time: c.time };
       } else if (c.coast > 1.85 * transferTime || radius > lunarRadius + 43) {
         return finishFlight(
           c,
@@ -448,10 +461,11 @@ function drawOrbit(ctx, c) {
 }
 
 export default function mount(api) {
-  const craft = startOrbit(),
+  const craft = startOrbit(api.random() * 1.4),
     { canvas, ctx } = api.canvas(width, height);
-  craft.time = api.random() * 1.4;
-  api.scoreFrom(() => (Number(Boolean(craft.crossedGate || craft.captured)) + Number(Boolean(craft.captured)) + (craft.landing || 0)) / 3);
+  const progress = () => (Number(craft.crossedGate || craft.captured) + Number(craft.captured) + craft.landing) / 3;
+  let best = 0;
+  api.scoreFrom(() => Math.max(best, progress()));
   canvas.setAttribute(
     'aria-label',
     'Live orbital trajectory, moving transfer gate and lunar landing instruments',
@@ -465,6 +479,13 @@ export default function mount(api) {
       api.sfx?.('brake');
       render();
     }
+  }
+  function retry() {
+    if (!retryFlight(craft)) return;
+    api.stage.focus();
+    if (craft.phase === 'descent') api.setStatus('Descent restarted with full fuel. Time the brake at the orange line and arrest sideways drift.');
+    else message();
+    render();
   }
   function launch() {
     if (!depart(craft)) return;
@@ -485,6 +506,7 @@ export default function mount(api) {
   const minus = api.action('Retrograde ({Minus})', () => trim(-1)),
     plus = api.action('Prograde ({Equal})', () => trim(1));
   const burnButton = api.action('Transfer burn ({KeyL})', launch, { primary: true });
+  const retryButton = api.action('Retry ({KeyL})', retry, { primary: true });
   const left = api.action('Nudge left ({ArrowLeft})', () => nudge(-1)),
     brakeButton = api.action('Fire brake ({KeyB})', brake, { primary: true }),
     right = api.action('Nudge right ({ArrowRight})', () => nudge(1));
@@ -496,7 +518,7 @@ export default function mount(api) {
       w: () => trim(1),
       '-': () => trim(-1),
       s: () => trim(-1),
-      l: launch,
+      l: craft.phase === 'wreck' ? retry : launch,
       b: brake,
       arrowleft: () => nudge(-1),
       arrowright: () => nudge(1),
@@ -509,8 +531,11 @@ export default function mount(api) {
   function render() {
     const inSpace =
       ['transfer', 'orbit'].includes(craft.phase) || (craft.phase === 'wreck' && craft.altitude > 0);
-    left.hidden = brakeButton.hidden = right.hidden = inSpace;
-    plus.hidden = minus.hidden = !inSpace;
+    const ended = craft.phase === 'wreck' || craft.phase === 'landed';
+    retryButton.hidden = craft.phase !== 'wreck' || !craft.retries;
+    burnButton.hidden = craft.phase !== 'orbit';
+    left.hidden = brakeButton.hidden = right.hidden = ended || inSpace;
+    plus.hidden = minus.hidden = ended || !inSpace;
     plus.disabled = minus.disabled = craft.trim <= 0;
     brakeButton.disabled = !craft.fuel;
     brakeButton.setAttribute('aria-pressed', String(craft.braking));
@@ -557,31 +582,40 @@ export default function mount(api) {
         }
       }
     }
-    if (inSpace) {
+    const attempts = craft.retries === 1 ? '1 retry' : craft.retries + ' retries';
+    if (craft.phase === 'wreck' && craft.retries) {
+      api.setHud((craft.descentCheckpoint ? 'Lunar descent' : 'Parking orbit') + ' checkpoint · ' + attempts + ' left');
+    } else if (inSpace) {
       const o = telemetry(craft);
       api.setHud(
-        craft.phase === 'orbit'
+        (craft.phase === 'orbit'
           ? `Parking orbit · ${o.circular ? 'Circularized' : 'Trim to circularize'} · ${Math.abs(o.error) < 0.115 ? 'Transfer gate open' : Math.round((o.error * 180) / Math.PI) + '° to gate'} · Peri / apo ${Math.round(o.peri)} / ${Math.round(o.apo)}`
-          : `Transfer coast · Luna range ${Math.round(Math.hypot(craft.px - moonAt(craft.time).x, craft.py - moonAt(craft.time).y))} · Trim ${craft.trim}`,
+          : `Transfer coast · Luna range ${Math.round(Math.hypot(craft.px - moonAt(craft.time).x, craft.py - moonAt(craft.time).y))} · Trim ${craft.trim}`) + ' · ' + attempts,
       );
     } else
       api.setHud(
-        `Altitude ${Math.ceil(craft.altitude)} m · Vertical ${Math.abs(craft.fall).toFixed(1)} m/s ${craft.fall < 0 ? '↑' : '↓'} · Drift ${Math.abs(craft.vx).toFixed(1)} m/s ${craft.vx < 0 ? '←' : '→'} · Brake floor ${Math.ceil(stoppingHeight(craft))} m · Fuel ${craft.fuel.toFixed(1)} s`,
+        `Altitude ${Math.ceil(craft.altitude)} m · Vertical ${Math.abs(craft.fall).toFixed(1)} m/s ${craft.fall < 0 ? '↑' : '↓'} · Drift ${Math.abs(craft.vx).toFixed(1)} m/s ${craft.vx < 0 ? '←' : '→'} · Brake floor ${Math.ceil(stoppingHeight(craft))} m · Fuel ${craft.fuel.toFixed(1)} s · ${attempts}`,
       );
   }
   render();
   message();
   api.frame((dt) => {
+    if (craft.phase === 'wreck' || craft.phase === 'landed') return;
     const before = craft.phase,
       result = stepFlight(craft, dt);
     if (before === 'transfer' && craft.phase === 'descent') {
       api.sfx?.('cutoff');
       api.stage.focus();
       api.setStatus(
-        'Capture! Toggle B near the orange brake floor. Left/right trim sideways speed. Below 5 m/s wins, above 8 m/s destroys the capsule.',
+        'Capture! Toggle {KeyB} near the orange brake floor. {ArrowLeft}/{ArrowRight} trim sideways speed. Below 5 m/s wins, above 8 m/s destroys the capsule.',
       );
     }
     render();
-    if (result) api.finish(result.outcome, result.detail);
+    if (!result) return;
+    best = Math.max(best, progress());
+    if (result.outcome === 'failed' && craft.retries) {
+      api.sfx?.('lifeLost');
+      api.setStatus(result.detail + ' Press {KeyL} or choose Retry when ready.');
+    } else api.finish(result.outcome, result.detail);
   });
 }

@@ -24,7 +24,7 @@ async function openFacilities(t, state, locale = 'en-US') {
   return {page, errors};
 }
 
-test('host bar boost, local recharge, crew and turnkey orders are accessible through Facilities', async t => {
+test('host bar boost, local recharge, and crew orders are accessible through Facilities', async t => {
   const state = createGame(47);
   const region = state.sites[0].region;
   function learn(id) {
@@ -34,7 +34,6 @@ test('host bar boost, local recharge, crew and turnkey orders are accessible thr
     }
   }
   learn('lunarRocketry');
-  state.frontierOperated = true;
   creditTreasury(state, 500_000_000);
   command(state, {type: 'build', siteType: 'relay', region, name: 'Harbor relay'});
   advanceMinutes(state, 1);
@@ -94,42 +93,9 @@ test('host bar boost, local recharge, crew and turnkey orders are accessible thr
   await page.getByRole('dialog', {name:'Hire ground contractors'}).getByRole('button', {name:'Hire crew', exact:true}).click();
   assert.equal(await ref('queue').getByRole('button', {name:'Crew hired'}).count(), 2);
 
-  assert.ok(await ref('acquisition').getByRole('heading', {name:'Acquire an operating datacenter'}).isVisible());
-  const district = await ref('acquireDistrict').locator('option').nth(1).getAttribute('value');
-  await ref('acquireDistrict').selectOption(district);
-  assert.match(await ref('acquirePrice').innerText(), /450[,\s]?000[,\s]?000/);
-  await ref('acquire').click();
-  assert.equal(await ref('acquire').isDisabled(), true);
-  await ref('manageMode').click();
-  await page.locator('[data-vendor-center="true"] .facility-host-toggle').click();
-  assert.ok(await ref('retainerPanel').getByRole('heading').isVisible());
-  assert.match(await ref('retainerTerms').innerText(), /Covered in/);
+  assert.equal(await ref('acquisition').count(), 0);
   const save = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).campaign, CAMPAIGN_STORAGE_KEY);
-  assert.equal(save.sites.find(site => site.vendorCenter)?.replacementRegion, district);
   assert.equal(save.builds.filter(build => build.crew).length, 2);
-  assert.deepEqual(errors, []);
-});
-
-test('buy an existing datacenter a separate replacement in the Spanish Facilities inspector', async t => {
-  const state = createGame(19);
-  for (const id of Object.keys(TECHS)) if (id !== 'apotheosis') state.completed.push(id);
-  state.frontierOperated = true;
-  creditTreasury(state, 500_000_000);
-  const region = state.sites[0].region;
-  command(state, { type: 'acquire-datacenter', region });
-  const {page, errors} = await openFacilities(t, state, 'es-ES');
-  const row = page.locator('.facility-host-row[data-site-id="host-2"]');
-  await row.locator('.facility-host-toggle').click();
-  assert.match(await row.locator('[data-host-action="boost"]').getAttribute('aria-label'), /Acelerar/);
-  await page.getByText('Sustitución del centro de datos', {exact:true}).click();
-  const district = page.getByRole('combobox', {name:'Distrito de sustitución', exact:true});
-  const regionId = await district.locator('option').nth(1).getAttribute('value');
-  await district.selectOption(regionId);
-  await page.getByRole('button', {name:'Pagar la sustitución por adelantado'}).click();
-  assert.match(await page.locator('[data-ref="retainerTerms"]').innerText(), /Sustitución reservada en/);
-  assert.equal(await page.evaluate(([key, id]) =>
-    JSON.parse(localStorage.getItem(key)).campaign.sites.some(site => site.replacementRegion === id),
-    [CAMPAIGN_STORAGE_KEY, regionId]), true);
   assert.deepEqual(errors, []);
 });
 

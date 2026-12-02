@@ -82,7 +82,7 @@ export function slotSignature(site, slot) {
 function room(site, itemId) {
   const spec = slotsOf(site);
   const item = EQUIPMENT[itemId];
-  if (spec.fixedCpu || (site.vendorCenter && item.slot === 'cpu') || !item.regions.includes(site.region)) return 0;
+  if (spec.fixedCpu || !item.regions.includes(site.region)) return 0;
   const pending = site.installations?.find(order => EQUIPMENT[order.itemId].slot === item.slot);
   const installed = installedEquipment(site)[item.slot];
   if (item.slot !== 'cpu') return (pending || installed)?.itemId === itemId ? 0 : 1;
@@ -104,7 +104,6 @@ export function installReason(state, siteId, itemId, count = 1) {
   if (!site) return 'Choose a completed facility.';
   if (!Object.hasOwn(EQUIPMENT, itemId)) return 'Unknown equipment.';
   const item = EQUIPMENT[itemId];
-  if (site.vendorCenter && item.slot === 'cpu') return 'The vendor processor bank is sealed.';
   if (slotsOf(site).fixedCpu) return 'This facility includes a fixed hardware package.';
   if (!item.regions.includes(site.region)) return 'Unavailable in this environment.';
   const prerequisite = item.requires.find(id => !state.completed.includes(id));
@@ -132,7 +131,8 @@ function equipmentPackage(state, siteId, upgrading) {
   }
   const installed = installedEquipment(site);
   const bank = installed.cpu;
-  if (upgrading && bank && bank.count < slotsOf(site).slots && !site.vendorCenter) {
+  if (upgrading && bank && bank.count < slotsOf(site).slots &&
+      EQUIPMENT[bank.itemId].requires.every(id => state.completed.includes(id))) {
     if (site.installations?.some(order => EQUIPMENT[order.itemId].slot === 'cpu'))
       return { orders, cost, reason: 'Processor installation already in progress.' };
     const { itemId } = bank;
@@ -144,7 +144,6 @@ function equipmentPackage(state, siteId, upgrading) {
   }
   for (const slot of SLOTS) {
     const current = installed[slot];
-    if (slot === 'cpu' && site.vendorCenter) continue;
     if (upgrading !== Boolean(current) || site.installations?.some(p => EQUIPMENT[p.itemId].slot === slot)) continue;
     const best = Object.entries(EQUIPMENT)
       .filter(([, item]) => item.slot === slot && item.regions.includes(site.region) &&
@@ -227,7 +226,6 @@ export function fitEquipment(site, project) {
 export function validHardware(state, site) {
   const spec = slotsOf(site);
   const equipment = site.equipment;
-  if (site.vendorCenter && (equipment?.cpu?.itemId !== 'quantumComputer' || equipment.cpu.count !== 64)) return false;
   const validItem = (id, slot) => typeof id === 'string' && Object.hasOwn(EQUIPMENT, id) &&
     EQUIPMENT[id].slot === slot && EQUIPMENT[id].regions.includes(site.region);
   if (equipment !== undefined) {
@@ -238,7 +236,7 @@ export function validHardware(state, site) {
       if (unit === null) continue;
       if (!unit || !validItem(unit.itemId, slot) || !Number.isSafeInteger(unit.count) ||
           unit.count < 1 || unit.count > (slot === 'cpu' ? spec.slots : 1)) return false;
-      if (!(site.vendorCenter && slot === 'cpu') && EQUIPMENT[unit.itemId].requires.some(id => !state.completed.includes(id))) return false;
+      if (!(site.acquiredWarehouse && slot === 'cpu' && unit.itemId === 'quantumComputer' && unit.count === 64) && EQUIPMENT[unit.itemId].requires.some(id => !state.completed.includes(id))) return false;
     }
   }
   if (site.installations === undefined) return true;
@@ -250,7 +248,6 @@ export function validHardware(state, site) {
     if (!p || p.siteId !== site.id || typeof p.itemId !== 'string' ||
         !Object.hasOwn(EQUIPMENT, p.itemId) || !Number.isSafeInteger(p.count) || p.count < 1) return false;
     const item = EQUIPMENT[p.itemId];
-    if (site.vendorCenter && item.slot === 'cpu') return false;
     if (p.replacesBank !== undefined && (item.slot !== 'cpu' || p.replacesBank !== true || installed.cpu)) return false;
     if (seen.has(item.slot) || !validItem(p.itemId, item.slot) ||
         item.requires.some(id => !state.completed.includes(id))) return false;

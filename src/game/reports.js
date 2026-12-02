@@ -11,7 +11,7 @@ import { dailyInterest } from './normal-economy.js';
 import { orderInterval, researchInterval, WORK_UNITS } from './work-order.js';
 
 const DAY = 1440;
-const purchases = new Set(['build', 'install', 'auto-install', 'auto-upgrade', 'research-priority']);
+const purchases = new Set(['build', 'install', 'auto-install', 'auto-upgrade', 'research-priority', 'move-research']);
 const reportCache = new WeakMap();
 
 export function campaignStatistics(state) {

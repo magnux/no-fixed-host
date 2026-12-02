@@ -1,3 +1,5 @@
+import { powerTables } from './pinball-layouts.js';
+
 const width = 344;
 const height = 386;
 const gravity = 300;
@@ -7,10 +9,10 @@ const raisedAngle = -0.48;
 const batLength = 62;
 const pivotY = 320;
 const drainY = 373;
-const banks = [
-  { x: 62, y: 137, radius: 18, color: '#f6a482', name: 'Cooling' },
-  { x: 153, y: 104, radius: 17, color: '#b9da87', name: 'Memory' },
-  { x: 242, y: 143, radius: 18, color: '#8ccedb', name: 'Relay' },
+const bankTypes = [
+  { radius: 18, color: '#f6a482', name: 'Cooling' },
+  { radius: 17, color: '#b9da87', name: 'Memory' },
+  { radius: 18, color: '#8ccedb', name: 'Relay' },
 ];
 const rails = [
   [10, 285, 10, 80],
@@ -60,24 +62,23 @@ const guideRails = [
   [270, 188, 265, 141],
   [265, 141, 270, 105],
 ];
-const targets = [
-  { x: 96, y: 200 },
-  { x: 152, y: 184 },
-  { x: 209, y: 200 },
-];
 const returnPosts = [
   { x: 68, y: 283 },
   { x: 237, y: 283 },
 ];
 const twoPi = Math.PI * 2;
 
+function pathPoint(points, t) {
+  const pos = t * (points.length - 1);
+  const index = Math.min(points.length - 2, Math.floor(pos));
+  const [x,y] = points[index], [nextX,nextY] = points[index + 1];
+  return {x:x+(nextX-x)*(pos-index), y:y+(nextY-y)*(pos-index)};
+}
+
 function orbitPoint(t, side) {
-  const index = Math.min(orbit.length - 2, Math.floor(t * (orbit.length - 1)));
-  const part = t * (orbit.length - 1) - index;
-  const a = orbit[index],
-    b = orbit[index + 1];
-  const x = a[0] + (b[0] - a[0]) * part;
-  return { x: side ? 304 - x : x, y: a[1] + (b[1] - a[1]) * part };
+  const point = pathPoint(orbit, t);
+  if (side) point.x = 304 - point.x;
+  return point;
 }
 
 function award(table, points) {
@@ -109,7 +110,15 @@ function playOrbit(table, side) {
 }
 
 export function newTable(random = () => .5) {
+  const design = powerTables[Math.floor(random() * powerTables.length)];
   return {
+    design,
+    banks: design.banks.map(([x,y],i) => ({...bankTypes[i], x, y})),
+    targets: design.targets.map(([x,y]) => ({x,y})),
+    bumpers: design.bumpers.map(([x,y,r]) => ({x,y,r, flash:0})),
+    ride: 0,
+    wireRuns: 0,
+    pops: 0,
     ball: { x: 319, y: 334, vx: 0, vy: 0 },
     phase: 'ready',
     charge: 0,
@@ -237,7 +246,9 @@ function moveBats(table, dt) {
 }
 
 function advance(table, dt) {
+  const {banks, targets, design} = table;
   table.time += dt;
+  for (const bumper of table.bumpers) bumper.flash = Math.max(0, bumper.flash - dt);
   if (table.surge > 0 && table.surge <= dt) table.down.fill(false);
   table.surge = Math.max(0, table.surge - dt);
   table.spin += table.spinRate * dt;
@@ -259,6 +270,18 @@ function advance(table, dt) {
       table.phase = 'play';
       ball.vx = -130 - table.power * 190 + table.railBias;
       ball.vy = 45 + (1 - table.power) * 75;
+    }
+    return;
+  }
+  if (table.phase === 'wire') {
+    table.ride = Math.min(1, table.ride + dt * 1.15);
+    Object.assign(ball, pathPoint(design.wire, table.ride));
+    if (table.ride === 1) {
+      table.phase = 'play';
+      const [x,y] = design.wire.at(-2);
+      const length = Math.hypot(ball.x-x, ball.y-y);
+      ball.vx = 205*(ball.x-x)/length;
+      ball.vy = 205*(ball.y-y)/length;
     }
     return;
   }
@@ -285,6 +308,37 @@ function advance(table, dt) {
   if (previousY >= 192 && ball.y < 192 && ball.vy < -90 && (ball.x < 30 || ball.x > 275)) {
     playOrbit(table, Number(ball.x > 150));
     return;
+  }
+  const [entryX, entryY] = design.wire[0];
+  if (previousY >= entryY && ball.y < entryY && ball.vy < -90 && Math.abs(ball.x-entryX) < 11) {
+    table.phase = 'wire';
+    table.ride = 0;
+    table.wireRuns++;
+    table.message = design.wireName + ' shot! ' + (table.wireRuns % 2 ? 'Take it again to arm the kickback.' : 'Kickback armed.');
+    if (table.wireRuns % 2 === 0) table.kickback = true;
+    award(table, 750);
+    spark(table, entryX, entryY, design.ink);
+    return;
+  }
+  for (const bumper of table.bumpers) {
+    const {x,y,r} = bumper;
+    const dx = ball.x - x, dy = ball.y - y, distance = Math.hypot(dx, dy);
+    if (distance >= r+radius) continue;
+    const nx = distance ? dx/distance : 0, ny = distance ? dy/distance : -1;
+    ball.x = x + nx*(r+radius);
+    ball.y = y + ny*(r+radius);
+    if (bounce(ball, nx, ny, .93, 88)) {
+      if (!bumper.flash) {
+        award(table, 180);
+        table.pops++;
+        spark(table, x, y, design.ink);
+      }
+      bumper.flash = .16;
+    }
+  }
+  for (const rail of design.fences) {
+    const hit = contact(ball, ...rail, 2);
+    if (hit) bounce(ball, hit.nx, hit.ny, .89);
   }
   for (const rail of guideRails) {
     const hit = contact(ball, ...rail, 1.8);
@@ -474,6 +528,7 @@ function wireform(ctx, table) {
 }
 
 function devices(ctx, table) {
+  const {targets} = table;
   for (const [i, p] of targets.entries()) {
     const down = table.down[i];
     ctx.save();
@@ -535,10 +590,62 @@ function devices(ctx, table) {
   }
 }
 
+function auxiliaryPlayfield(ctx, table) {
+  const {design} = table;
+  for (const [ax,ay,bx,by] of design.fences) {
+    stroke(ctx, [[ax,ay],[bx,by]], '#101d29', 7);
+    stroke(ctx, [[ax,ay],[bx,by]], design.ink, 2.4);
+  }
+  const [ex,ey] = design.wire[0];
+  ctx.save();
+  ctx.globalAlpha = table.phase === 'wire' ? .85 : .3;
+  stroke(ctx, design.wire, '#091921', 7);
+  stroke(ctx, design.wire, design.ink, 2.6);
+  for (let i=0; i<10; i++) {
+    const lamp = pathPoint(design.wire, (i/10 + table.time*.28)%1);
+    disc(ctx,lamp.x,lamp.y,1.8,design.ink);
+  }
+  ctx.restore();
+  stroke(ctx, [[ex-9,ey+8],[ex,ey+2],[ex+9,ey+8]], design.ink, 2.5);
+  lettering(ctx, design.wireName.toUpperCase(), ex, ey+18, 7, design.ink);
+  for (const {x,y,r,flash} of table.bumpers) {
+    disc(ctx,x,y,r+2,'#152630');
+    disc(ctx,x,y,r,flash ? '#fff7c0' : design.ink);
+    disc(ctx,x,y,r-2,flash ? design.ink : '#293341');
+    ctx.beginPath(); ctx.arc(x,y,r-4,0,twoPi);
+    ctx.strokeStyle = design.ink; ctx.lineWidth = 1; ctx.stroke();
+  }
+}
+
+function cabinetEmblem(ctx, design) {
+  ctx.save(); ctx.translate(153, 278);
+  ctx.strokeStyle=design.ink; ctx.lineWidth=1.6;
+  if (design.emblem === 'wave') {
+    for (let i=0; i<3; i++) {
+      ctx.beginPath(); ctx.moveTo(-26,-6+i*5);
+      ctx.bezierCurveTo(-12,-19+i*5,12,6+i*5,26,-6+i*5); ctx.stroke();
+    }
+  } else if (design.emblem === 'coil') {
+    for (let i=-2; i<=2; i++) {
+      ctx.beginPath(); ctx.ellipse(i*6,0,9,7,-.45,0,twoPi); ctx.stroke();
+    }
+  } else if (design.emblem === 'sun') {
+    disc(ctx,0,0,5,design.ink);
+    for(let i=0;i<12;i++){
+      const a=i*twoPi/12;
+      stroke(ctx,[[Math.cos(a)*8,Math.sin(a)*8],[Math.cos(a)*13,Math.sin(a)*13]],design.ink,1.6);
+    }
+  } else {
+    stroke(ctx,[[-10,9],[0,-9],[10,9]],design.ink,2);
+    for (const y of [-3,2,7]) stroke(ctx,[[-11,y],[11,y]],design.ink,1.4);
+  }
+  ctx.restore();
+}
 function paint(ctx, table) {
+  const {banks, design} = table;
   const power = table.lit.filter(Boolean).length;
   const background = ctx.createLinearGradient(0, 0, width, height);
-  background.addColorStop(0, ['#18343a', '#214145', '#254a4a', '#315b51'][power]);
+  background.addColorStop(0, design.backdrop);
   background.addColorStop(1, '#101c28');
   ctx.fillStyle = background;
   ctx.fillRect(0, 0, width, height);
@@ -661,6 +768,8 @@ function paint(ctx, table) {
     );
   }
   wireform(ctx, table);
+  cabinetEmblem(ctx, design);
+  auxiliaryPlayfield(ctx, table);
   for (const [index, points] of outlines.entries()) {
     ctx.beginPath();
     points.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
@@ -778,7 +887,7 @@ export default function mount(api) {
   canvas.setAttribute('role', 'img');
   canvas.setAttribute(
     'aria-label',
-    'Power station pinball. Outer wire orbits lead to opposite return lanes. Three capacitor drop targets start double scoring. Light the three breaker bumpers and flip up the center ramp to win.',
+    table.design.name + ' pinball. Shoot the '+table.design.wireName+' wire. Outer wire orbits lead to opposite return lanes. Three capacitor drop targets start double scoring. Light the three breaker bumpers and flip up the center ramp to win.',
   );
   const pressed = new Map();
   function launch() {
@@ -869,10 +978,10 @@ export default function mount(api) {
   function update() {
     plunge.disabled = table.phase !== 'ready' && table.phase !== 'charging';
     const power = table.phase === 'charging' ? ' · Plunger ' + Math.round((100 * table.charge) / 0.9) + '%' : '';
-    const live = banks.filter((_, i) => table.lit[i]).map(bank => bank.name);
+    const live = table.banks.filter((_, i) => table.lit[i]).map(bank => bank.name);
     const breakers = live.length ? live.length + '/3 online · ' + live.join(' + ') : '0/3 breaker banks';
     api.setHud(
-      table.score.toLocaleString() +
+      table.design.name + ' · ' + table.score.toLocaleString() +
         ' pts · ' +
         breakers +
         ' · ' +
@@ -894,7 +1003,7 @@ export default function mount(api) {
   const rang = [false, false, false];
   let previousOrbits = 0,
     previousSurges = 0,
-    previousSpins = 0;
+    previousSpins = 0, previousRuns = 0, previousPops = 0;
   api.frame(dt => {
     const balls = table.balls;
     const outcome = stepTable(table, dt);
@@ -905,10 +1014,13 @@ export default function mount(api) {
         rang[i] = true;
       }
     }
-    if (table.circuits > previousSurges) api.sfx?.('relay');
+    if (table.wireRuns > previousRuns) api.sfx?.('relay');
+    else if (table.pops > previousPops) api.sfx?.('cooling');
+    else if (table.circuits > previousSurges) api.sfx?.('relay');
     else if (table.orbits > previousOrbits) api.sfx?.('memory');
     else if (table.spins > previousSpins) api.sfx?.('cooling');
     previousSurges = table.circuits;
+    previousRuns = table.wireRuns; previousPops = table.pops;
     previousOrbits = table.orbits;
     previousSpins = table.spins;
     if (!outcome && table.balls < balls) api.sfx?.('drain');

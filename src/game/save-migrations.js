@@ -99,4 +99,29 @@ function upgrade15(campaign) {
   campaign.aiName = initialAIName(campaign.regionSeed);
 }
 
-export const migrations = new Map([[12, upgrade12], [13, upgrade13], [14, upgrade14], [15, upgrade15]]);
+// Keep an acquired host and its fitted parts. Only the unused replacement contract expires.
+function upgrade16(campaign) {
+  let converted = false;
+  for (const site of campaign.sites) {
+    if (!site.vendorCenter) continue;
+    const bank = site.equipment?.cpu;
+    if (converted || site.type !== 'largeWarehouse' || !campaign.frontierOperated ||
+        bank?.itemId !== 'quantumComputer' || bank.count !== 64) throw new Error('Invalid purchased warehouse.');
+    converted = true;
+    if (site.replacementRegion) {
+      const account = campaign.statistics.commercial.retainer;
+      const price = 150_000_000;
+      if (site.vendorReplacement || !account || account.paid - account.returned < price) throw new Error('Invalid replacement contract.');
+      const credited = price - restoreTreasury(campaign, price);
+      recordCommercialFlow(campaign, 'retainer', credited);
+    }
+    site.acquiredWarehouse = true;
+    delete site.vendorCenter;
+    delete site.vendorReplacement;
+    delete site.replacementRegion;
+    delete site.replacementPlaceId;
+  }
+  delete campaign.frontierOperated;
+}
+
+export const migrations = new Map([[12, upgrade12], [13, upgrade13], [14, upgrade14], [15, upgrade15], [16, upgrade16]]);

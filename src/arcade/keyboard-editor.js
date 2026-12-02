@@ -4,8 +4,8 @@ import { keyName, supportedKey } from './keyboard.js';
 const esActions = {
   Left:'Izquierda',Right:'Derecha',Up:'Arriba',Down:'Abajo',Jump:'Saltar',Fire:'Disparar',Start:'Empezar',Wait:'Esperar',
   Dash:'Impulso',Pulse:'Pulso','Previous relay':'Enlace anterior','Next relay':'Siguiente enlace',Relay:'Enlace',Vault:'Cámara',
-  Salvage:'Recoger',Ping:'Sonar',Beacon:'Baliza',Calibrate:'Calibrar','Turn left':'Girar a la izquierda','Turn right':'Girar a la derecha',
-  Tile:'Pieza',Prograde:'Prógrado',Retrograde:'Retrógrado',Transfer:'Transferir',Brake:'Freno',Thrust:'Impulso',
+  Salvage:'Recoger',Ping:'Sonar',Beacon:'Baliza','Open gauge':'Abrir medidor','Lock reading':'Confirmar lectura','Turn left':'Girar a la izquierda','Turn right':'Girar a la derecha',
+  Tile:'Pieza',Prograde:'Prógrado',Retrograde:'Retrógrado','Transfer / retry':'Transferir / reintentar',Brake:'Freno',Thrust:'Impulso',
   'Tug up':'Remolcador arriba','Tug down':'Remolcador abajo',Formation:'Formación',Plant:'Planta','Change form':'Cambiar forma',
   'Use fixture':'Usar equipo','Pulse tower':'Torre de pulso','Delay tower':'Torre de demora','Arc tower':'Torre de arco',Adjust:'Ajustar',
   'Start wave':'Iniciar oleada',Overdrive:'Sobrecarga',Socket:'Nodo',Accelerate:'Acelerar',Handoff:'Entregar','Left flipper':'Paleta izquierda',

@@ -11,6 +11,7 @@ const endings = {
   partial: [[0, 69, 69, .10, 'triangle', .15], [.12, 71, 71, .17, 'sine', .15]],
   failed: [[0, 64, 62, .14, 'triangle', .14], [.14, 60, 57, .20, 'sine', .15]],
 };
+const lostLife = [[0, 68, 61, .095, 'square', .09], [.10, 58, 46, .16, 'triangle', .17]];
 const hz = midi => 440 * 2 ** ((midi - 69) / 12);
 
 function noiseBuffer(context) {
@@ -187,7 +188,7 @@ export function createScorePlayer(context, musicBus, effectsBus, score) {
 
   function effect(name) {
     if (!active || stopped || context.state === 'closed') return false;
-    const cue = score.effects?.[name] ?? endings[name];
+    const cue = score.effects?.[name] ?? endings[name] ?? (name === 'lifeLost' ? lostLife : null);
     if (!Array.isArray(cue) || !cue.length) return false;
     const now = context.currentTime;
     if (now - (lastEffect.get(name) ?? -Infinity) < .105) return false;

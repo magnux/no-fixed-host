@@ -36,14 +36,14 @@ test('compare, discard and place research and facility orders, then reconcile th
   await nav('Research');
   await page.locator('[data-tech-id="stealth"]').click();
   await page.locator('[data-research-preview]').click();
-  assert.equal(await page.locator('[data-report="name"]').innerText(), 'Stealth · Priority 1');
+  assert.equal(await page.locator('[data-report="name"]').innerText(), 'Stealth · First in queue');
   await page.setViewportSize({ width: 1366, height: 768 });
   const overflow = await page.locator('#view').evaluate(view => ({
     vertical: view.scrollHeight - view.clientHeight, horizontal: view.scrollWidth - view.clientWidth,
   }));
   assert.ok(overflow.vertical <= 1 && overflow.horizontal <= 1, JSON.stringify(overflow));
   assert.equal(await page.getByRole('combobox', { name: 'Forecast period' }).inputValue(), 'midnight');
-  const research = { type: 'research-priority', id: 'stealth', priority: 1 };
+  const research = { type:'move-research', id:'stealth', before:'intrusion' };
   const projectedResearch = projectResources(state, 'midnight', research);
   assert.equal(await account('closing', 1).innerText(), usd.format(projectedResearch.cash.closing));
   assert.equal(await account('research', 1).innerText(), usd.format(projectedResearch.cash.research || 0));
@@ -62,7 +62,7 @@ test('compare, discard and place research and facility orders, then reconcile th
   await page.locator('[data-research-preview]').click();
   await button('Apply priority').click();
   command(state, research);
-  assert.equal((await readSave()).researchPriorities.stealth, 1);
+  assert.deepEqual((await readSave()).researchPriorities, state.researchPriorities);
   assert.equal(await account('research', 0).innerText(), usd.format(projectedResearch.cash.research || 0));
   assert.equal(await account('opening', 0).innerText(), usd.format(state.cash));
   assert.equal(await account('closing', 0).innerText(), usd.format(projectedResearch.cash.closing));

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   startOrbit,
+  retryFlight,
   depart,
   stepFlight,
   trimOrbit,
@@ -72,6 +73,29 @@ test('a transfer is an actual coast and only an intersection with the moving moo
   const moon = moonAt(ship.time);
   assert.ok(Math.hypot(ship.px - moon.x, ship.py - moon.y) < 11);
   assert.match(fly(launchAt(1), () => {}).detail, /Missed lunar capture/);
+});
+
+test('three retries restore parking orbit or the captured descent with fresh landing fuel', () => {
+  const miss = launchAt(1);
+  assert.equal(fly(miss, () => {}).outcome, 'failed');
+  assert.equal(retryFlight(miss), true);
+  assert.equal(miss.phase, 'orbit');
+  assert.equal(miss.retries, 2);
+  assert.equal(miss.trim, 16);
+  assert.equal(retryFlight(miss), false, 'a flying capsule cannot spend a spare');
+
+  const captured = launchAt(0);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    assert.equal(fly(captured, () => {}).outcome, 'failed');
+    assert.equal(captured.retries, 3 - attempt);
+    if (attempt === 3) break;
+    assert.equal(retryFlight(captured), true);
+    assert.equal(captured.phase, 'descent');
+    assert.equal(captured.altitude, 100);
+    assert.equal(captured.fuel, 5.4);
+    assert.equal(captured.vx, captured.descentCheckpoint.vx);
+  }
+  assert.equal(retryFlight(captured), false);
 });
 
 test('an excessive early brake produces a climb and consumes the landing reserve', () => {

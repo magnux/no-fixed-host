@@ -478,6 +478,6 @@ export default function mount(api) {
     }
     for (const cue of game.alerts.splice(0)) api.sfx?.(cue);
     paint();
-    if (game.phase !== 'chase') api.finish(game.phase, game.phase === 'partial' ? game.files + '/3' + l.partial : l[game.phase]);
+    if (game.phase !== 'chase') api.finish(game.phase, game.phase === 'partial' ? game.files + '/3' + l.partial : l[game.phase], { gameOver: !game.cover });
   });
 }

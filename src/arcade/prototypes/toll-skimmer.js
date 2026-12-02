@@ -515,7 +515,7 @@ export default function mount(api) {
     if (!started) return;
     const prevId = state.eventId;
     stepFlight(state, dt);
-    if (prevId !== state.eventId) api.sfx?.(state.lastEvent);
+    if (!state.outcome && prevId !== state.eventId) api.sfx?.(state.lastEvent);
     draw();
     if (state.outcome)
       api.finish(
@@ -524,7 +524,7 @@ export default function mount(api) {
           `${state.lives ? 'Landed' : 'Drone grounded'} with ${state.collected} coins. Traffic strikes: ${state.hits}.`,
           `${state.lives ? 'Aterrizaje' : 'Vuelo interrumpido'} con ${state.collected} monedas. Choques: ${state.hits}.`,
         ),
-        { score: flightScore(state) },
+        { score: flightScore(state), gameOver: !state.lives },
       );
   });
 }

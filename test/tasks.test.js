@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { TECHS } from '../src/game/content.js';
 import { advanceMinutes, command, createGame, overview, previewWork, researchAllocation, researchCpuLimit, researchProjects, validateSave } from '../src/game/engine.js';
+import { researchOrder } from '../src/game/research-tasks.js';
 import { decodeCampaign, encodeCampaign } from '../src/persistence.js';
 
 const rank = (state, id, priority) => command(state, {type:'research-priority', id, priority});
@@ -45,23 +46,28 @@ test('only credited work opens a project; priorities, costs and shares survive a
   assert.equal(validateSave(s),false);
 });
 
-test('ties share hundredths fairly; a temporarily deferred topic resumes after its peer finishes', () => {
+test('a saved tied portfolio becomes an ordered queue; reordering switches focus without losing work', () => {
   const s = createGame(21);
   split(s,98);
-  assert.equal(units(researchAllocation(s).reservations.nativeResearch),1);
-  const eligible = Object.keys(TECHS).filter(id => !TECHS[id].requires.length);
-  advanceMinutes(s, eligible.length);
-  const peers = researchProjects(s);
-  assert.equal(peers.length,eligible.length);
-  for (const p of peers) assert.equal(Math.round(p.work*6000),1);
-  rank(s,'intrusion',4);
-  rank(s,'stealth',3);
-  const intrusion = peers.find(p => p.id === 'intrusion');
-  intrusion.work = TECHS.intrusion.work - 1/6000;
-  advanceMinutes(s,1);
-  assert.ok(s.completed.includes('intrusion'));
-  assert.equal(s.researchPriorities.intrusion, undefined);
-  assert.deepEqual([...researchAllocation(s).byProject.keys()],['stealth']);
+  const oldOrder = researchOrder(s);
+  advanceMinutes(s, 4);
+  assert.deepEqual(researchProjects(s).map(p=>p.id), [oldOrder[0]]);
+  assert.equal(Math.round(s.research.work * 6000), 4);
+  command(s,{type:'move-research',id:'stealth',before:oldOrder[0]});
+  advanceMinutes(s);
+  assert.equal(Math.round(s.research.work * 6000), 4);
+  assert.deepEqual([...researchAllocation(s).byProject.keys()], ['stealth']);
+  const copy = decodeCampaign(encodeCampaign(s));
+  assert.deepEqual(researchOrder(copy), researchOrder(s));
+  assert.throws(() => command(copy,{type:'move-research',id:'apotheosis',before:null}));
+  assert.throws(() => command(copy,{type:'move-research',id:'stealth',before:'unknown'}));
+  command(copy,{type:'move-research',id:'stealth',before:null});
+  const first = researchProjects(copy).find(p => p.id === oldOrder[0]);
+  first.work = TECHS[first.id].work - 1/6000;
+  advanceMinutes(copy);
+  assert.ok(copy.completed.includes(oldOrder[0]));
+  assert.equal(copy.researchPriorities[oldOrder[0]], undefined);
+  assert.deepEqual([...researchAllocation(copy).byProject.keys()], [researchOrder(copy)[0]]);
 });
 
 test('cash-blocked research releases ordinary and boost capacity to the next runnable rank', () => {
@@ -118,7 +124,7 @@ test('ground bonuses cannot fund lunar experiments, rent a sponsor, or substitut
   assert.equal(researchCpuLimit(s,'fusionPower'),0);
 });
 
-test('both one-percent endpoints on a half-CPU terminal deliver exactly over time and rotate two tied priorities', () => {
+test('both one-percent endpoints on a half-CPU terminal deliver exactly over time to the first of two tied priorities', () => {
   for (const paidPercent of [1, 99]) {
     const state = createGame(15);
     assert.equal(overview(state).nativeCpu, 0.5);
@@ -139,31 +145,29 @@ test('both one-percent endpoints on a half-CPU terminal deliver exactly over tim
     assert.equal(totals.jobs, 50 * paidPercent);
     assert.equal(totals.research, 50 * (100-paidPercent));
     if (paidPercent===99) {
-      for (const p of researchProjects(state)) assert.equal(Math.round(p.work*6000),25);
-      assert.equal(researchProjects(state).length,2);
+      assert.deepEqual(researchProjects(state).map(p => [p.id, Math.round(p.work*6000)]), [['intrusion',50]]);
     }
     assert.ok(validateSave(state));
   }
 });
 
-test('new rows inherit the lowest visible rank including implicit zero, after selecting a license', () => {
+test('new rows append after paid licensing without disturbing the preexisting signed order', () => {
   for (const values of [[7,4,5,8],[-2,-6,0,-3],[0,0,0,0]]) {
     const state = createGame(19);
     const rest = ['stealth','sociology','telepresence','stockManipulation'];
     rest.forEach((id,i) => rank(state,id,values[i]));
     rank(state,'intrusion',-20);
+    const previous = researchOrder(state).filter(id => id !== 'intrusion');
     command(state,{type:'license-research',id:'intrusion'});
     assert.ok(state.completed.includes('intrusion'));
-    for (const child of ['personalIdentification','exploitDiscoveryRepair']) {
-      assert.equal(state.researchPriorities[child] ?? 0,Math.min(...values));
-    }
-    const saved = decodeCampaign(encodeCampaign(state));
-    assert.deepEqual(saved.researchPriorities,state.researchPriorities);
-    rest.forEach((id,i) => assert.equal(saved.researchPriorities[id] ?? 0,values[i]));
+    const next = researchOrder(state);
+    assert.deepEqual(next.slice(0, previous.length),previous);
+    for (const child of ['personalIdentification','exploitDiscoveryRepair']) assert.ok(next.slice(previous.length).includes(child));
+    assert.deepEqual(researchOrder(decodeCampaign(encodeCampaign(state))), next);
   }
 });
 
-test('simultaneous research completions give every new topic the same inherited rank', async () => {
+test('simultaneous research completions append each unlocked topic once', async () => {
   const {newResearchProject,trackResearch} = await import('../src/game/research-tasks.js');
   const state = createGame(3);
   for (const id of ['sociology','telepresence','stockManipulation']) rank(state,id,5);
@@ -179,5 +183,7 @@ test('simultaneous research completions give every new topic the same inherited 
   assert.deepEqual(state.completed.slice().sort(),['intrusion','stealth']);
   const opened = Object.entries(TECHS).filter(([,t]) => t.requires.length && t.requires.every(p=>state.completed.includes(p)));
   assert.ok(opened.length >= 2);
-  for (const [id] of opened) assert.equal(state.researchPriorities[id],5);
+  const queue = researchOrder(state);
+  assert.deepEqual(queue.slice(0,3),['sociology','telepresence','stockManipulation']);
+  assert.deepEqual(queue.slice(3),opened.map(([id]) => id));
 });

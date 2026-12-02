@@ -1,3 +1,4 @@
+import { keepOnDevice, offlineNote, restartWithUpdate } from '../offline-status.js';
 import { mountOriginPicker } from './origin-picker.js';
 import { categoryIcon, rankLabel } from './arcade-badges.js';
 import { arcadeRole } from '../game/arcade-roles.js';
@@ -177,9 +178,24 @@ export function initShell({ getState, pause, setRate, restore, notify, onNew, on
       <p class="shell-lead">${t('Keep a second copy alive before humanity finds the first.')}</p>${languagePicker()}</div>
       ${warning}${campaignInfo}${welcome ? '<div data-title-origin></div>' : ''}
       <div class="shell-actions shell-title-enter">${enter}</div>
+      <div class="shell-offline" data-offline-note></div>
       <div class="shell-title-links">${button('tester','Minigame tester') + button('saves','Save library') +
       button('options','Options') + button('about','About')}</div></div>`;
   }
+  function updateOfflineNote() {
+    const box = body.querySelector('[data-offline-note]');
+    if (!box) return;
+    const { notice, action, keep } = offlineNote(prefs.language);
+    box.textContent = notice;
+    if (action || keep) {
+      const control = document.createElement('button');
+      control.type = 'button';
+      control.textContent = action || keep;
+      control.addEventListener('click', action ? restartWithUpdate : keepOnDevice);
+      box.append(' ', control);
+    }
+  }
+  document.addEventListener('nfh-offline-status', updateOfflineNote);
   function testerPage() {
     const cards = minigames.map(game => {
       const result = practiceResults.get(game.id);
@@ -344,6 +360,7 @@ export function initShell({ getState, pause, setRate, restore, notify, onNew, on
     closeButton.textContent = t(pageTrail.length ? 'Back' : 'Close');
     status.textContent = '';
     body.innerHTML = { title:titlePage, tester:testerPage, saves:savesPage, options:optionsPage, about:aboutPage }[page]();
+    if (page === 'title') updateOfflineNote();
     const picker = body.querySelector('[data-title-origin]');
     if (picker) {
       const state = getState();

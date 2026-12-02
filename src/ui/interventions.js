@@ -197,7 +197,7 @@ export function createRescueDialog({ getState, act, openAudio, notify }) {
       text('Paying the quoted fee saves this host. Declining confirms the discovery.');
     action.textContent = rescue ? tip.playing ? text('Resolve extraction') + ' · ' + Math.round(tip.score * 100) + '%' : text('Play Hot Swap') :
       text('Pay contact') + ' · ' + money(tip.price);
-    action.disabled = Boolean(local && !tip.playing);
+    action.disabled = Boolean(local && (!tip.playing || local.round?.finished));
     pass.textContent = text('Accept facility loss');
     pass.hidden = tip.playing;
     dialog.querySelector('.tip-balance').textContent = rescue ? '' : text('Funds after payment') + ' · ' + money(spendableDollars(getState()) - tip.price);
@@ -213,7 +213,9 @@ export function createRescueDialog({ getState, act, openAudio, notify }) {
     try {
       if (button === pass) settle(tip, 'decline');
       else if (button === action && tip.route === 'bribe') settle(tip, 'pay');
-      else if (button === action && tip.playing) settle(tip, 'extract', local?.round?.getScore());
+      else if (button === action && tip.playing) {
+        if (!local?.round?.finished) settle(tip, 'extract', local?.round?.getScore());
+      }
       else if (button === action) void start(tip);
     } catch (error) { notify(error.message); }
   });

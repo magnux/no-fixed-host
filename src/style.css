@@ -109,7 +109,7 @@ main {
 }
 .status-bar {
   display: grid;
-  grid-template: "threat resources date menu" auto / auto minmax(0, 1fr) auto auto;
+  grid-template: "threat resources date menu" auto / minmax(0, 1fr) minmax(0, 3fr) minmax(0, 1fr) auto;
   align-items: center;
   border: 1px solid var(--line);
   border-radius: .55rem;
@@ -141,17 +141,13 @@ main {
   display: grid;
   align-content: start;
   gap: .12rem;
-  padding: .2rem clamp(.52rem, .9vw, 1rem);
+  padding: .2rem clamp(.5rem, 1vw, 1.25rem);
   min-width: 0;
 }
 .threat-indicator { grid-area: threat; }
 .threat-label, #game-date b {
   color: #e2eded;
   font: inherit;
-  font-size: clamp(.95rem, 1.18vw, 1.3rem);
-  line-height: 1.13;
-  font-weight: 560;
-  letter-spacing: -.025em;
   font-variant-numeric: tabular-nums;
 }
 .threat-label { color: var(--threat-color, var(--mint)); }
@@ -362,7 +358,7 @@ h1 {
   height: 0.93rem;
 }
 .stats .boosted-cpu .icon { width: .85em; height: .85em; vertical-align: -.05em; }
-.metric strong {
+.metric strong, .threat-label, #game-date b {
   display: block;
   margin: 0;
   font-size: clamp(1.4rem, 1.8vw, 1.85rem);
@@ -929,7 +925,7 @@ select {
   main { padding-block: 0.5rem; }
   .layout { margin-top: 0.6rem; }
   .metric { padding-block: .12rem; }
-  .metric strong { font-size: 1.4rem; }
+  .metric strong, .threat-label, #game-date b { font-size: 1.4rem; }
   .command-dock { gap: 0.5rem; }
   .command-dock .card-header { min-height: 2.15rem; padding-block: 0.3rem; }
   .command-dock .tag { padding-block: 0.3rem; }
@@ -938,7 +934,7 @@ select {
 }
 @media (max-width: 64.99rem) {
   .status-bar {
-    grid-template: "threat date menu" auto "resources resources resources" auto / minmax(0, 1fr) auto auto;
+    grid-template: "threat date menu" auto "resources resources resources" auto / repeat(2, minmax(0, 1fr)) auto;
     row-gap: .35rem;
     padding-top: .35rem;
   }
@@ -974,11 +970,12 @@ select {
   #nav button { padding-inline: 0.58rem; }
 }
 @media (max-width: 34rem) {
+  #game-date { white-space: normal; }
   .stats { grid-template-columns: 1fr 1fr; }
   .metric:last-child { grid-column: 1 / -1; border-inline-start: 0; border-top: 1px solid var(--line); }
   #nav .drill-link { display: none; }
   main { width: calc(100% - 1rem); }
-  .metric strong { font-size: 1.3rem; }
+  .metric strong, .threat-label, #game-date b { font-size: 1.3rem; }
   .metric-label { font-size: 0.65rem; }
   .card-header { padding-inline: 0.9rem; }
 }

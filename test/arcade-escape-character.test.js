@@ -77,7 +77,7 @@ function returnToLift(s) {
 test('different maintenance layouts remain connected and beatable with full movement on the outward and return trips', () => {
   const orders = new Set(), gaps = new Set();
   for (let seed = 0; seed < 32; seed++) {
-    const s = startEscape(generator(seed*7919));
+    const s = startEscape(generator(seed*7919),'factory','linear');
     orders.add(s.mapOrder.join('/')); gaps.add(s.rooms.tanks.platforms[0][1]);
     recover(s); returnToLift(s);
     if (seed % 2) {
@@ -95,7 +95,7 @@ test('different maintenance layouts remain connected and beatable with full move
 });
 
 test('the grates block an unmodified shell, and a core cannot reform under a grate', () => {
-  const s = startEscape(generator(8));
+  const s = startEscape(generator(8),'factory','linear');
   leap(s); for (let i=0; i<160; i++) stepEscape(s, 1/120,-1);
   assert.equal(s.room,'dock'); assert.equal(s.x,s.rooms.dock.grate[1]+6);
   shiftForm(s); assert.ok(!s.core);
@@ -106,7 +106,7 @@ test('the grates block an unmodified shell, and a core cannot reform under a gra
 });
 
 test('the trolley collision follows its visible motion, and a salvage restores the entrance', () => {
-  const s = startEscape(generator(5));
+  const s = startEscape(generator(5),'factory','linear');
   while (s.room !== 'relay') cross(s,1);
   const initial = escapeHazard(s).x;
   travel(s,0, () => Math.abs(escapeHazard(s).x-initial)>14);
@@ -116,7 +116,7 @@ test('the trolley collision follows its visible motion, and a salvage restores t
 });
 
 test('a missed coolant jump can be retried and the long way home is also passable', () => {
-  const s = startEscape(generator(31));
+  const s = startEscape(generator(31),'factory','linear');
   while (s.room !== 'tanks') cross(s,1);
   for (let i=0; i<500 && !s.rescues; i++) stepEscape(s,1/120,1);
   assert.equal(s.rescues,1); assert.equal(s.x,s.spawnX);
@@ -131,7 +131,7 @@ test('office lift and badge, depot shutters and orbital rotors permit a full ret
   for(const zone of ['office','depot','orbit']) {
     const orders=new Set();
     for(let seed=0;seed<16;seed++) {
-      const s=startEscape(generator(seed*7919),zone);
+      const s=startEscape(generator(seed*7919),zone,'linear');
       orders.add(s.mapOrder.join('/'));
       recover(s);
       if(zone==='office') assert.equal(s.badge,true);
@@ -152,7 +152,7 @@ test('optional service hatches have four playable shortcuts and change destinati
   for(const zone of ['factory','office','depot','orbit']) {
     const revisions=new Set(), sources=new Set();
     for(let seed=0;seed<12;seed++) {
-      const s=startEscape(generator(61309*seed),zone);
+      const s=startEscape(generator(61309*seed),zone,'linear');
       const room=s.rooms.spur, hatch=room.left;
       revisions.add(room.revision);sources.add(hatch);
       while(s.room!==hatch) cross(s,1);
@@ -200,4 +200,35 @@ test('the third shell loss ends the run, two earlier losses return to the checkp
   assert.equal(s.ended,'failed');
   stepEscape(s,1,1);
   assert.equal(s.lives,0);
+});
+
+test('each environment draws connected floor plans with varied objective positions and traversable shafts',()=>{
+  const opposite={left:'right',right:'left',up:'down',down:'up'};
+  for(const zone of ['factory','office','depot','orbit']) {
+    const positions=new Set(), shapes=new Set();
+    for(let n=0;n<24;n++) for(const kind of ['serpent','vertical','noodle']) {
+      const s=startEscape(generator(n*717+1),zone,kind);
+      const cells=s.plan.rooms, room=s.rooms;
+      const seen=new Set(['dock']),queue=['dock'];
+      for(const id of queue) for(const [dir,back] of Object.entries(opposite)) {
+        const to=room[id][dir];
+        if(!to)continue;
+        assert.equal(room[to][back],id);
+        if(!seen.has(to)){queue.push(to);seen.add(to);}
+      }
+      assert.equal(seen.size,7);
+      const dock=cells.find(c=>c.id==='dock'),cradle=cells.find(c=>c.id==='cradle');
+      positions.add([cradle.x-dock.x,cradle.y-dock.y].join());
+      shapes.add(cells.map(c=>[c.id,c.left,c.right,c.up,c.down]).join('|'));
+      const start=cells.find(cell=>cell.up);
+      const dest=start.up;
+      Object.assign(s,{room:start.id,x:room[start.id].upX,y:178});
+      for(let i=0;i<240 && s.room===start.id;i++)stepEscape(s,1/120,0,-1);
+      assert.equal(s.room,dest,'climb into upper room');
+      for(let i=0;i<80 && s.room===dest;i++)stepEscape(s,1/120,0,1);
+      assert.equal(s.room,start.id,'descend to original room');
+    }
+    assert.ok(positions.size>8);
+    assert.ok(shapes.size>35);
+  }
 });

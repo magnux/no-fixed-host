@@ -3,6 +3,7 @@
 import { advanceMinutes, buildReason, campaignMinutes, command, createGame, installQuote, installReason, overview,
   researchMarketQuote, siteHardware, validateSave } from '../src/game/engine.js';
 import { EQUIPMENT, REGIONS, SITE_TYPES, TECHS } from '../src/game/content.js';
+import { researchOrder } from '../src/game/research-tasks.js';
 import { regionFactors, regionalSpec } from '../src/game/geography.js';
 import { hostBoostQuote } from '../src/game/host-services.js';
 import { spendableDollars } from '../src/game/treasury.js';
@@ -134,8 +135,8 @@ function chooseTopic() {
     act({type: 'license-research', id: target});
     return chooseTopic();
   }
-  const priority = targets.length-targets.indexOf(target);
-  if (state.researchPriorities[target] !== priority) act({type: 'research-priority', id: target, priority});
+  const first = researchOrder(state)[0];
+  if (target !== first) act({type:'move-research', id:target, before:first});
   let jobs = has('spaceTimeManipulation') ? 98 : has('quantumComputing') ? 60 : 42;
   if (REGIONS.transdimensional.safety === TECHS[target].safety && operating('transdimensional')) jobs = 65;
   if (elapsedDays() < 15) jobs = 100;

@@ -638,7 +638,7 @@ export default function mount(api, equipment) {
       if (game.phase === 'swap') api.controls.querySelector('button')?.focus();
     } else show();
     if (game.phase === 'complete') api.finish('complete', 'Extracted with ' + game.cleared.length + (game.cleared.length === 1 ? ' core: ' : ' cores: ') + game.cleared.map(id => plants[id].name).join(', ') + '.');
-    if (game.phase === 'partial') api.finish('partial', game.cleared.length + ' recovered before the chassis went offline.');
+    if (game.phase === 'partial') api.finish('partial', game.cleared.length + ' recovered before the chassis went offline.', {gameOver:true});
     if (game.phase === 'failed') api.finish('failed', 'Your chassis went offline in the first plant.');
   });
 }

@@ -38,7 +38,8 @@ test('generated shifts can be cleared by walking, waiting for a green lamp and j
       let result;
       for (let i = 0; i < 400 && !result; i++) {
         stepShift(drone, dt, 0);
-        result = checkCalibration(drone);
+        const sample = checkCalibration(drone);
+        if (sample !== 'miss') result = sample;
       }
       assert.equal(result, gap === drone.decks.length - 2 ? 'complete' : 'locked');
     }
@@ -55,15 +56,15 @@ test('contact with either moving machine and falling both return a spare to the 
   Object.assign(drone, { x: post.x, y: drone.decks[post.deck].y, deck: post.deck });
   assert.equal(checkCalibration(drone), undefined, 'proximity alone cannot calibrate');
   assert.equal(beginCalibration(drone), true);
-  drone.elapsed += .7;
-  assert.equal(checkCalibration(drone), undefined, 'warmup takes a continuous second');
+  for (let frame=0; frame<300; frame++) stepShift(drone, 1/60, 0);
+  assert.equal(drone.serviced[0], false, 'holding the gauge through multiple green windows does not sample it');
+  drone.elapsed = Math.PI / (2 * 2.45);
+  assert.equal(checkCalibration(drone), 'miss', 'a mistimed sample leaves the gauge open');
   drone.x += 25;
-  checkCalibration(drone);
+  stepShift(drone, 0, 0);
   assert.equal(drone.calibration, null, 'stepping away breaks the connection');
   drone.x = post.x;
   assert.equal(beginCalibration(drone), true);
-  drone.elapsed += .4;
-  assert.equal(checkCalibration(drone), undefined, 'a new hold starts from zero');
   drone.elapsed = Math.PI * 2 / 2.45;
   assert.equal(checkCalibration(drone), 'locked');
   for (const machine of drone.machinery) {

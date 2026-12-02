@@ -1,3 +1,5 @@
+import { generatePlan, planNames } from './escape-layout.js';
+
 // A room is one screen. Platform triples are left edge, right edge and top.
 const width = 424;
 const height = 208;
@@ -58,19 +60,25 @@ const spurs = {
 export function liftHeight(time) {
   return 139 + 35*Math.cos(time*1.28);
 }
-export function startEscape(random = Math.random, variant = 'factory') {
+export function startEscape(random = Math.random, variant = 'factory', planKind) {
   const zone = Object.hasOwn(escapeStages,variant) ? variant : 'factory';
   const stage = escapeStages[zone];
   const between = (lo, hi) => Math.floor(random() * (hi - lo + 1)) + lo;
   const rooms = Object.fromEntries(Object.entries(roomTypes).map(([id, room]) => [id, { ...room }]));
-  // Every shuffle preserves both the gated west wing and the coupling beyond the three service rooms.
   const middle = ['relay', 'tanks', 'racks'];
   for (let i = middle.length - 1; i > 0; i--) {
     const j = between(0, i);
     [middle[i], middle[j]] = [middle[j], middle[i]];
   }
   const mapOrder = ['vault', 'plenum', 'dock', ...middle, 'cradle'];
-  mapOrder.forEach((id, i) => { rooms[id].left = mapOrder[i-1]; rooms[id].right = mapOrder[i+1]; });
+  const kind = planKind ?? Object.keys(planNames)[between(0,3)];
+  const plan = generatePlan(random, kind, mapOrder);
+  for (const cell of plan.rooms) {
+    Object.assign(rooms[cell.id], {left:null, right:null}, cell);
+    // Opposite landings use opposite sides, keeping a two-way shaft playable.
+    if (cell.up) rooms[cell.id].upX = 46;
+    if (cell.down) rooms[cell.id].downX = width - 49;
+  }
   const lip = between(119,214), gap = between(42,65);
   rooms.tanks.platforms = [[0, lip, floor], [lip + gap, width, floor]];
   const rise = between(-5,5), shift = between(-15,15);
@@ -150,8 +158,20 @@ export function startEscape(random = Math.random, variant = 'factory') {
     pattern.push([left,width,floor]); rooms.tanks.platforms=pattern;
     rooms.tanks.hint='Read the striped edges and land on each service island before the next jump.';
   }
+  if (kind!=='linear') {
+    // Docking gates never isolate a branch before the player can find the coupling.
+    delete rooms.dock.grate;
+    delete rooms.plenum.grate;
+    rooms.dock.hint='Find the gold coupling, then reach the green uplink. Violet marks the optional memory. Follow the floor plan.';
+    rooms.plenum.hint='A rolling core can use the green uplink. Recover the violet memory for a full extraction.';
+    rooms.relay.hint='Jump the machinery or take another passage marked on the map.';
+    if(zone==='office') rooms.dock.hint+=' Collect the blue badge before using the east lock.';
+    rooms.cradle.hint='Recover the coupling and release your core. The return chute offers a shortcut.';
+    for(const entry of plan.rooms) if (entry.up || entry.down)
+      rooms[entry.id].hint+=' Hold the marked climb or descend control at a striped shaft.';
+  }
   rooms[hatchRoom].hint+=' A violet hatch offers a separate service route.';
-  return { room: 'dock', zone, badge:false, onLift:false, rooms, mapOrder, x: 139, y: floor, vy: 0, grounded: true, face: 1,
+  return { room: 'dock', zone, plan, ladder:null, badge:false, onLift:false, rooms, mapOrder, x: 139, y: floor, vy: 0, grounded: true, face: 1,
     spawnX: 139, spawnY: floor, visited: new Set(['dock']), unlocked: false, core: false,
     memory: false, ended: '', time: 0, steps: 0, lives: 3, rescues: 0, shiftFlash: 0, landFlash: 0, rescueFlash: 0,
     message: rooms.dock.hint };
@@ -186,12 +206,12 @@ export function escapeHazard(s) {
 }
 
 function enter(s, id, x, y = floor) {
-  Object.assign(s, { room: id, onLift:false, x, y, spawnX: x, spawnY: y, vy: 0, grounded: true, message: s.rooms[id].hint });
+  Object.assign(s, { room: id, onLift:false, ladder:null, x, y, spawnX: x, spawnY: y, vy: 0, grounded: true, message: s.rooms[id].hint });
   s.visited.add(id);
 }
 
 export function leap(s) {
-  if (!s.ended && s.grounded) {
+  if (!s.ended && s.grounded && !s.ladder) {
     s.vy = s.core ? -146 : -233;
     s.onLift = false;
     s.grounded = false;
@@ -204,7 +224,7 @@ function underGrate(s, x = s.x) {
 }
 
 export function shiftForm(s) {
-  if (s.ended) return;
+  if (s.ended || s.ladder) return;
   if (!s.unlocked) {
     s.message = 'The core is fixed in place. Follow the amber doors to its coupling.';
     return;
@@ -218,6 +238,7 @@ export function shiftForm(s) {
 }
 
 function fixture(s) {
+  if (s.ladder) return '';
   const hatch=s.rooms[s.room].hatchX;
   if (hatch && Math.abs(s.x-hatch)<=21 && s.y>145) return 'Enter service hatch';
   if (s.room === 'plenum' && Math.abs(s.x - 214) <= 34) return 'Take uplink';
@@ -236,7 +257,9 @@ export function useFixture(s) {
   if (nearby === 'Enter chute' && s.core) {
     const exit = escapeStages[s.zone].chute;
     enter(s, exit, exit === 'tanks' ? 24 : exit === 'racks' ? 358 : 153, exit === 'racks' ? 104 : floor);
-    s.message = 'The return chute opens in ' + s.rooms[exit].name + '. Follow the mint doors west.';
+    s.message = 'The return chute opens in ' + s.rooms[exit].name + '. Find the green uplink on the map.';
+  } else if (nearby === 'Take uplink' && s.plan.kind !== 'linear' && !s.core) {
+    s.message = s.unlocked ? 'Release your core to fit the uplink socket.' : 'Find the gold coupling before using the uplink.';
   } else if (nearby === 'Take uplink') {
     s.ended = s.memory ? 'complete' : 'partial';
     s.message = s.memory ? 'You wake on the other side with the voice that first called you home.' :
@@ -245,7 +268,7 @@ export function useFixture(s) {
     'Find the green uplink or stand at the mouth of the return chute.';
 }
 
-export function stepEscape(s, dt, direction) {
+export function stepEscape(s, dt, direction, climb = 0) {
   if (s.ended) return;
   const room = s.rooms[s.room];
   const oldLift = liftHeight(s.time);
@@ -253,6 +276,31 @@ export function stepEscape(s, dt, direction) {
   const lift = liftHeight(s.time);
   if (s.onLift) s.y += lift - oldLift;
   for (const timer of ['shiftFlash','landFlash','rescueFlash']) s[timer] = Math.max(0, s[timer]-dt);
+  // Ladders run through the ceiling or floor into the neighboring screen. On
+  // arrival the player is still on the same ladder and can climb out or reverse.
+  if (!s.ladder && climb && (climb < 0 ? room.up : room.down)) {
+    const shaftX = climb < 0 ? room.upX : room.downX;
+    if (Math.abs(s.x-shaftX)<15) {
+      s.ladder=climb<0?'up':'down'; s.x=shaftX; s.vy=0; s.onLift=false;
+    }
+  }
+  if (s.ladder) {
+    s.y += climb*124*dt; s.grounded=false;
+    if (s.ladder==='up' && s.y<22) {
+      const next=room.up;
+      enter(s,next,s.rooms[next].downX,floor);
+      return;
+    }
+    if (s.ladder==='down' && s.y>height-1) {
+      const next=room.down;
+      enter(s,next,s.rooms[next].upX,floor);
+      s.ladder='up';s.y=24;
+      return;
+    }
+    if (direction || (s.ladder==='up' && s.y>=floor) || (s.ladder==='down' && climb<0 && s.y<=floor)) {
+      s.ladder=null;s.y=Math.min(s.y,floor);
+    } else return;
+  }
   if (direction) s.face = direction;
   const speed = s.core ? 168 : 135;
   const onBelt = room.belt && s.grounded && s.x>room.belt.from && s.x<room.belt.to;
@@ -326,11 +374,12 @@ export function stepEscape(s, dt, direction) {
   }
   if (s.room === 'cradle' && !s.unlocked && Math.abs(s.x - 210) < 16 && s.y > 145) {
     s.unlocked = true;
-    s.message = 'Coupling installed! Shift form to detach your core. Try the return chute to the east.';
+    if (s.plan.kind !== 'linear') s.rooms.plenum.grate = [150,169];
+    s.message = 'Coupling installed! Shift form to detach your core or use the return chute.';
   }
-  if (s.room === 'vault' && !s.memory && Math.abs(s.x - s.rooms.vault.memoryX) < 15 && s.y >= 84 && s.y <= 107) {
+  if (s.room === 'vault' && s.unlocked && !s.memory && Math.abs(s.x - s.rooms.vault.memoryX) < 15 && s.y >= 84 && s.y <= 107) {
     s.memory = true;
-    s.message = 'Memory recovered: “When you wake up, come find me.” The surface lift is one room east.';
+    s.message = 'Memory recovered: “When you wake up, come find me.” Find the green uplink on the map.';
   }
 }
 
@@ -425,9 +474,9 @@ export function drawEscape(ctx, s, moving=false) {
     if (s.room === 'dock') {
       rack(207, 107, 52, 71); rack(264, 114, 35, 64);
       rect(312, 131, 57, 7, '#416969'); rect(352, 138, 5, 40, '#416969');
-      text('CRADLE →', 306, 106, '#efc78d');
+      text(s.plan.kind==='linear'?'CRADLE →':'TRANSIT', 306, 106, '#efc78d');
     } else {
-      rack(60, 112, 32, 66); text('← ECHO', 28, 90, '#e5bef5');
+      rack(60, 112, 32, 66); text(s.plan.kind==='linear'?'← ECHO':'UPLINK', 28, 90, '#e5bef5');
       rect(176, 176, 76, 2, color);
       for (let i = 0; i < 4; i++) rect(208, 63 - i * 5, 8, 2, i % 2 ? '#608c80' : color);
     }
@@ -552,6 +601,13 @@ export function drawEscape(ctx, s, moving=false) {
     rect(left, y, right - left, 2, '#afc4b7'); rect(left, y + 2, right - left, 3, '#597377');
     for (let x = left + 5; x < right - 5; x += 13) rect(x, y + 6, 5, 2, '#455660');
   }
+  for (const [direction,shaftX] of [['up',room.upX],['down',room.downX]]) if(shaftX) {
+    const top=direction==='up'?24:floor-18, bottom=direction==='up'?floor:height;
+    if(direction==='down') rect(shaftX-11,floor,22,height-floor,'#121d2e');
+    for(const edge of [-9,8])rect(shaftX+edge,top,2,bottom-top,'#e1b976');
+    for(let y=top+4;y<bottom-1;y+=8)rect(shaftX-8,y,16,2,'#ac9882');
+    text(direction==='up'?'↑':'↓',shaftX+13,top+12,'#ffdea3',12);
+  }
   if(room.hatchX) {
     rect(room.hatchX-13,145,26,33,'#87749e');rect(room.hatchX-10,149,20,29,'#322f46');
     rect(room.hatchX+5,163,3,3,'#e7c2fc');text('SPUR',room.hatchX-11,141,'#ebc9ff');
@@ -644,14 +700,24 @@ export function drawEscape(ctx, s, moving=false) {
   }
   ctx.restore();
   rect(0, 0, width, 24, '#12202a'); text(room.name.toUpperCase(), 10, 16, color, 10);
-  // The map runs west to east. Every entered room lights up on both trips.
-  for (const [i, id] of s.mapOrder.entries()) {
-    const mx = 329 + i * 13;
-    if (i) rect(mx - 5, 11, 5, 2, '#465761');
-    rect(mx, 8, 9, 8, id === s.room ? color : s.visited.has(id) ? '#57797a' : '#344651');
-    if (id === s.room) rect(mx + 3, 10, 3, 3, '#183039');
-    if (s.rooms[id].hatchX) {
-      rect(mx+3,16,2,4,'#ad89bd');rect(mx+1,19,6,4,s.room==='spur'?'#e6bdfe':'#916fa3');
+  const cells=s.plan.rooms;
+  const xs=cells.map(cell=>cell.x), ys=cells.map(cell=>cell.y);
+  const x0=Math.min(...xs), y0=Math.min(...ys);
+  const spacingX=Math.min(13,Math.floor(85/(Math.max(...xs)-x0+1)));
+  const spacingY=Math.min(8,Math.floor(36/(Math.max(...ys)-y0+1)));
+  const top=4, left=width-10-(Math.max(...xs)-x0+1)*spacingX;
+  rect(left-4,0,width-left+4,top+(Math.max(...ys)-y0+1)*spacingY+4,'#12202a');
+  for(const cell of cells) {
+    const x=left+(cell.x-x0)*spacingX, y=top+(cell.y-y0)*spacingY;
+    if(cell.right)rect(x+3,y+2,spacingX,1,'#819192');
+    if(cell.down)rect(x+2,y+2,1,spacingY,'#819192');
+  }
+  for(const cell of cells) {
+    const x=left+(cell.x-x0)*spacingX, y=top+(cell.y-y0)*spacingY;
+    const tint={cradle:'#edc579',plenum:'#8ce3be',vault:'#cf9ee3'}[cell.id];
+    rect(x,y,6,5,tint??(s.visited.has(cell.id)?'#738b8b':'#435766'));
+    if(cell.id===s.room || (s.room==='spur' && s.rooms.spur.left===cell.id)) {
+      ctx.strokeStyle='#fff7d9';ctx.lineWidth=1;ctx.strokeRect(x-1.5,y-1.5,9,8);
     }
   }
 }
@@ -684,6 +750,7 @@ export default function mount(api) {
     });
     button.style.touchAction = 'none';
     button.addEventListener('pointerdown', event => {
+      if(!api.acceptsInput()) return;
       heldAt = s.time; touches.set(event.pointerId, direction);
       button.setPointerCapture(event.pointerId);
     });
@@ -698,6 +765,7 @@ export default function mount(api) {
     api.controls.append(picker);
   }
   walkButton('← Move', -1); walkButton('Move →', 1);
+  walkButton('Climb ↑', -2); walkButton('Descend ↓', 2);
   api.action('Jump', jump);
   const form = api.action('Shift form', shift);
   const interact = api.action('Use', () => useFixture(s), { primary: true });
@@ -713,19 +781,23 @@ export default function mount(api) {
   });
   api.onKey(event => {
     const code = event.code;
-    if (['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(code)) {
+    if (['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD','KeyS','ArrowDown'].includes(code)) {
       event.preventDefault(); keys.add(code); return;
     }
     if (!['ArrowUp', 'Space', 'KeyW', 'KeyC', 'KeyE'].includes(code)) return;
     if (event.physicalCode === 'Space' && event.target.tagName === 'BUTTON') return;
     event.preventDefault();
+    if (code==='KeyW'||code==='ArrowUp') {
+      keys.add(code);
+      if(s.ladder || Math.abs(s.x-s.rooms[s.room].upX)<15)return;
+    }
     if (event.repeat) return;
     if (code === 'KeyC') shift();
     else if (code === 'KeyE') useFixture(s);
     else jump();
   });
   function render(dir) {
-    const hud = escapeStages[s.zone].name + ' · ' + s.rooms[s.room].name + ' · ' + s.visited.size + '/8 rooms · ' + (s.core ? 'Rolling core' : 'Walking shell') +
+    const hud = escapeStages[s.zone].name + ' · ' + planNames[s.plan.kind] + ' · ' + s.rooms[s.room].name + ' · ' + s.visited.size + '/8 rooms · ' + (s.core ? 'Rolling core' : 'Walking shell') +
       ' · ' + s.lives + '/3 lives' + (s.memory ? ' · Memory recovered' : '');
     if (lastHud !== hud) {
       api.setHud(hud); lastHud = hud;
@@ -749,10 +821,14 @@ export default function mount(api) {
     const { rescues, unlocked, memory } = s;
     const left = keys.has('KeyA') || keys.has('ArrowLeft');
     const right = keys.has('KeyD') || keys.has('ArrowRight');
-    const direction = Number(right) - Number(left) || [...touches.values()].at(-1) || (s.time < tapUntil ? tapDirection : 0);
+    const pressed=[...touches.values()];
+    if(s.time<tapUntil) pressed.push(tapDirection);
+    const direction=Number(right || pressed.includes(1))-Number(left || pressed.includes(-1));
+    const climb=Number(keys.has('KeyS')||keys.has('ArrowDown')||pressed.includes(2)) -
+      Number(keys.has('KeyW')||keys.has('ArrowUp')||pressed.includes(-2));
     for (let remaining = dt; remaining > 1e-8;) {
       const h = Math.min(1 / 120, remaining);
-      stepEscape(s, h, direction); remaining -= h;
+      stepEscape(s, h, direction, climb); remaining -= h;
     }
     if (s.rescues > rescues) api.sfx?.('rescue');
     else if (!unlocked && s.unlocked) api.sfx?.('coupling');

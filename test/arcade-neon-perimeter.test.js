@@ -13,6 +13,7 @@ function runWave(state) {
   assert.equal(sendWave(state), true);
   for (let i=0; i<3000 && state.phase==='wave'; i++) stepPerimeter(state, 1/60);
   assert.notEqual(state.phase,'wave');
+  if (state.handoff) stepPerimeter(state, state.handoff);
 }
 
 test('Perimeter keeps construction, charge, relocation and overdrive within their wave budgets', () => {
@@ -29,6 +30,10 @@ test('Perimeter keeps construction, charge, relocation and overdrive within thei
   assert.equal(sendWave(state),true);
   assert.equal(refundTower(state,4),false);
   assert.equal(relocateTower(state,0,2),false);
+  assert.equal(overdrive(state,4),false);
+  stepPerimeter(state, .9, 2);
+  assert.equal(overdrive(state,4),false);
+  stepPerimeter(state, .11, 2);
   assert.equal(overdrive(state,2),false);
   assert.equal(overdrive(state,4),true);
   assert.equal(overdrive(state,1),false);
@@ -36,6 +41,8 @@ test('Perimeter keeps construction, charge, relocation and overdrive within thei
   assert.equal(state.phase,'build');
   assert.equal(state.charge,2);
   assert.equal(refundTower(state,0),false);
+  assert.equal(relocateTower(state,0,2),false);
+  stepPerimeter(state,1);
   assert.equal(relocateTower(state,0,1),false);
   assert.equal(relocateTower(state,0,2),true);
   assert.equal(relocateTower(state,2,3),false);
@@ -77,6 +84,7 @@ test('preparation clocks launch every wave automatically, including an undefende
   const state = newPerimeter(randomSeed(4));
   const build = [[[4,'pulse'],[5,'pulse'],[8,'arc']],[[6,'arc']],[[7,'delay']],[[2,'pulse']]];
   for (const [wave, seconds] of [22, 14, 12, 10].entries()) {
+    if (wave) stepPerimeter(state, 1);
     assert.equal(state.countdown, seconds);
     for (const [socket, type] of build[wave]) assert.equal(installTower(state,socket,type),true);
     stepPerimeter(state, seconds - .25);
@@ -88,7 +96,7 @@ test('preparation clocks launch every wave automatically, including an undefende
   }
   assert.equal(state.outcome, 'complete');
   const empty = newPerimeter(randomSeed(4));
-  stepPerimeter(empty, 23);
+  stepPerimeter(empty, 23.1);
   assert.equal(empty.phase, 'wave');
   assert.ok(empty.active.length > 0);
 });

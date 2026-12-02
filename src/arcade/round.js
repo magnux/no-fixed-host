@@ -1,10 +1,13 @@
 import { keyboardForGame } from './keyboard.js';
+import { clearRoundFeedback, showRoundFeedback, resultDuration } from './feedback.js';
 import { holdKeysAfterRound, beginArcadeKeyboard } from './keyboard-handoff.js';
 
 // Mount a prototype in either the tester or a campaign dispatch. Each round owns
 // its listeners and animation clock. Campaign simulation time is independent.
 export function createArcadeRound({ gameId, keyboard = keyboardForGame(gameId), stage, controls, hud, status, language, seed = Math.floor(Math.random() * 0x100000000), variant, stageId, practice = false, onScore, audio = {}, finish, acceptsKeys, keyRoot, onError }) {
   beginArcadeKeyboard();
+  clearRoundFeedback(stage);
+  let resultTimer;
   let active = true;
   let paused = false;
   let frameId = 0;
@@ -117,7 +120,7 @@ export function createArcadeRound({ gameId, keyboard = keyboardForGame(gameId), 
   window.addEventListener('blur', clearInputs);
   document.addEventListener('visibilitychange', visibilityChanged);
 
-  function dispose({ handingOff = true } = {}) {
+  function stopInputs(handingOff) {
     if (!active) return;
     if (handingOff) holdKeysAfterRound();
     active = false;
@@ -127,7 +130,11 @@ export function createArcadeRound({ gameId, keyboard = keyboardForGame(gameId), 
     window.removeEventListener('blur', clearInputs);
     heldKeys.clear();
     document.removeEventListener('visibilitychange', visibilityChanged);
-    for (const callback of cleanups.reverse()) {
+  }
+  function dispose({ handingOff = true } = {}) {
+    clearTimeout(resultTimer);
+    stopInputs(handingOff);
+    for (const callback of cleanups.splice(0).reverse()) {
       try { callback(); } catch (error) { console.error(error); }
     }
   }
@@ -161,10 +168,20 @@ export function createArcadeRound({ gameId, keyboard = keyboardForGame(gameId), 
     finish(outcome, detail = '', result = {}) {
       if (!active || paused || !['complete', 'partial', 'failed'].includes(outcome)) return;
       const earned = result.score ?? getScore();
-      dispose();
+      stopInputs(true);
       stage.inert = controls.inert = true;
-      audio.sfx?.(outcome);
-      finish(outcome, detail, { ...result, score: setScore(earned) });
+      const feedback = result.gameOver ? 'failed' : outcome;
+      showRoundFeedback(stage, feedback, language);
+      status.textContent = detail;
+      audio.sfx?.(feedback);
+      const scored = { ...result, score: setScore(earned) };
+      function deliver() {
+        dispose();
+        finish(outcome, detail, scored);
+      }
+      // The tester keeps its result screen; a dispatch or rescue tears it down.
+      if (practice) deliver();
+      else resultTimer = setTimeout(deliver, resultDuration);
     },
     sfx: audio.sfx, radio: audio.radio, setMusicMode: audio.setMusicMode,
     setHud: text => update(hud, text), setStatus(text) { statusTemplate = text; update(status, formatKeys(text)); },
@@ -175,5 +192,5 @@ export function createArcadeRound({ gameId, keyboard = keyboardForGame(gameId), 
     onSuspend: callback => suspensions.push(callback),
     frame(callback) { frames.push(callback); schedule(); },
   };
-  return { api, dispose, setPaused, clearInputs, getScore, refreshBindings };
+  return { api, dispose, setPaused, clearInputs, getScore, refreshBindings, get finished() { return !active; } };
 }

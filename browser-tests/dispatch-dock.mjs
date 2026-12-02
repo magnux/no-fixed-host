@@ -59,6 +59,25 @@ test('long arcade readouts scroll without moving the campaign dock or its play s
   }
 });
 
+test('an active arcade round pops out and docks with its canvas, input and dispatch intact', async t => {
+  const { page } = await fresh(t);
+  const dock = await launch(page);
+  const stage = await dock.locator('[data-stage]').elementHandle();
+  const id = (await save(page)).dispatch.active.eventId;
+  await dock.getByRole('button', { name:'Pop out' }).click();
+  const popup = dock.getByRole('dialog', { name:'Toll Skimmer' });
+  assert.equal(await popup.isVisible(), true);
+  assert.equal(await stage.evaluate(node => node === document.activeElement && !node.parentElement.inert), true);
+  await popup.getByRole('button', { name:'Dock in' }).click();
+  assert.equal(await popup.count(), 0);
+  assert.equal(await stage.evaluate(node => node.isConnected && node === document.activeElement), true);
+  await page.setViewportSize({ width:390, height:800 });
+  await popup.waitFor();
+  await page.keyboard.press('Escape');
+  await popup.waitFor({state:'hidden'});
+  assert.equal((await save(page)).dispatch.active.eventId, id);
+});
+
 test('arcade captures only its own keys and suspends across menu and shell dialogs', async t => {
   const { page } = await fresh(t);
   const dock = await launch(page);

@@ -3,7 +3,7 @@ import { campaignStamp } from '../game/calendar.js';
 import { EQUIPMENT, GROUPS, REGIONS, SITE_TYPES, TECHS } from '../game/content.js';
 import { siteHardware } from '../game/engine.js';
 import { regionalSpec } from '../game/geography.js';
-import { researchProjects } from '../game/research-tasks.js';
+import { researchOrder, researchProjects } from '../game/research-tasks.js';
 import { storyKey } from '../game/chronicle.js';
 import { icon } from './icons.js';
 import { hudFormat, hudText, hudReading } from './hud-translations.js';
@@ -127,11 +127,11 @@ export function objectivePanel(s) {
       regionalSpec(s, region, SITE_TYPES.relay).cost < regionalSpec(s, best, SITE_TYPES.relay).cost ? region : best);
     cta = 'Plan a relay';
   } else if (s.research) {
-    const project = researchProjects(s).reduce((best, row) => (s.researchPriorities[row.id] || 0) > (s.researchPriorities[best.id] || 0) ? row : best, s.research);
-    title = 'Complete ' + TECHS[project.id].name;
+    const funded = new Set(researchProjects(s).map(project => project.id));
+    id = researchOrder(s).find(topic => funded.has(topic));
+    title = 'Complete ' + TECHS[id].name;
     desc = 'Rank available topics and choose the share of native CPU going to research.';
     action = 'technology';
-    id = project.id;
     cta = 'View research';
   } else if (!s.completed.includes('robotics')) {
     id = nextRequiredProject('robotics', s.completed);

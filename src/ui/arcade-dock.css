@@ -53,3 +53,24 @@
 }
 
 .arcade-round-hold { color:#f6cb88; font:.78rem var(--mono,monospace); }
+
+.arcade-round-head h3 { flex: 1; }
+.arcade-round-head .arcade-toggle { min-height:1.7rem; font-size:.74rem; padding:.22rem .5rem; }
+.arcade-popout {
+  width: min(46rem, calc(100vw - 1rem));
+  height: min(43rem, calc(100dvh - 1rem));
+  max-height: calc(100dvh - 1rem);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  color: inherit;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  box-shadow: 0 1rem 4rem #0009;
+}
+.arcade-popout::backdrop { background: #051014ce; }
+.arcade-popout[open] { display: flex; flex-direction: column; }
+.arcade-popout .arcade-dock-body { padding: .6rem clamp(.6rem, 3vw, 1.15rem) 1rem; }
+.arcade-popout .arcade-round-head { position: sticky; inset-block-start: -.6rem; padding-block: .4rem; z-index: 1; background: var(--panel); }
+.arcade-popout .arcade-round-head button, .arcade-popout .arcade-round-controls button { min-height: 2.45rem; }

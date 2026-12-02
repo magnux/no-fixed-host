@@ -1,6 +1,6 @@
 import { drawPlace, placeById } from '../game/places.js';
 import { duration, formatPrice, quantity, setOptions, setText } from './facility-controls.js';
-import { acquisitionMarkup, bindFacilityCommerce, boostAction, crewMarkup, hostServicesMarkup, updateAcquisition,
+import { bindFacilityCommerce, boostAction, crewMarkup, hostServicesMarkup,
   updateBoostButton, updateCrew, updateHostServices, updateQueuedCrew } from './facility-commerce.js';
 import { facilityText, localizeFacilityMarkup } from './facility-language.js';
 import { dossierFormat, dossierLabel, localizedDesignText } from './dossier-translations.js';
@@ -132,7 +132,6 @@ function mountFacilities(root) {
             </table></div>
           </section>
           <small data-ref="regionTerms"></small>
-          ${acquisitionMarkup}
           <p data-ref="noBuild" hidden></p>
           <div class="facility-recipe" data-ref="recipe">
             <p data-ref="description"></p>
@@ -345,7 +344,7 @@ function mountFacilities(root) {
     session.pendingAction = action;
     e.removal.showModal();
   }
-  bindFacilityCommerce(session, perform, () => refresh(session), confirmAction);
+  bindFacilityCommerce(session, () => refresh(session), confirmAction);
   function orderHardware(action, message) {
     const warning = refitWarning(session.state, action);
     const packageOrder = action.type !== 'install';
@@ -568,7 +567,6 @@ function updateBuild(session, recipes) {
     session.drawnKey = placeKey;
   }
   setText(e.placeLabel, session.place.name);
-  updateAcquisition(session, renderRisk);
   const base = SITE_TYPES[session.design];
   const model = base && regionalSpec(state, region, base);
   e.noBuild.hidden = Boolean(model);
@@ -630,7 +628,7 @@ function updateInspector(session, site, hw) {
     const part = hw.installed[slot];
     const order = hw.projects.find(project => EQUIPMENT[project.itemId].slot === slot);
     const [rank, item, pending] = cell.children;
-    const fixed = Boolean(hw.fixedProcessor || site.vendorCenter && slot === 'cpu');
+    const fixed = Boolean(hw.fixedProcessor);
     const installedName = part ? catalogLabel(EQUIPMENT[part.itemId].name) + (slot === 'cpu' ? ' × ' + part.count : '') : facilityText(fixed ? 'Unavailable' : 'Empty');
     const capacity = slot === 'cpu' && !fixed ? ' · ' + (part?.count || 0) + '/' + hw.capacity + ' ' + facilityText('slots') : '';
     const offline = hw.offlineSlots.includes(slot);
@@ -719,7 +717,6 @@ function createHostRow(site) {
   const row = document.createElement('li');
   row.className = 'facility-host-row';
   row.dataset.siteId = site.id;
-  if (site.vendorCenter) row.dataset.vendorCenter = 'true';
   row.innerHTML = `<div class="facility-host-bar"><h3><button type="button" class="facility-host-toggle">
     <span class="facility-host-mark" aria-hidden="true">${facilityIcon(site.type)}<span class="facility-host-light"></span></span>
     <span class="facility-host-title"><strong></strong><small></small></span>
@@ -736,7 +733,7 @@ function createHostRow(site) {
   panel.id = 'facility-panel-' + site.id;
   button.setAttribute('aria-controls', panel.id);
   panel.setAttribute('aria-labelledby', button.id);
-  row.querySelector('small').textContent = (site.vendorCenter ? facilityText('Operating datacenter') : catalogLabel(SITE_TYPES[site.type].name)) + ' · ' + catalogLabel(REGIONS[site.region].name) + ' · ' + site.id;
+  row.querySelector('small').textContent = catalogLabel(SITE_TYPES[site.type].name) + ' · ' + catalogLabel(REGIONS[site.region].name) + ' · ' + site.id;
   return { row, button, panel, boost: row.querySelector('[data-host-action="boost"]'), power: row.querySelector('[data-host-action="power"]'), dismantle: row.querySelector('[data-host-action="dismantle"]'),
     title: row.querySelector('strong'), status: row.querySelector('.facility-host-state > span'), cpu: row.querySelector('.host-cpu'), rank: row.querySelector('.hardware-rank') };
 }

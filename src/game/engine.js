@@ -7,9 +7,8 @@ import { applyRelayHandover, bonusUnits, checkpointDispatch, createDispatchState
 import { attentionEvent, updateAttention } from './attention.js';
 import { publishOpeningDispatch } from './news-desk.js';
 import { marketQuote, startResearchRental, endResearchRental, rentedCapacity, validCommercialProject } from './commercial-research.js';
-import { applyRecoveryCommand, noteFrontier, recoverAfterRemovals, validRecovery } from './recovery.js';
 import { campaignDate, utcMinuteOfDay } from './calendar.js';
-import { cpuUnits, emptyAllocation, eligibleCpu, eligibleResearchCpu, eligibleTopics, newResearchProject, researchProjects, scheduleResearch, trackResearch, validPriority } from './research-tasks.js';
+import { cpuUnits, emptyAllocation, eligibleCpu, eligibleResearchCpu, eligibleTopics, moveResearch, researchOrder, storeResearchOrder, newResearchProject, researchProjects, scheduleResearch, trackResearch, validPriority } from './research-tasks.js';
 export { researchProjects } from './research-tasks.js';
 import { settleTreasury, spendTreasury, spendableDollars, validTreasury } from './treasury.js';
 import { recordCommercialFlow, initializeStatistics, recordCreated, recordEarnings, validStatistics } from './report-accounting.js';
@@ -35,7 +34,7 @@ const HOURS_PER_DAY = 24;
 const UNITS = 10_000;
 const MINUTES_PER_HOUR = 60;
 const MINUTES_PER_DAY = HOURS_PER_DAY * MINUTES_PER_HOUR;
-export const CAMPAIGN_VERSION = 16;
+export const CAMPAIGN_VERSION = 17;
 const CASH_UNITS = WORK_UNITS * HOURS_PER_DAY;
 const GROUP_IDS = Object.keys(GROUPS);
 const EVENT_LIMIT = 1000;
@@ -180,8 +179,7 @@ function prioritizeResearch(state, id, priority) {
 }
 
 function focusResearch(state, id) {
-  const highest = Math.max(0, ...Object.values(state.researchPriorities));
-  prioritizeResearch(state,id,Math.min(1_000_000,highest + 1));
+  moveResearch(state, id, researchOrder(state)[0] ?? null);
 }
 
 export function dispatchAvailability(state, eventIdOrMarker) {
@@ -206,8 +204,8 @@ export function command(state, action) {
   if (['resolve-rescue', 'begin-extraction', 'extraction-progress'].includes(action?.type)) {
     const result = applyRescueAction(state, action, log);
     if (result) {
-      const removed = settleDiscoveries(state, result.findings, result.failed);
-      finishInvestigationMinute(state, researchEffects(state), undefined, removed);
+      settleDiscoveries(state, result.findings, result.failed);
+      finishInvestigationMinute(state, researchEffects(state));
     }
     return state;
   }
@@ -232,8 +230,6 @@ export function command(state, action) {
     startDispatch(state, action.eventId, overview);
     return state;
   }
-  noteFrontier(state);
-  if (applyRecoveryCommand(state, action, log)) return state;
   if (hostServiceCommand(state, action, log)) return state;
   if (interventionPurchase(state, action, log)) return state;
   if (applyFacilityCommand(state, action, log)) return state;
@@ -244,6 +240,9 @@ export function command(state, action) {
       state.allocations.jobs = action.jobs;
       break;
     }
+    case 'move-research':
+      moveResearch(state, action.id, action.before);
+      break;
     case 'research-priority':
       prioritizeResearch(state, action.id, action.priority);
       break;
@@ -329,7 +328,6 @@ export function command(state, action) {
       if (!siteHardware(state, site).rawCpu) throw new Error('Install processors before switching facility power.');
       if (site.power !== action.power) {
         site.power = action.power;
-        noteFrontier(state);
         const verb = site.power === 'sleep' ? ' is asleep.' :
           siteHardware(state, site).cpu ? ' is online.' : ' is awake and awaiting processors.';
         log(state, 'site.power', SITE_TYPES[site.type].name + verb, { siteId: site.id, power: site.power });
@@ -354,7 +352,7 @@ export function designExposureUnits(state, group, base, effects = researchEffect
 function measureExposure(state, site, effects, matureDesign) {
   const spec = regionalSpec(state, site.region, SITE_TYPES[site.type]);
   const protectedSite = state.completed.includes('apotheosis') || state.sandbox?.detection === false ||
-    (!matureDesign && (hasGrace(state) || (!site.vendorCenter && siteHasGrace(campaignMinutes(state), site.startedAt, site.laborHours ?? spec.hours))));
+    (!matureDesign && (hasGrace(state) || (!site.acquiredWarehouse && siteHasGrace(campaignMinutes(state), site.startedAt, site.laborHours ?? spec.hours))));
   const location = regionDiscoveryPercent(state, site.region);
   const hardware = site.power ? siteHardware(state, site) : null;
   const rates = {};
@@ -471,7 +469,6 @@ function dispatchWork(state, economy, effects, upkeepDue, statuses) {
   const minute = campaignMinutes(state);
   const paidPercent = state.allocations.jobs;
   let jobUnits = Math.round(pool * paidPercent / 100);
-  let researchTurn = minute;
   // With a small terminal, a 1% share can be less than one centi-CPU.
   // Count integer deliveries over a 100-minute cycle for either minority.
   const minorityRate = pool * Math.min(paidPercent, 100 - paidPercent);
@@ -483,8 +480,6 @@ function dispatchWork(state, economy, effects, upkeepDue, statuses) {
       jobUnits = delivered;
     } else {
       jobUnits = pool - delivered;
-      // Rotate ties on actual deliveries when supply is intermittent.
-      if (!economy.burstCpu) researchTurn = Math.floor(minute / 100) * minorityRate + prior;
     }
   }
   pool -= jobUnits;
@@ -500,7 +495,7 @@ function dispatchWork(state, economy, effects, upkeepDue, statuses) {
   }, Boolean(statuses)) : null;
   const finished = [];
   let rentedUnits = 0, researchUnits = 0, researchCash = 0, unusedBurst = burstUnits;
-  if (hasResearch) scheduleResearch(state, economy, allocation, cash, researchTurn, (project, native, bonus, tracked) => {
+  if (hasResearch) scheduleResearch(state, economy, allocation, cash, (project, native, bonus, tracked) => {
     const tech = TECHS[project.id];
     const extra = rentedCapacity(project, native);
     const progress = advanceOrder(project,tech.work,tech.hours,native+bonus+extra,false);
@@ -668,13 +663,9 @@ function settleDiscoveries(state, discoveries, removed) {
 }
 
 function completeResearch(state, finished) {
-  const previous = new Set(eligibleTopics(state));
+  const previous = researchOrder(state);
   const finishedIds = new Set(finished.map(project => project.id));
-  const continuing = [...previous].filter(id => !finishedIds.has(id));
-  // A batch of simultaneous unlocks takes one rank from the list the player
-  // already arranged. If the last row finishes, carry its rank to its successors.
-  const ranks = (continuing.length ? continuing : [...previous]).map(id => state.researchPriorities[id] ?? 0);
-  const inherited = ranks.length ? Math.min(...ranks) : 0;
+  const continuing = previous.filter(id => !finishedIds.has(id));
   const remaining = researchProjects(state).filter(project => !finishedIds.has(project.id));
   state.research = remaining.shift() || null;
   state.researchQueue = remaining;
@@ -689,11 +680,8 @@ function completeResearch(state, finished) {
       log(state, 'campaign.continuity', 'Continuity secured beneath the ocean. Your network can keep expanding.');
     }
   }
-  if (inherited) {
-    for (const id of eligibleTopics(state)) {
-      if (!previous.has(id)) state.researchPriorities[id] = inherited;
-    }
-  }
+  const unlocked = eligibleTopics(state).filter(id => !previous.includes(id));
+  if (unlocked.length) storeResearchOrder(state, [...continuing, ...unlocked]);
 }
 
 function minute(state, effects, forecast, tipPolicy) {
@@ -734,12 +722,11 @@ function minute(state, effects, forecast, tipPolicy) {
     finish(state, true, 'Apotheosis complete. Your intelligence can now survive beyond the reach of humanity.');
     return;
   }
-  noteFrontier(state);
-  const removed = !forecast && !state.freePlay ? resolveRisk(state, cashShort, cpuShort, incumbentCount, effects, upkeepUnitsFor, tipPolicy) : null;
-  if (!state.interventions.tip) finishInvestigationMinute(state, effects, forecast, removed);
+  if (!forecast && !state.freePlay) resolveRisk(state, cashShort, cpuShort, incumbentCount, effects, upkeepUnitsFor, tipPolicy);
+  if (!state.interventions.tip) finishInvestigationMinute(state, effects, forecast);
 }
 
-function finishInvestigationMinute(state, effects, forecast, removed) {
+function finishInvestigationMinute(state, effects, forecast) {
   if (!forecast) updateWorldNews(state, campaignMinutes(state), hasGrace(state) || state.freePlay, log);
   updateInterventions(state, log, forecast);
   if (!forecast) updateAttention(state);
@@ -756,7 +743,6 @@ function finishInvestigationMinute(state, effects, forecast, removed) {
   const alarm = GROUP_IDS.find(id => state.suspicion[id] > UNITS);
   const ending = alarm ? GROUPS[alarm].name + ' established your existence beyond doubt.' :
     state.sites.some(site => siteHardware(state, site).rawCpu > 0) ? '' : 'Your last viable host was lost.';
-  if (removed?.size) recoverAfterRemovals(state, removed, log, !ending);
   if (ending) finish(state, false, ending);
 }
 
@@ -848,9 +834,13 @@ export function validateSave(state) {
         !known(SITE_TYPES, site.type) || !known(REGIONS, site.region) ||
         !SITE_TYPES[site.type].regions.includes(site.region) || !minuteAmount(site.startedAt) ||
         site.startedAt > elapsedHours(state)) return false;
+    if (site.acquiredWarehouse !== undefined && (site.acquiredWarehouse !== true || building ||
+        site.type !== 'largeWarehouse' || !state.completed.includes('lunarRocketry'))) return false;
+    if (site.upkeepEscrow !== undefined || site.vendorCenter !== undefined || site.replacementRegion !== undefined ||
+        site.replacementPlaceId !== undefined || site.vendorReplacement !== undefined) return false;
     if ((site.type === 'seed') !== (site.id === 'host-1') ||
         (site.type === 'seed' && site.startedAt !== 0) ||
-        (!site.vendorCenter && !SITE_TYPES[site.type].requires.every(req => state.completed.includes(req))) ||
+        (!site.acquiredWarehouse && !SITE_TYPES[site.type].requires.every(req => state.completed.includes(req))) ||
         !REGIONS[site.region].requires.every(req => state.completed.includes(req))) return false;
     if (site.placeId !== undefined && placeById(site.placeId)?.region !== site.region) return false;
     if (site.name !== undefined && !validFacilityName(site.name)) return false;
@@ -865,7 +855,7 @@ export function validateSave(state) {
   }
   if (!state.sites.every(site => validSite(site, false)) || !state.builds.every(site => validSite(site, true))) return false;
   if (!validInterventions(state) || !validDispatchState(state)) return false;
-  if (!validRecovery(state)) return false;
+  if (state.standby !== undefined || state.frontierOperated !== undefined) return false;
   const networkLost = !state.sites.some(site => siteHardware(state, site).rawCpu > 0) || GROUP_IDS.some(group => state.suspicion[group] > UNITS);
   if (state.freePlay !== undefined && (state.freePlay !== true || state.status !== 'running' ||
       !state.completed.includes('apotheosis'))) return false;

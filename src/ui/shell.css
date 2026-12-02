@@ -46,6 +46,8 @@
   font-weight: 650; line-height: .90; text-transform: uppercase; letter-spacing: -.045em;
 }
 .shell-title-art h3 span { display: block; }
+.shell-offline { color: var(--quiet); font-size: .83rem; margin-block: .4rem .8rem; }
+.shell-offline button { font: inherit; color: var(--mint); }
 .shell-title-menu { padding: clamp(1rem, 3vw, 1.7rem); }
 .shell-title-intro { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem; }
 .shell-title-intro .shell-lead { flex: 1 1 17rem; margin: 0; }

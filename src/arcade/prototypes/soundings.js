@@ -1,577 +1,277 @@
-// The survey is turn based. Reading a chart or choosing a route never consumes air.
-const charts = [
-  [
-    '..#...~...#.',
-    '.W..#..W...#',
-    '...~.V.#.~..',
-    '..#..~..#.T.',
-    '..S...#W...~',
-    '.#.~#...V...',
-    '....~..#..#.',
-  ],
-  [
-    '...#.W.~#...',
-    '..W...#...V.',
-    '.#..~V..W..#',
-    '...#..~..#..',
-    '..S.~.##...T',
-    '.#....~..V..',
-    '....#..#....',
-  ],
-  [
-    '....~.#...V.',
-    '.#...V...W..',
-    '..W.#..~..#.',
-    '.~...#.W.~.T',
-    '..S~....#...',
-    '#...#..~.V..',
-    '....~#....#.',
-  ],
-];
-const chartNames = ['Gannet Bank', 'Iris Sound', 'Manta Rift'];
-const letters = 'ABCDEFGHIJKL';
-const coord = (x, y) => letters[x] + (y + 1);
-const names = {
-  '.': 'water',
-  '#': 'reef',
-  '~': 'cross-current',
-  S: 'shelf',
-  T: 'trench',
-  W: 'wreck',
-  V: 'air bell',
-};
-const helm = [
-  { name: 'North', key: 'arrowup', letter: 'w', dx: 0, dy: -1 },
-  { name: 'West', key: 'arrowleft', letter: 'a', dx: -1, dy: 0 },
-  { name: 'East', key: 'arrowright', letter: 'd', dx: 1, dy: 0 },
-  { name: 'South', key: 'arrowdown', letter: 's', dx: 0, dy: 1 },
-];
-const oxygenMax = 16;
-const depth = (x, y) => 140 + x * 84 + y * 4;
-const terrain = (s, x, y) => charts[s.chart][y]?.[x];
-const cell = (x, y) => 12 * y + x;
-const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+// Side-view cave coordinates are shared by the swimming physics, sonar and camera.
+const worldWidth = 1280, worldHeight = 350;
+const viewWidth = 560, viewHeight = 245;
+const tau = Math.PI * 2, oxygenCapacity = 60, subRadius = 9;
+const names = ['Gannet Bank', 'Iris Sound', 'Manta Rift'];
+const clamp = (n, low, high) => Math.max(low, Math.min(n, high));
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-function reveal(s, x, y, radius) {
-  const seen = new Set(s.seen);
-  charts[s.chart].forEach((row, j) =>
-    [...row].forEach((_, i) => {
-      if (Math.abs(x - i) + Math.abs(y - j) <= radius) seen.add(cell(i, j));
-    }),
-  );
-  return seen;
-}
-
-export function newSoundings(chart = Math.floor(Math.random() * charts.length)) {
-  const state = {
-    chart,
-    x: 0,
-    y: 3,
-    oxygen: oxygenMax,
-    hull: 3,
-    charge: 4,
-    salvage: 0,
-    turn: 0,
-    seen: new Set(),
-    taken: new Set(),
-    bells: new Set(),
-    track: new Set([cell(0, 3)]),
-    eel: { x: 8, y: 1 },
-    lure: null,
-    noise: 0,
-    grace: 0,
-    outcome: '',
-    note: '',
+export function reefAt(s, x) {
+  const phase = s.chart * 1.8;
+  return {
+    top: 33 + 18 * Math.sin(x / 113 + phase) + 12 * Math.cos(x / 51 - phase) + 48 * Math.exp(-((x - 515) ** 2) / 9500),
+    bottom: 279 + 36 * Math.sin(x / 150 + phase) + 12 * Math.cos(x / 66 + phase),
   };
-  state.seen = reveal(state, 0, 3, 2);
-  return state;
 }
-
-// Breadth-first pursuit keeps the animal in open water and makes reef cover meaningful.
-function eelStep(s, goal) {
-  const queue = [{ ...s.eel, first: null }],
-    visited = new Set([cell(s.eel.x, s.eel.y)]);
-  for (let i = 0; i < queue.length; i++) {
-    const p = queue[i];
-    if (p.x === goal.x && p.y === goal.y) return p.first ?? s.eel;
-    for (const d of helm) {
-      const next = { x: p.x + d.dx, y: p.y + d.dy },
-        tile = terrain(s, next.x, next.y),
-        id = cell(next.x, next.y);
-      if (!tile || tile === '#' || visited.has(id)) continue;
-      visited.add(id);
-      queue.push({ ...next, first: p.first ?? next });
-    }
+export function newSoundings(chart = 0) {
+  const s = { chart, x: 65, y: 145, vx: 0, vy: 0, face: 1, elapsed: 0, oxygen: oxygenCapacity, hull: 3,
+    grace: 0, sonar: 0, lure: null, pingCooldown: 0, salvage: 0, taken: new Set(), bells: new Set(),
+    outcome: '', note: '', cameraX: 0, cameraY: 0 };
+  const offset = (chart - 1) * 28;
+  s.islands = [460 + offset, 745 - offset, 1030 + offset].map((x, i) => ({
+    x, y: (reefAt(s, x).top + reefAt(s, x).bottom) / 2 + 8 * Math.sin(i + chart),
+    rx: 38 + i * 5, ry: 22 + (i % 2) * 9,
+  }));
+  function item(id, x, fromBottom, type) {
+    return { id, x, y: fromBottom ? reefAt(s, x).bottom - fromBottom : reefAt(s, x).top + 35, type };
   }
-  return s.eel;
-}
-
-export function dive(s, command) {
-  if (s.outcome) return s;
-  const here = terrain(s, s.x, s.y),
-    id = cell(s.x, s.y);
-  if (command === 'beacon') {
-    if (here === 'S' && s.salvage >= 1) return { ...s, outcome: 'shelf' };
-    if (here === 'T' && s.salvage >= 2) return { ...s, outcome: 'trench' };
-    return s;
-  }
-  let n = { ...s, oxygen: s.oxygen - 1, turn: s.turn + 1, grace: Math.max(0, s.grace - 1), note: '' };
-  if (command === 'ping') {
-    if (!s.charge) return s;
-    n.charge--;
-    n.seen = reveal(s, s.x, s.y, 4);
-    n.lure = { x: s.x, y: s.y };
-    n.noise = 5;
-    n.note = 'Sonar mapped four cells out. The glass eel heard the pulse.';
-  } else if (command === 'work') {
-    if (here === 'W' && !s.taken.has(id)) {
-      n.taken = new Set(s.taken).add(id);
-      n.salvage++;
-      n.note =
-        n.salvage === 1
-          ? 'First spool recovered. Its pressure collar opens the deep trench.'
-          : 'Another memory spool secured.';
-    } else if (here === 'V' && !s.bells.has(id)) {
-      n.bells = new Set(s.bells).add(id);
-      n.oxygen = oxygenMax;
-      n.charge = 4;
-      n.hull = Math.min(3, n.hull + 1);
-      n.note = 'Air bell serviced the hull and replenished oxygen and sonar. This bell is spent.';
-    } else return s;
-  } else if (command === 'wait') {
-    n.note = 'Engines silent. The eel continues its sweep.';
-  } else {
-    const dir = helm.find((h) => h.name === command);
-    if (!dir) return s;
-    const x = s.x + dir.dx,
-      y = s.y + dir.dy,
-      tile = terrain(s, x, y);
-    if (!tile || tile === '#' || (x >= 7 && !s.salvage)) return s;
-    n.x = x;
-    n.y = y;
-    n.seen = reveal(s, x, y, 2);
-    n.track = new Set(s.track).add(cell(x, y));
-    if (tile === '~') {
-      n.oxygen--;
-      n.note = 'Cross-current. Fighting it used two oxygen.';
-    }
-  }
-  if (n.noise > 0) {
-    n.eel = eelStep(n, n.lure);
-    n.noise--;
-  } else if (n.turn % 2 === 0) {
-    const patrol = [
-      [8, 1],
-      [10, 4],
-      [5, 4],
-      [5, 1],
-    ];
-    const [x, y] = patrol[Math.floor((n.turn % 48) / 12)];
-    n.eel = eelStep(n, { x, y });
-  }
-  if (!n.grace && distance(n, n.eel) === 0) {
-    n.hull--;
-    n.grace = 3;
-    n.noise = 0;
-    n.note = 'Glass eel strike! Hull plating lost. Move clear while it recoils.';
-  }
-  if (n.hull <= 0) n.outcome = 'breach';
-  else if (n.oxygen <= 0) n.outcome = 'empty';
-  return n;
-}
-
-const tau = Math.PI * 2;
-function line(ctx, points, color, width = 1) {
-  ctx.beginPath();
-  points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-  ctx.strokeStyle = color;
-  ctx.lineWidth = width;
-  ctx.stroke();
-}
-function shape(ctx, points, color) {
-  ctx.beginPath();
-  points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-  ctx.closePath();
-  ctx.fillStyle = color;
-  ctx.fill();
-}
-function circle(ctx, x, y, r, color) {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, tau);
-  ctx.fill();
-}
-const gx = 22,
-  gy = 30,
-  cw = 39,
-  ch = 34;
-function tileArt(ctx, t, x, y, pos, taken, time) {
-  ctx.save();
-  ctx.translate(x, y);
-  if (t === '#') {
-    shape(
-      ctx,
-      [
-        [-16, 11],
-        [-11, -2],
-        [-7, 0],
-        [-3, -12],
-        [2, -5],
-        [6, -7],
-        [14, 11],
-      ],
-      '#668385',
-    );
-    line(
-      ctx,
-      [
-        [-13, 6],
-        [-7, 1],
-        [-3, -10],
-        [0, -4],
-      ],
-      '#9db7a3',
-    );
-    line(
-      ctx,
-      [
-        [5, 8],
-        [8, 2],
-        [12, 0],
-      ],
-      '#548d89',
-    );
-  } else if (t === '~') {
-    const drift = (time * 11) % 8;
-    for (let i = -1; i <= 1; i++)
-      line(
-        ctx,
-        [
-          [-15 + drift, i * 5],
-          [-9 + drift, i * 5 - 2],
-          [-4 + drift, i * 5 + 1],
-          [6 + drift, i * 5 - 1],
-        ],
-        '#7ac4c5',
-      );
-  } else if (t === 'W') {
-    ctx.rotate(-0.22);
-    shape(
-      ctx,
-      [
-        [-13, 0],
-        [-7, -5],
-        [-1, -5],
-        [0, -9],
-        [5, -8],
-        [5, -3],
-        [13, -2],
-        [7, 6],
-        [-6, 7],
-      ],
-      taken ? '#647a7e' : '#d39869',
-    );
-    line(
-      ctx,
-      [
-        [-8, 0],
-        [8, 0],
-      ],
-      '#483b3b',
-      2,
-    );
-    if (!taken) circle(ctx, 6, -5, 2, '#ffe293');
-  } else if (t === 'V') {
-    line(
-      ctx,
-      [
-        [-10, 9],
-        [-9, 2],
-        [-4, -3],
-        [3, -4],
-        [9, 0],
-        [11, 8],
-      ],
-      taken ? '#638582' : '#98eccd',
-      2,
-    );
-    for (let i = 0; i < 4; i++)
-      circle(ctx, -5 + i * 3, -3 - ((time * 6 + i * 3) % 12), 1 + (i % 2), taken ? '#527475' : '#a6efdd');
-  } else if (t === 'S' || t === 'T') {
-    line(
-      ctx,
-      [
-        [-12, 8],
-        [-8, 3],
-        [-4, 6],
-        [1, 1],
-        [7, 4],
-        [12, 0],
-      ],
-      '#b98fe1',
-      2,
-    );
-    line(
-      ctx,
-      [
-        [0, 4],
-        [0, -10],
-        [8, -7],
-        [0, -4],
-      ],
-      t === 'S' ? '#ffcf83' : '#c3a5ff',
-      2,
-    );
-  } else if (pos) circle(ctx, 0, 0, 1.8, '#69a4a1');
-  ctx.restore();
-}
-function drawSub(ctx, x, y, time, hit) {
-  ctx.save();
-  ctx.translate(x, y + Math.sin(time * 2) * 1.5);
-  const lamp = ctx.createLinearGradient(5, 0, 36, 0);
-  lamp.addColorStop(0, '#fff0a951');
-  lamp.addColorStop(1, '#fff0a900');
-  shape(
-    ctx,
-    [
-      [8, -3],
-      [36, -11],
-      [36, 10],
-      [8, 2],
-    ],
-    lamp,
-  );
-  shape(
-    ctx,
-    [
-      [-15, -5],
-      [-10, -2],
-      [-11, 3],
-      [-15, 6],
-    ],
-    '#cf9371',
-  );
-  ctx.fillStyle = hit ? '#ff9471' : '#e8b455';
-  ctx.beginPath();
-  ctx.ellipse(0, 0, 12, 6, 0, 0, tau);
-  ctx.fill();
-  circle(ctx, 5, -1, 4, '#193d4b');
-  circle(ctx, 6, -2, 2, '#b3ece1');
-  line(
-    ctx,
-    [
-      [-6, 5],
-      [-4, 9],
-      [6, 9],
-      [9, 6],
-    ],
-    '#bacfbc',
-    1.5,
-  );
-  line(
-    ctx,
-    [
-      [-4, -5],
-      [-4, -9],
-      [1, -9],
-    ],
-    '#b7ccb4',
-    1.6,
-  );
-  ctx.restore();
-}
-function draw(ctx, s, time, lastPing, view) {
-  const gradient = ctx.createLinearGradient(0, 0, 640, 290);
-  gradient.addColorStop(0, '#173e50');
-  gradient.addColorStop(0.64, '#0b2936');
-  gradient.addColorStop(1, '#071925');
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, 640, 290);
-  ctx.font = '10px monospace';
-  ctx.fillStyle = '#93b9ba';
-  for (let x = 0; x < 12; x++) ctx.fillText(letters[x], gx + cw * (x + 0.5) - 3, gy - 9);
-  for (let y = 0; y < 7; y++) ctx.fillText(String(y + 1), 7, gy + ch * (y + 0.55));
-  charts[s.chart].forEach((row, y) =>
-    [...row].forEach((t, x) => {
-      const id = cell(x, y),
-        shown = s.seen.has(id),
-        left = gx + x * cw,
-        top = gy + y * ch;
-      ctx.fillStyle = shown ? ['#174657', '#154350', '#143f4e', '#12404b'][(x + y * 2) % 4] : '#0c202f';
-      ctx.fillRect(left + 1, top + 1, cw - 2, ch - 2);
-      if (shown) {
-        tileArt(
-          ctx,
-          t,
-          left + cw / 2,
-          top + ch / 2,
-          s.track.has(id),
-          s.taken.has(id) || s.bells.has(id),
-          time,
-        );
-        if ((x * 17 + y * 3) % 4 === 0)
-          circle(ctx, left + 3 + ((time * 2 + x * 7) % 29), top + 5 + ((y * 9) % 17), 1, '#70a49e');
-      } else {
-        ctx.fillStyle = '#25404b';
-        ctx.fillRect(left + 18, top + 16, 2, 1);
-      }
-    }),
-  );
-  const subX = gx + (view.x + 0.5) * cw,
-    subY = gy + (view.y + 0.5) * ch;
-  if (time - lastPing < 1.6) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(gx, gy, 12 * cw, 7 * ch);
-    ctx.clip();
-    ctx.strokeStyle = '#98f6d6';
-    ctx.globalAlpha = 1 - (time - lastPing) / 1.6;
-    ctx.beginPath();
-    ctx.arc(subX, subY, (time - lastPing) * 100, 0, tau);
-    ctx.stroke();
-    ctx.restore();
-  }
-  if (s.seen.has(cell(s.eel.x, s.eel.y)) && (distance(s, s.eel) <= 4 || s.noise)) {
-    const points = [];
-    for (let i = 0; i < 18; i++)
-      points.push([
-        gx + (view.ex + 0.5) * cw - 14 + i * 1.5,
-        gy + (view.ey + 0.5) * ch + Math.sin(time * 4 + i * 0.38) * 3.6,
-      ]);
-    line(ctx, points, s.noise ? '#d98e9e' : '#9d9acd', 4);
-    circle(ctx, ...points[17], 3.5, '#aab2cc');
-    circle(ctx, points[17][0] + 1, points[17][1] - 1, 1.5, '#ffe3b7');
-  }
-  drawSub(ctx, subX, subY, time, s.grace);
-  ctx.fillStyle = '#0b202a';
-  ctx.fillRect(503, 13, 129, 262);
-  ctx.strokeStyle = '#345562';
-  ctx.strokeRect(503, 13, 129, 262);
-  ctx.font = 'bold 12px monospace';
-  ctx.fillStyle = '#c8e1d6';
-  ctx.fillText('BATHYSCAPHE', 512, 34);
-  ctx.font = '10px monospace';
-  ctx.fillStyle = '#83bfbb';
-  ctx.fillText('SOUNDING  /  07', 512, 49);
-  const legend = [
-    ['W', 'Wreck / spool'],
-    ['V', 'Air bell'],
-    ['S', 'Shelf / 1 spool'],
-    ['T', 'Trench / 2'],
-    ['~', 'Cross-current'],
+  s.items = [
+    item('shelf', 110, 30, 'shelf'), item('port-wreck', 305 + offset, 30, 'wreck'),
+    item('bell-1', 545 + offset, 0, 'bell'), item('cable-wreck', 825 - offset, 0, 'wreck'),
+    item('bell-2', 930, 30, 'bell'), item('deep-wreck', 1115 + offset, 34, 'wreck'),
+    item('trench', 1225, 28, 'trench'),
   ];
-  legend.forEach(([k, v], i) => {
-    tileArt(ctx, k, 519, 76 + i * 24, false, false, time);
-    ctx.fillStyle = '#b9d3cc';
-    ctx.font = '10px monospace';
-    ctx.fillText(v, 536, 80 + i * 24);
-  });
-  ctx.font = '11px monospace';
-  ctx.fillStyle = s.oxygen < 5 ? '#ffab80' : '#9adfc9';
-  ctx.fillText('OXYGEN', 511, 208);
-  ctx.fillStyle = '#263f49';
-  ctx.fillRect(511, 214, 110, 7);
-  ctx.fillStyle = s.oxygen < 5 ? '#f6ac73' : '#71d5be';
-  ctx.fillRect(511, 214, (110 * Math.max(0, s.oxygen)) / oxygenMax, 7);
-  ctx.font = '10px monospace';
-  ctx.fillStyle = '#9ebdc0';
-  ctx.fillText(s.noise ? 'ACOUSTICS / LOUD' : 'ACOUSTICS / QUIET', 511, 244);
-  ctx.fillText(s.salvage ? 'COLLAR / FITTED' : 'COLLAR / MISSING', 511, 260);
+  s.eel = { x: 690, y: 185 };
+  s.jellies = [387 + offset, 902 - offset, 1152];
+  return s;
+}
+export function jellyAt(s, anchor, i) {
+  const bounds = reefAt(s, anchor);
+  return { x: anchor + Math.cos(s.elapsed * .85 + i) * 15,
+    y: bounds.top + 38 + (bounds.bottom - bounds.top - 80) * (.5 + .5 * Math.sin(s.elapsed * .75 + i * 1.7 + s.chart)) };
+}
+function openWater(s, x, y, radius) {
+  const bounds = reefAt(s, x);
+  return x >= radius && x <= worldWidth - radius && y >= bounds.top + radius && y <= bounds.bottom - radius &&
+    s.islands.every(rock => ((x-rock.x)/(rock.rx+radius)) ** 2 + ((y-rock.y)/(rock.ry+radius)) ** 2 >= 1);
+}
+function tide(x, t, chart) {
+  const center = 488 + chart * 38;
+  return Math.sin(t * .75 + x / 150) * 38 * Math.exp(-((x-center) ** 2) / 7600);
+}
+export function swim(s, dt, dx = 0, dy = 0) {
+  if (s.outcome || !dt) return;
+  s.elapsed += dt; s.oxygen = Math.max(0, s.oxygen - dt);
+  s.grace = Math.max(0, s.grace - dt); s.sonar = Math.max(0, s.sonar - dt);
+  s.pingCooldown = Math.max(0, s.pingCooldown - dt);
+  const length = Math.max(1, Math.hypot(dx, dy)), ease = 1 - Math.exp(-dt * 4.7);
+  s.vx += (dx / length * 117 - s.vx) * ease;
+  s.vy += (dy / length * 104 + 4 + tide(s.x, s.elapsed, s.chart) - s.vy) * ease;
+  if (dx) s.face = Math.sign(dx);
+  const x = s.x + s.vx * dt, y = s.y + s.vy * dt;
+  if (openWater(s, x, s.y, subRadius) && (x <= 620 || s.salvage)) s.x = x;
+  else {
+    if (x > 620 && !s.salvage) s.note = 'Pressure gate closed. Salvage the amber wreck west of here.';
+    s.vx = 0;
+  }
+  if (openWater(s, s.x, y, subRadius)) s.y = y;
+  else s.vy = 0;
+
+  const goal = s.sonar && s.lure ? s.lure : {
+    x: 681 + 88 * Math.sin(s.elapsed * .56 + s.chart), y: 160 + 49 * Math.cos(s.elapsed * .8),
+  };
+  const reach = Math.min(1, (s.sonar ? 110 : 73) * dt / Math.max(1, dist(s.eel, goal)));
+  const ex = s.eel.x + (goal.x - s.eel.x) * reach, ey = s.eel.y + (goal.y - s.eel.y) * reach;
+  if (openWater(s, ex, s.eel.y, 3)) s.eel.x = ex;
+  if (openWater(s, s.eel.x, ey, 3)) s.eel.y = ey;
+  if (!s.grace && (dist(s, s.eel) < 20 || s.jellies.some((anchor, i) => dist(s, jellyAt(s, anchor, i)) < 18))) {
+    s.hull--; s.grace = 2.2; s.note = 'Hull struck! Move clear while the plating discharges.';
+  }
+  if (s.hull <= 0) s.outcome = 'breach';
+  else if (!s.oxygen) s.outcome = 'empty';
+  s.cameraX = clamp(s.x - viewWidth * .4, 0, worldWidth - viewWidth);
+  s.cameraY = clamp(s.y - viewHeight / 2, 0, worldHeight - viewHeight);
+}
+
+function nearby(s) { return s.items.find(item => dist(s, item) <= 35); }
+export function diveAction(s, action) {
+  if (s.outcome) return false;
+  const item = nearby(s);
+  if (action === 'ping' && s.pingCooldown <= 0) {
+    s.sonar = 3.4; s.pingCooldown = 5; s.lure = { x:s.x, y:s.y };
+    s.note = 'Sonar mapped the next objective. The eel heard the pulse.'; return true;
+  }
+  if (action === 'work' && item?.type === 'wreck' && !s.taken.has(item.id)) {
+    s.taken.add(item.id); s.salvage++;
+    s.note = s.salvage === 1 ? 'First spool recovered. Pressure gate open. Return to the shelf or dive deeper.' : 'Spool secured. The violet trench beacon is ready.';
+    return true;
+  }
+  if (action === 'work' && item?.type === 'bell' && !s.bells.has(item.id)) {
+    s.bells.add(item.id); s.oxygen = oxygenCapacity; s.hull = Math.min(3, s.hull + 1);
+    s.note = 'Air bell used. Oxygen refilled and hull patched.'; return true;
+  }
+  if (action === 'beacon' && ((item?.type === 'shelf' && s.salvage >= 1) || (item?.type === 'trench' && s.salvage >= 2))) {
+    s.outcome = item.type; return true;
+  }
+  return false;
+}
+
+function disc(ctx, x, y, radius, color) {
+  ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, radius, 0, tau); ctx.fill();
+}
+function path(ctx, points, color, filled = true, width = 1) {
+  ctx.beginPath();
+  points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+  if (filled) { ctx.closePath(); ctx.fillStyle = color; ctx.fill(); }
+  else { ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke(); }
+}
+function drawItem(ctx, item, s) {
+  const { x, y, type } = item;
+  ctx.save(); ctx.translate(x, y);
+  if (type === 'wreck') {
+    ctx.rotate(-.16);
+    path(ctx, [[-19,1],[-13,-3],[-9,-9],[0,-9],[3,-5],[17,-3],[10,7],[-13,8]], '#8b6557');
+    ctx.fillStyle = '#b78c74'; ctx.fillRect(-10,-5,9,3);
+    if (!s.taken.has(item.id)) {
+      ctx.shadowBlur = 12; ctx.shadowColor = '#ffc875';
+      ctx.fillStyle = '#ffcb7a'; ctx.fillRect(-1,-10,8,7);
+      ctx.fillStyle = '#644c50'; ctx.fillRect(1,-8,4,3);
+    }
+  } else if (type === 'bell') {
+    ctx.strokeStyle = s.bells.has(item.id) ? '#527775' : '#9df2c9'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0,3,11,Math.PI,0); ctx.lineTo(13,7); ctx.lineTo(-13,7); ctx.stroke();
+    if (!s.bells.has(item.id)) for (let i=0;i<4;i++) disc(ctx, Math.sin(s.elapsed + i)*7, -8-(s.elapsed*12+i*7)%23,2,'#a8ead7');
+  } else {
+    const color = type === 'shelf' ? '#f5c46f' : '#d7afff';
+    path(ctx,[[-10,9],[-6,5],[6,5],[10,9]], '#a7b6ac');
+    path(ctx,[[0,6],[0,-15],[11,-11],[0,-5]],color,false,2);
+    ctx.font = 'bold 8px monospace'; ctx.textAlign='center'; ctx.fillStyle=color;
+    ctx.fillText(type === 'shelf' ? 'SHELF · 1' : 'TRENCH · 2',0,-20);
+  }
+  ctx.restore();
+}
+function paint(ctx, s) {
+  if (!ctx) return;
+  const t = s.elapsed, camX=s.cameraX, camY=s.cameraY;
+  const water = ctx.createLinearGradient(0,0,0,viewHeight);
+  water.addColorStop(0,'#1b5367'); water.addColorStop(.55,'#113a50'); water.addColorStop(1,'#0a2238');
+  ctx.fillStyle=water; ctx.fillRect(0,0,viewWidth,viewHeight);
+  for (let i=0;i<9;i++) {
+    const x=(i*87-camX*.23+worldWidth)%700-60;
+    path(ctx, [[x,-3],[x+17,-3],[x-30,158],[x-53,192]], '#78d6ce0c');
+  }
+  ctx.save(); ctx.translate(-camX,-camY);
+  const xs = [];
+  for(let x=Math.floor(camX/7)*7-7;x<camX+viewWidth+14;x+=7) xs.push(x);
+  for (const [side, far, fill, rim] of [['top',0,'#163040','#37726e'], ['bottom',worldHeight,'#183640','#47817b']]) {
+    const edge=xs.map(x=>[x,reefAt(s,x)[side]]);
+    path(ctx, [[xs[0],far],...edge,[xs.at(-1),far]], fill);
+    path(ctx, edge, rim, false, 2);
+  }
+  for(const rock of s.islands) {
+    ctx.fillStyle='#254951'; ctx.strokeStyle='#528881'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.ellipse(rock.x,rock.y,rock.rx,rock.ry,0,0,tau); ctx.fill(); ctx.stroke();
+    for(let i=0;i<5;i++) disc(ctx, rock.x+(i-2)*9, rock.y+3+Math.sin(i)*4, 1.5, '#689287');
+  }
+  for(let i=Math.floor(camX/22);i<Math.ceil((camX+viewWidth)/22);i++) {
+    const x=i*22+5, y=reefAt(s,x).bottom;
+    const h=7+(Math.sin(i*3.3+s.chart)+1)*8;
+    path(ctx,[[x,y],[x+2,y-h*.4],[x+Math.sin(t*1.6+i)*4,y-h]],i%4?'#468576':'#c28684',false,2);
+    if(i%4===0) disc(ctx,x+3,y-h+1,2.2,'#efaa93');
+    const drift=tide(x,t,s.chart);
+    const py=32+((i*37+t*(drift*.5-5))%185+185)%185;
+    path(ctx,[[x,py],[x+2,py+drift*.13]],'#9ac4b17f',false);
+  }
+  if(!s.salvage) {
+    const {top,bottom}=reefAt(s,620);
+    ctx.setLineDash([4,5]);path(ctx,[[620,top],[620,bottom]],'#d5bc8a',false,2);ctx.setLineDash([]);
+  }
+  for (const item of s.items) drawItem(ctx,item,s);
+  for (const [i,anchor] of s.jellies.entries()) {
+    const {x,y}=jellyAt(s,anchor,i);
+    for(let n=-2;n<=2;n++) path(ctx, [[x+n*3,y],[x+n*3+Math.sin(t*4+n)*2,y+7],[x+n*3+Math.sin(t*4+n+2)*3,y+13]], '#ce9ed2',false);
+    ctx.fillStyle='#dfb0d7';ctx.beginPath();ctx.ellipse(x,y,9+Math.sin(t*4)*1.4,6,0,Math.PI,0);ctx.fill();
+  }
+  const eelLine=Array.from({length:15},(_,i)=>[s.eel.x-25+i*1.85,s.eel.y+Math.sin(t*6+i*.45)*3]);
+  path(ctx,eelLine,s.sonar?'#e1a4a4':'#ada5d1',false,4);disc(ctx,s.eel.x+1,s.eel.y+Math.sin(t*6+6),2,'#fee6b8');
+  if (s.sonar) {
+    ctx.save(); ctx.globalAlpha=Math.min(1,s.sonar);ctx.strokeStyle='#8fead0';
+    ctx.beginPath();ctx.arc(s.lure.x,s.lure.y,(3.4-s.sonar)*150,0,tau);ctx.stroke();ctx.restore();
+  }
+  ctx.save();ctx.translate(s.x,s.y);ctx.scale(s.face,1);ctx.rotate(s.vy*.0013);
+  const lamp=ctx.createLinearGradient(5,0,84,0);lamp.addColorStop(0,'#fff1c154');lamp.addColorStop(1,'#fff1c100');
+  path(ctx,[[7,-3],[85,-23],[85,23],[7,3]],lamp);
+  path(ctx,[[-16,-5],[-10,-2],[-10,2],[-16,6]],'#bd7f51');
+  ctx.fillStyle=s.grace&&Math.sin(t*19)>0?'#ffe9c9':'#edb75c';
+  ctx.beginPath();ctx.ellipse(0,0,13,7,0,0,tau);ctx.fill();
+  disc(ctx,5,-1,4,'#254a5a');disc(ctx,6,-2,2,'#c7fcf4');
+  path(ctx,[[-8,5],[-5,9],[7,9],[10,6]],'#bdc9bc',false,1.5);
+  path(ctx,[[-4,-6],[-4,-10],[2,-10]],'#b2c7ba',false,1.5);
+  for(let i=0;i<4;i++) disc(ctx,-15-((t*32+i*8)%30),Math.sin(t*2+i)*3-(i*2),1.2,'#a8ded080');
+  ctx.restore();ctx.restore();
+  // A sonar bearing points at a real objective even if it is outside the viewport.
+  if (s.sonar) {
+    const target=s.salvage>=2?s.items.at(-1):s.items.filter(it=>it.type==='wreck'&&!s.taken.has(it.id)).sort((a,b)=>dist(s,a)-dist(s,b))[0];
+    const x=clamp(target.x-camX,16,viewWidth-18),y=clamp(target.y-camY,27,viewHeight-16);
+    ctx.strokeStyle='#c2fbce';ctx.strokeRect(x-9,y-9,18,18);ctx.fillStyle='#d2ffdb';ctx.font='9px monospace';
+    ctx.fillText(target.type==='wreck'?'SPOOL':'BEACON',clamp(x-15,4,viewWidth-36),y-13);
+  }
+  ctx.fillStyle='#102431d9';ctx.fillRect(8,8,112,15);ctx.fillStyle='#abc8c5';ctx.font='9px monospace';ctx.fillText('O₂',13,19);
+  ctx.fillStyle='#385058';ctx.fillRect(30,13,83,4);ctx.fillStyle=s.oxygen<15?'#f0a276':'#8cddc7';ctx.fillRect(30,13,83*s.oxygen/oxygenCapacity,4);
 }
 
 export default function mount(api) {
-  let state = newSoundings(Math.floor(api.random() * charts.length)),
-    time = 0,
-    lastPing = -4;
-  api.scoreFrom(() => (Math.min(2, state.taken.size) + Number(['shelf', 'trench'].includes(state.outcome))) / 3);
-  const view = { x: state.x, y: state.y, ex: state.eel.x, ey: state.eel.y };
-  const { canvas, ctx } = api.canvas(640, 290);
-  for (const m of helm) api.action(m.name, () => act(m.name));
-  const ping = api.action('Sonar ping', () => act('ping'));
-  const work = api.action('Salvage / refill ({KeyE})', () => act('work'), { primary: true });
-  const beacon = api.action('Deploy beacon', () => act('beacon'));
-  api.action('Drift ({Period})', () => act('wait'));
-  function update(message) {
-    const tile = terrain(state, state.x, state.y),
-      id = cell(state.x, state.y);
-    work.disabled = !((tile === 'W' && !state.taken.has(id)) || (tile === 'V' && !state.bells.has(id)));
-    beacon.disabled = !((tile === 'S' && state.salvage >= 1) || (tile === 'T' && state.salvage >= 2));
-    ping.disabled = !state.charge;
-    api.setHud(
-      `${chartNames[state.chart]} · ${coord(state.x, state.y)} · ${depth(state.x, state.y)} m · O₂ ${state.oxygen}/16 · Hull ${state.hull}/3 · Sonar ${state.charge}/4 · Spools ${state.salvage}/2`,
-    );
-    const nearby = helm
-      .map((d) => d.name + ' ' + (names[terrain(state, state.x + d.dx, state.y + d.dy)] || 'chart edge'))
-      .join(', ');
-    canvas.setAttribute(
-      'aria-label',
-      `Sub at ${coord(state.x, state.y)}. ${nearby}. ${state.noise ? 'Glass eel tracking the last ping.' : ''}`,
-    );
-    const prompts = {
-      W: '{KeyE} salvages a spool here.',
-      V: '{KeyE} services the sub once here.',
-      S: 'One spool buys a shelf fallback ({KeyB}).',
-      T: 'Two spools commission the trench ({KeyB}).',
-    };
-    api.setStatus(
-      [message, prompts[tile], distance(state, state.eel) <= 2 ? 'Glass eel nearby. Avoid its cell.' : '']
-        .filter(Boolean)
-        .join(' '),
-    );
-    if (ctx) draw(ctx, state, time, lastPing, view);
+  const s=newSoundings(Math.floor(api.random()*names.length));
+  const {canvas,ctx}=api.canvas(viewWidth,viewHeight);
+  const directions=[['West','KeyA','ArrowLeft',-1,0],['East','KeyD','ArrowRight',1,0],['Rise','KeyW','ArrowUp',0,-1],['Dive','KeyS','ArrowDown',0,1]];
+  const held=new Set(), pointers=new Map();
+  let aim=null, guidance='', lastHud='';
+  s.note='Hold the helm to swim. Salvage glowing wrecks, refill at green air bells and follow the trench east. Sonar shows a bearing to your next objective.';
+  function act(action) {
+    if (diveAction(s,action)) api.sfx?.(action==='ping'?'ping':'anchorage');
+    if(s.outcome) finish();
   }
-  function act(command) {
-    const next = dive(state, command);
-    if (next === state) {
-      update('No passage or usable equipment here. The deep side beyond G needs a salvaged pressure collar.');
-      return;
-    }
-    state = next;
-    if (command === 'ping') lastPing = time;
-    if (!state.outcome)
-      api.sfx?.(command === 'ping' ? 'ping' : command === 'work' ? 'anchorage' : 'propeller');
-    update(state.note || 'New sounding logged.');
-    if (state.outcome === 'shelf')
-      api.finish(
-        'partial',
-        'Shelf fallback established. A second spool and the deep trench are needed for a concealed facility.',
-      );
-    if (state.outcome === 'trench')
-      api.finish(
-        'complete',
-        'Two recovered memory spools brought the deep relay online, beyond the surface listening net.',
-      );
-    if (state.outcome === 'empty' || state.outcome === 'breach')
-      api.finish(
-        'failed',
-        state.outcome === 'empty'
-          ? 'Oxygen depleted. Plot a route via a fresh air bell.'
-          : 'Pressure hull breached after repeated eel strikes.',
-      );
+  for (const [name,slot,,dx,dy] of directions) {
+    const button=api.action(name+' ({'+slot+'})',ev=>{if(!ev.detail) {s.vx+=dx*32;s.vy+=dy*32;}});
+    button.style.touchAction='none';
+    button.addEventListener('pointerdown', e=>{if(api.acceptsInput()){pointers.set(e.pointerId,slot);button.setPointerCapture(e.pointerId);}});
+    for(const type of ['pointerup','pointercancel','lostpointercapture']) button.addEventListener(type,e=>pointers.delete(e.pointerId));
   }
-  api.onKey((e) => {
-    const key = e.key.toLowerCase(),
-      command =
-        { p: 'ping', b: 'beacon', e: 'work', '.': 'wait' }[key] ||
-        helm.find((d) => d.key === key || d.letter === key)?.name;
-    if (command) {
-      e.preventDefault();
-      if (!e.repeat) act(command);
-    }
+  const ping=api.action('Sonar ping',()=>act('ping'));
+  const work=api.action('Salvage / refill ({KeyE})',()=>act('work'),{primary:true});
+  const drop=api.action('Deploy beacon ({KeyB})',()=>act('beacon'));
+  function helmAim(e) {
+    const rect=canvas.getBoundingClientRect();
+    aim={id:e.pointerId,x:(e.clientX-rect.left)*viewWidth/rect.width,y:(e.clientY-rect.top)*viewHeight/rect.height};
+  }
+  canvas.style.touchAction='none';
+  canvas.addEventListener('pointerdown',e=>{if(api.acceptsInput()){canvas.setPointerCapture(e.pointerId);helmAim(e);}});
+  canvas.addEventListener('pointermove',e=>{if(aim?.id===e.pointerId)helmAim(e);});
+  for(const type of ['pointerup','pointercancel','lostpointercapture']) canvas.addEventListener(type,()=>{aim=null;});
+  api.onSuspend(()=>{held.clear();pointers.clear();aim=null;});
+  api.onKey(e=>{
+    e.preventDefault();
+    if(directions.some(row=>row[1]===e.code||row[2]===e.code)) held.add(e.code);
+    else if(!e.repeat) {const action={KeyE:'work',KeyP:'ping',KeyB:'beacon'}[e.code];if(action)act(action);}
   });
-  update(
-    'Find amber wrecks and salvage two spools with {KeyE}. Blue air bells refill oxygen once. {KeyP} reveals terrain but attracts an eel. Deploy at a purple trench with {KeyB}, or settle for the shelf.',
-  );
-  api.frame((dt) => {
-    time += dt;
-    const ease = 1 - Math.exp(-dt * 15);
-    for (const [k, target] of [
-      ['x', state.x],
-      ['y', state.y],
-      ['ex', state.eel.x],
-      ['ey', state.eel.y],
-    ])
-      view[k] += (target - view[k]) * ease;
-    if (ctx) draw(ctx, state, time, lastPing, view);
+  api.onKeyUp(e=>held.delete(e.code));
+  function finish() {
+    const detail={shelf:'Shelf fallback established with one salvage spool.',trench:'Deep relay commissioned. The trench beacon is live.',
+      breach:'The hull failed after repeated strikes.',empty:'The sub exhausted its oxygen supply.'};
+    api.finish(s.outcome==='trench'?'complete':s.outcome==='shelf'?'partial':'failed',detail[s.outcome]);
+  }
+  function render() {
+    const item=nearby(s);
+    work.disabled=!(item?.type==='wreck'&&!s.taken.has(item.id)||item?.type==='bell'&&!s.bells.has(item.id));
+    drop.disabled=!(item?.type==='shelf'&&s.salvage>=1||item?.type==='trench'&&s.salvage>=2);
+    ping.disabled=s.pingCooldown>0;
+    const prompt=work.disabled?(drop.disabled?'':'Deploy your survey beacon with {KeyB}.'):'Use {KeyE} to '+(item.type==='bell'?'refill oxygen.':'recover the spool.');
+    const status=prompt||s.note;
+    if(guidance!==status){api.setStatus(status);guidance=status;}
+    const hud=names[s.chart]+' · O₂ '+Math.ceil(s.oxygen)+'s · Hull '+s.hull+'/3 · Spools '+Math.min(2,s.salvage)+'/2';
+    if(lastHud!==hud){api.setHud(hud);canvas.setAttribute('aria-label',hud+'. Hold directions or drag on the water to steer.');lastHud=hud;}
+    paint(ctx,s);
+  }
+  api.scoreFrom(()=> (Math.min(2,s.salvage)+Number(['shelf','trench'].includes(s.outcome)))/3);
+  render();
+  api.frame(dt=>{
+    let dx=0,dy=0;
+    for(const [,key,alias,x,y] of directions) if(held.has(key)||held.has(alias)||[...pointers.values()].includes(key)){dx+=x;dy+=y;}
+    if(aim && !dx && !dy){dx=clamp((aim.x+s.cameraX-s.x)/28,-1,1);dy=clamp((aim.y+s.cameraY-s.y)/28,-1,1);}
+    const hull=s.hull;
+    swim(s,dt,dx,dy);
+    if(s.hull<hull && !s.outcome) api.sfx?.('lifeLost');
+    render();
+    if(s.outcome)finish();
   });
 }
