@@ -45,7 +45,7 @@ Open **Keyboard controls** in a practice round to edit a primary or alternate bi
 
 ## Soundtrack
 
-Tick **Enable audio** in the tester to hear each game’s score. You can adjust music and effects independently in **Options**. An ending gives the final cue room to sound. Retry starts the score from its opening, and hiding the tab pauses playback. The weather receiver also offers a local sound switch.
+Audio is enabled on first launch. Use **Enable audio** in the tester to mute or unmute it. You can adjust music and effects independently in **Options**. An ending gives the final cue room to sound. Retry starts the score from its opening, and hiding the tab pauses playback. The weather receiver also offers a local sound switch.
 
 | Game | Original track | Listen for |
 | --- | --- | --- |

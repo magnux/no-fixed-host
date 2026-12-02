@@ -168,9 +168,10 @@ test('First Jump respects the two audio faders across repeated tester launches',
     await page.getByRole('dialog', {name:'About'}).getByRole('button', {name:'Close', exact:true}).click();
   }
   await openTesterFromCampaign(page);
+  await clearNotes(page);
   await play.click();
-  await game.locator('[data-transmit]').click();
-  await staysSilent(page, 'fresh campaign and First Jump stay silent by default');
+  await resetPeak(page);
+  await hearOpening(page, 'first-jump');
   await game.locator('[data-close]').click();
   await leaveTester();
 
@@ -203,6 +204,10 @@ test('First Jump respects the two audio faders across repeated tester launches',
 
 test('the weather radio can be heard with master sound off, then muted and closed without activating campaign audio', async t => {
   const page = await fresh(t);
+  await menu(page, '[data-shell-open="options"]');
+  const shell = page.locator('#campaign-shell');
+  await shell.getByLabel('Enable audio').uncheck();
+  await shell.getByRole('button', { name: 'Close', exact: true }).click();
   await openTesterFromCampaign(page);
   await page.locator('#campaign-shell [data-minigame="tell-them-im-weather"]').click();
   const game = page.locator('[data-practice-game="tell-them-im-weather"]');

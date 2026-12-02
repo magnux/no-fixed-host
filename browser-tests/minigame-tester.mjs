@@ -258,7 +258,6 @@ test('the gallery shortcut works and a player can finish a silent broadcast with
   await page.evaluate(() => { Math.random = () => 0; });
   await btn(tester, 'Play Tell Them I’m Weather').click();
   const game = page.getByRole('dialog', { name: 'Tell Them I’m Weather', exact: true });
-  await btn(game, 'Enable radio sound').click();
   await btn(game, 'Mute radio').click();
   await page.clock.pauseAt(new Date(origin.getTime() + 20000));
   await btn(game, 'Tune in').evaluate(el => el.click());

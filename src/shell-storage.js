@@ -9,7 +9,7 @@ export const RECOVERY_SLOT = SLOT_PREFIX + 'recovery.' + GAME_VERSION;
 export const WARNING_KEYS = ['lastHost', 'stalledBuild', 'maintenance', 'spareCpu', 'unassigned'];
 export const DEFAULT_PREFS = {
   language: 'en', theme: 'night', scale: '100', daylight: true,
-  sound: false, uiVolume: 45, musicVolume: 20, audioLatency: 'balanced',
+  sound: true, uiVolume: 45, musicVolume: 20, audioLatency: 'balanced',
   warnings: Object.fromEntries(WARNING_KEYS.map(key => [key, true])),
   reviewWarnings: false, pauseOnCompletion: false,
 };
